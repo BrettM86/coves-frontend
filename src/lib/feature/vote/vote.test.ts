@@ -161,10 +161,8 @@ describe('requested downvote transitions', () => {
 // ---------------------------------------------------------------------------
 // nextVoteState()
 //
-// The viewer half of a vote press, previously split between computeVoteState
-// (PostVote's path, tested in helpers.test.ts) and inline code in CommentVote.
-// The switch-from-downvote path — the one that carried the deleted record's
-// URI forward — had no coverage in either home.
+// Viewer-side state transition for a vote press, including switching from a
+// downvote (which must clear the deleted record's URI).
 // ---------------------------------------------------------------------------
 
 describe('nextVoteState', () => {

@@ -1,7 +1,7 @@
 import { env } from '$env/dynamic/public'
 import { instanceOrigin } from '$lib/app/state/instance/resolve'
 
-/** PRD_DEFAULT_AVATARS §4.1: the v1 pool, in assignment order. */
+/** v1 default-avatar picture pool, in assignment order. */
 export const DEFAULT_AVATAR_POOL: readonly string[] = [
   'anchor',
   'beach-bucket-and-spade',
@@ -44,7 +44,7 @@ export const DEFAULT_AVATAR_POOL: readonly string[] = [
   'whale',
 ]
 
-/** PRD_DEFAULT_AVATARS §4.1: Peach, Sage, Sky, Lavender, Sand, Seafoam, Rose, Mist. */
+/** v1 default-avatar tint palette, in assignment order: Peach, Sage, Sky, Lavender, Sand, Seafoam, Rose, Mist. */
 export const DEFAULT_AVATAR_TINTS: readonly string[] = [
   '#F3D9C7',
   '#D8E8D4',
@@ -150,7 +150,7 @@ export interface DefaultAvatar {
   url: string
 }
 
-/** PRD_DEFAULT_AVATARS §4.2 assignment and §4.4 URL for a user's DID. */
+/** Deterministic default avatar assignment and AppView image URL for a user's DID. */
 export function defaultAvatar(
   did: string,
   instanceUrl: string | null | undefined = env.PUBLIC_INSTANCE_URL,

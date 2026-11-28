@@ -138,8 +138,8 @@ describe('community loader', () => {
     await load(makeArgs('news.coves.social'))
     const result = await load(makeArgs('linux.coves.social'))
 
-    // Regression: the cached Feed's init closure used to have captured the
-    // first navigation's handle, so this refetched `news.coves.social`.
+    // The cached Feed's init closure must read the current navigation's handle
+    // rather than capturing the first community's handle.
     expect(mockCovesMethods.getCommunityFeed).toHaveBeenLastCalledWith(
       expect.objectContaining({ community: 'linux.coves.social' }),
     )

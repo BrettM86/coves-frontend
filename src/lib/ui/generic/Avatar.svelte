@@ -30,9 +30,8 @@
   }: Props = $props()
 
   // `avatar_small` is 360px square: enough for a 120px avatar even on a 3x
-  // screen. Only bigger ones offer the 1000px `avatar` to dense screens; the
-  // 20–48px avatars in feeds and threads used to download it on every 2x
-  // display, roughly ten times the bytes for no visible difference.
+  // screen. Only larger avatars offer the 1000px `avatar` to dense screens,
+  // avoiding ~10x extra bytes on small feed/thread avatars for no visible gain.
   const LARGE_AVATAR_MIN_WIDTH = 121
   // A server-supplied URL the image gate refuses renders the fallback. A
   // same-origin image proxy path (one leading `/`, so never `//host/...`) is
@@ -61,7 +60,7 @@
     defaultImageError = false
   })
 
-  // PRD_DEFAULT_AVATARS D13: an empty DID gets a plain Mist circle.
+  // An empty DID gets a plain Mist circle.
   const MIST = '#DCE0EA'
   let fallbackAvatar = $derived(did ? defaultAvatar(did) : undefined)
   let rounding = $derived(

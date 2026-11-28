@@ -1,10 +1,10 @@
 /**
- * The DID-keyed default avatar in server-rendered HTML (PRD_DEFAULT_AVATARS
- * §4.5): the navbar shows the signed-in reader's avatar, so the first HTML a
- * reader without an avatar gets already carries their tint and default
- * picture, served from the instance's own origin. (`/profile/*` is not
- * server-rendered, and the community feed hides post authors' avatars, so the
- * navbar is the server-rendered user avatar checked at this tier.)
+ * The DID-keyed default avatar in server-rendered HTML: the navbar shows the
+ * signed-in reader's avatar, so the first HTML a reader without an avatar gets
+ * already carries their tint and default picture, served from the instance's
+ * own origin. (`/profile/*` is not server-rendered, and the community feed
+ * hides post authors' avatars, so the navbar is the server-rendered user
+ * avatar checked at this tier.)
  */
 import { JSDOM } from 'jsdom'
 import { afterEach, beforeEach, describe, expect, inject, it } from 'vitest'

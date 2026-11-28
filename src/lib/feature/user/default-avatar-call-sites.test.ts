@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// Call sites of the DID-keyed default avatar (PRD_DEFAULT_AVATARS §4.5): each
-// component renders the real Avatar for a user without an avatar, so the
-// default picture for that user's DID must appear. Communities keep DiceBear.
+// Call sites of the DID-keyed default avatar: each component renders the real
+// Avatar for a user without an avatar, so the default picture for that user's
+// DID must appear. Communities keep DiceBear.
 import {
   afterAll,
   afterEach,
@@ -85,7 +85,7 @@ vi.mock('svelte/transition', async (importOriginal) => ({
 }))
 
 // ---------------------------------------------------------------------------
-// PRD §4.2 vectors and the call-site literal, written out (never computed).
+// Known test vectors and the call-site literal, written out (never computed).
 // ---------------------------------------------------------------------------
 
 const OCEAN_WAVE_DID = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz' as DID

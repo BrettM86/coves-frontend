@@ -107,13 +107,10 @@ const renderMarkdown = (source: string): string =>
 // ---------------------------------------------------------------------------
 
 /**
- * A data: HTML document whose pathname genuinely ends in ".png". The extension
- * was chosen to defeat extension-based media classification, which is how this
- * payload used to reach an <img src>. Image syntax no longer routes on its
- * destination at all, so nothing classifies it now — it stays in the corpus
- * because the link cases below still carry it to MdLink, where isSafeHref is
- * the only thing refusing it, and because the image cases must keep proving it
- * reaches no sink by any route.
+ * A data: HTML document whose pathname ends in ".png", crafted to defeat
+ * extension-based media classification. Image syntax does not route on its
+ * destination, and link cases carry it to MdLink where isSafeHref must refuse
+ * it; both paths must keep proving it reaches no sink.
  */
 const DATA_URL_PNG_TAIL = 'data:text/html;charset=utf-8,x.png'
 /** The same shape wearing a video extension. */

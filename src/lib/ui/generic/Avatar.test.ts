@@ -38,7 +38,7 @@ describe('Avatar image size', () => {
   })
 })
 
-// PRD_DEFAULT_AVATARS §4.2 vector: ocean-wave on Seafoam.
+// Known test vector: ocean-wave on Seafoam.
 const VECTOR_DID = 'did:plc:ewvi7nxzyoun6zhxrhs64oiz'
 const VECTOR_URL = 'https://coves.social/img/default-avatars/v1/ocean-wave.webp'
 

@@ -17,7 +17,7 @@ function hexPrefix(bytes: Uint8Array, length: number): string {
   ).join('')
 }
 
-// PRD_DEFAULT_AVATARS §4.2 test vectors, plus a long did:web with mixed case
+// Known default-avatar test vectors, plus a long did:web with mixed case
 // (no normalisation, digest input longer than one SHA-256 block).
 const VECTORS = [
   {

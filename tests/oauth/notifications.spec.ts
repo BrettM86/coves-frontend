@@ -10,7 +10,7 @@ import {
 
 type LocalAccount = { handle: string; password: string; did: string }
 
-// Bounds from the PRD's Testing section.
+// Generous timeouts for real-stack OAuth, Jetstream indexing, and polling.
 const ADMISSION_TIMEOUT = 60_000
 const BADGE_TIMEOUT = 90_000
 const UPDATE_SEEN_TIMEOUT = 30_000

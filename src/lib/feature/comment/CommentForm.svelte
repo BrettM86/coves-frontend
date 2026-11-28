@@ -170,7 +170,7 @@
       // Images that already have a blob ref, from an earlier failed submit,
       // are not uploaded again; any failed upload stops the comment.
       await sending.uploadMissing(coves(), submission.signal)
-      // Comments only ever carry images, never a link (PRD §3.4).
+      // Comments only ever carry images, never a link.
       const attached = sending.embedFor()
       const embed =
         attached?.$type === 'social.coves.embed.images' ? attached : undefined

@@ -439,7 +439,7 @@ describe('Attachments.uploadMissing', () => {
 })
 
 // ---------------------------------------------------------------------------
-// B9: embed construction (PRD §3.4)
+// Embed construction
 // ---------------------------------------------------------------------------
 
 describe('Attachments.embedFor', () => {

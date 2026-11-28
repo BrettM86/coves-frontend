@@ -209,7 +209,7 @@ export class Attachments {
   }
 
   /**
-   * The post embed for these images and an optional link (PRD §3.4). Call it
+   * The post embed for these images and an optional link. Call it
    * after {@link uploadMissing} has resolved: every image needs its blob ref.
    */
   embedFor(url?: string): CreatePostInput['embed'] {

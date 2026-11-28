@@ -35,12 +35,10 @@
     ),
   )
 
-  // i am on 2 hours of sleep i apologize
   function isSelected(url: URL, href: SvelteURL, type: 'search' | 'pathname') {
     const currentSearch = new Set(url.searchParams.values())
     const hrefSearch = new Set(href.searchParams.values())
-    // checks if there is any
-    // me on 2025/10/9: no shi buh
+    // Fall back to pathname matching when none of the tab routes share a query param value with the current URL.
     const usePathname = !routes.some(
       (i) =>
         new Set(

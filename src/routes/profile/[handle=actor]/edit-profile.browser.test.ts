@@ -324,7 +324,7 @@ describe('edit profile from the profile header', () => {
 
   it('shows the DID default avatar in the header of a profile with no avatar', async () => {
     const ProfilePage = (await import('./+page.svelte')).default
-    // PRD_DEFAULT_AVATARS §4.2 vector: ocean-wave on Seafoam (#D5E6E3).
+    // Known test vector: ocean-wave on Seafoam (#D5E6E3).
     const profile = {
       ...ownedProfile,
       did: 'did:plc:ewvi7nxzyoun6zhxrhs64oiz' as DID,

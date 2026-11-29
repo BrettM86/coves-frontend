@@ -499,23 +499,74 @@ describe('comment permalink loader', () => {
   // Unavailable post
   // -------------------------------------------------------------------------
 
-  it('404s with couldnt_find_post when neither collection hydrates', async () => {
-    serve({})
+  // Like the post page (user decision 2026-11-14), an unavailable post
+  // renders its unavailable card rather than a 404, so an admin can restore a
+  // removed post from here. The focused comment cannot be checked without
+  // the post's thread, so the card stands in for it.
+  it('returns the moderated tombstone, its community and tokens, without redirecting', async () => {
+    const moderated = {
+      $type: 'social.coves.community.post.defs#moderatedPost',
+      uri: POSTV2_URI,
+      moderation: { state: 'removed' },
+      community: hydratedPost(POSTV2_URI).community,
+      viewer: { moderation: ['restore'] },
+    }
+    serve({ [POSTV2_URI]: moderated })
+    mockCovesMethods.getComments.mockRejectedValue(
+      new XrpcError(404, 'RootNotFound', 'post not found'),
+    )
 
-    await expect(load(makeArgs())).rejects.toMatchObject({
-      status: 404,
-      body: { message: 'couldnt_find_post' },
+    const result = await load(
+      makeArgs({ handle: 'cooking.local.coves.dev', commenter: COMMENTER_DID }),
+    )
+    const value = loadedValue(result)
+
+    expect(value.unavailable).toBe('moderated')
+    expect(value.post).toBeUndefined()
+    expect(value.focused).toBeUndefined()
+    expect(value.community).toEqual(hydratedPost(POSTV2_URI).community)
+    expect(value.moderation).toEqual(['restore'])
+    await expect(value.comments).resolves.toEqual([])
+    expect(value.params).toEqual({
+      postUri: POSTV2_URI,
+      commenterDid: COMMENTER_DID,
+      comments: {
+        post: POSTV2_URI,
+        parentRkey: CRKEY,
+        sort: 'hot',
+        depth: 5,
+        limit: 50,
+      },
     })
+    const slots = result.slots as {
+      sidebar: { component: unknown; props: { community: unknown } }
+    }
+    expect(slots.sidebar.component).toBe(CommunityCard)
+    expect(slots.sidebar.props.community).toEqual(
+      hydratedPost(POSTV2_URI).community,
+    )
   })
 
-  it('404s with couldnt_find_post for a blocked post sentinel', async () => {
-    serve({ [POSTV2_URI]: { uri: POSTV2_URI, blocked: true } })
+  it.each([
+    { kind: 'notFound', entries: {} },
+    {
+      kind: 'blocked',
+      entries: { [POSTV2_URI]: { uri: POSTV2_URI, blocked: true } },
+    },
+  ])(
+    'returns the $kind unavailable state with no sidebar card',
+    async ({ kind, entries }) => {
+      serve(entries)
 
-    await expect(load(makeArgs())).rejects.toMatchObject({
-      status: 404,
-      body: { message: 'couldnt_find_post' },
-    })
-  })
+      const result = await load(makeArgs())
+      const value = loadedValue(result)
+
+      expect(value.unavailable).toBe(kind)
+      expect(value.post).toBeUndefined()
+      expect(value.moderation).toBeUndefined()
+      expect(result.slots).toBeUndefined()
+    },
+  )
 
   it('404s with couldnt_find_post when the post is removed between the probe and the subtree request', async () => {
     // The post hydrated, but by the time the subtree request landed the
@@ -530,7 +581,7 @@ describe('comment permalink loader', () => {
     })
   })
 
-  it('reports the missing post even when the parallel subtree request fails', async () => {
+  it('reports the unavailable post even when the parallel subtree request fails', async () => {
     // The speculative comments call is fired before the post's fate is known,
     // so its failure is expected noise here. It must neither win the race nor
     // escape as an unhandled rejection.
@@ -539,10 +590,8 @@ describe('comment permalink loader', () => {
       new XrpcError(404, 'ParentNotFound', 'parent comment not found'),
     )
 
-    await expect(load(makeArgs())).rejects.toMatchObject({
-      status: 404,
-      body: { message: 'couldnt_find_post' },
-    })
+    const value = loadedValue(await load(makeArgs()))
+    expect(value.unavailable).toBe('notFound')
   })
 
   // -------------------------------------------------------------------------

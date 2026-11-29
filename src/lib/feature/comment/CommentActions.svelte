@@ -5,7 +5,15 @@
   import { isExpiredSessionError } from '$lib/app/util/session-expired-error'
   import { t } from '$lib/app/state/i18n'
   import { settings } from '$lib/app/state/settings.svelte'
-  import { report } from '$lib/feature/moderation/moderation.svelte'
+  import {
+    openAdminAction,
+    report,
+  } from '$lib/feature/moderation/moderation.svelte'
+  import type {
+    RemovalSettledOutcome,
+    RestoreSettledOutcome,
+  } from '$lib/feature/moderation/moderation.svelte'
+  import { feeds } from '$lib/feature/feeds/feed.svelte'
   import { commentLink, type PostLinkRef } from '$lib/feature/post'
   import {
     action,
@@ -23,8 +31,14 @@
     Forward,
     SquarePen,
     Trash2,
+    Undo2,
   } from '$lib/ui/kit/icon'
-  import { deletedContentPlaceholder } from './comments.svelte'
+  import {
+    deletedContentPlaceholder,
+    normalizeCommentView,
+    type NormalizedCommentView,
+  } from './comments.svelte'
+  import { createCommentRefresh } from './comment-refresh'
   import {
     EMPTY_COMMENT_STATS,
     EMPTY_COMMENT_VIEWER,
@@ -54,6 +68,12 @@
 
   let shareUrl = $derived(
     post ? commentLink(post, comment.uri, comment.author) : undefined,
+  )
+  let canRemove = $derived(
+    comment.viewer?.moderation?.includes('remove') ?? false,
+  )
+  let canRestore = $derived(
+    comment.viewer?.moderation?.includes('restore') ?? false,
   )
 
   async function deleteComment(): Promise<void> {
@@ -95,6 +115,140 @@
           close: true,
         }),
       ],
+    })
+  }
+
+  function refreshedComment(target: CommentView): (item: CommentView) => void {
+    return (item: CommentView): void => {
+      if (comment.uri === target.uri && item.uri === target.uri) {
+        comment = normalizeCommentView(item)
+      }
+    }
+  }
+
+  function removeComment(): void {
+    const target = comment
+    const onRefreshed = refreshedComment(target)
+    const onSettled = (outcome: RemovalSettledOutcome<CommentView>): void => {
+      // The post page serves its comments from this cache; drop it so a
+      // revisit shows the removal.
+      feeds.clear()
+      if (outcome.code === 'AppliedRefreshFailed') {
+        onRefreshed({
+          ...target,
+          record: null,
+          embed: undefined,
+          isDeleted: true,
+          deletionReason: 'moderator',
+          moderation: outcome.state.moderation,
+          viewer: { ...target.viewer, moderation: [] },
+        })
+      } else {
+        onRefreshed(outcome.item)
+      }
+      const message =
+        outcome.code === 'Applied'
+          ? 'applied'
+          : outcome.code === 'Unchanged'
+            ? 'unchanged'
+            : 'refreshFailed'
+      toast({
+        type: outcome.code === 'AppliedRefreshFailed' ? 'warning' : 'success',
+        content: $t(`moderation.adminAction.remove.comment.${message}`),
+      })
+    }
+    openAdminAction({
+      subject: { kind: 'comment', uri: target.uri, cid: target.cid },
+      mode: 'remove',
+      refresh: createCommentRefresh(coves(), target.post.uri),
+      subjectOf: (item: CommentView) => ({
+        kind: 'comment',
+        uri: item.uri,
+        cid: item.cid,
+      }),
+      onRefreshed,
+      onSettled,
+    })
+  }
+
+  function restoreComment(): void {
+    const target = comment
+    const onRefreshed = refreshedComment(target)
+    const onSettled = (outcome: RestoreSettledOutcome<CommentView>): void => {
+      // The post page serves its comments from this cache; drop it so a
+      // revisit shows the restore.
+      feeds.clear()
+      switch (outcome.code) {
+        case 'Applied':
+        case 'Unchanged':
+          onRefreshed(outcome.item)
+          toast({
+            type: 'success',
+            content: $t(
+              `moderation.adminAction.restore.comment.${outcome.code === 'Applied' ? 'applied' : 'unchanged'}`,
+            ),
+          })
+          break
+        case 'RestoredStillUnavailable':
+          // Without a re-read, rebuild the placeholder from the server state,
+          // based on the current row (a mid-modal re-read may have replaced
+          // the pre-modal target) so no stale removal text survives. A
+          // deleted record reads as an author deletion even if a removal
+          // also applies, since the record itself is gone.
+          onRefreshed(
+            outcome.item ?? {
+              ...comment,
+              record: null,
+              embed: undefined,
+              isDeleted: true,
+              deletionReason:
+                outcome.result.state.recordState === 'deleted'
+                  ? 'author'
+                  : 'moderator',
+              moderation: outcome.result.state.moderation,
+              viewer: { ...comment.viewer, moderation: [] },
+            },
+          )
+          toast({
+            type: 'warning',
+            content: $t(
+              'moderation.adminAction.restore.comment.stillUnavailable',
+            ),
+          })
+          break
+        case 'AppliedRefreshFailed':
+          if (comment.uri === target.uri) {
+            // The tombstone's author is the real DID; drop it until a re-read.
+            const restored: NormalizedCommentView = {
+              ...normalizeCommentView(target),
+              author: undefined,
+              localState: 'RestoredAwaitingRefresh',
+              moderation: outcome.state.moderation,
+              viewer: { ...target.viewer, moderation: [] },
+            }
+            comment = restored
+          }
+          toast({
+            type: 'warning',
+            content: $t('moderation.adminAction.restore.comment.refreshFailed'),
+          })
+          break
+        default: {
+          const unhandled: never = outcome
+          throw new Error('Unhandled restore outcome', { cause: unhandled })
+        }
+      }
+    }
+    openAdminAction({
+      mode: 'restore',
+      subject: { kind: 'comment', uri: target.uri },
+      refresh: createCommentRefresh(coves(), target.post.uri),
+      subjectOf: (item: CommentView) =>
+        !item.isDeleted && item.record
+          ? { kind: 'comment', uri: item.uri, cid: item.cid }
+          : { kind: 'comment', uri: item.uri },
+      onRefreshed,
+      onSettled,
     })
   }
 </script>
@@ -188,14 +342,27 @@
           {$t('post.actions.more.delete')}
         </MenuButton>
       {/if}
-      <MenuDivider>{$t('settings.moderation.title')}</MenuDivider>
-      <MenuButton
-        onclick={() => report(comment)}
-        color="danger-subtle"
-        icon={Flag}
-      >
+      <MenuDivider>{$t('moderation.menuSection.report')}</MenuDivider>
+      <MenuButton onclick={() => report(comment)} icon={Flag}>
         {$t('moderation.report')}
       </MenuButton>
+      {#if canRemove || canRestore}
+        <MenuDivider>{$t('moderation.menuSection.admin')}</MenuDivider>
+        {#if canRemove}
+          <MenuButton
+            onclick={removeComment}
+            color="danger-subtle"
+            icon={Trash2}
+          >
+            {$t('moderation.adminAction.remove.menu')}
+          </MenuButton>
+        {/if}
+        {#if canRestore}
+          <MenuButton onclick={restoreComment} icon={Undo2}>
+            {$t('moderation.adminAction.restore.menu')}
+          </MenuButton>
+        {/if}
+      {/if}
     {/if}
   </Menu>
   <div class="flex-1 w-full"></div>

@@ -371,6 +371,63 @@ describe('post loader', () => {
     warn.mockRestore()
   })
 
+  it.each([
+    {
+      case: 'with restore permission',
+      viewer: { moderation: ['restore'] },
+      expected: ['restore'],
+    },
+    { case: 'without viewer', viewer: undefined, expected: [] },
+  ])('B1: passes tombstone tokens $case', async ({ viewer, expected }) => {
+    serve({
+      [POSTV2_URI]: {
+        $type: 'social.coves.community.post.defs#moderatedPost',
+        uri: POSTV2_URI,
+        moderation: { state: 'removed', sources: [] },
+        community: { did: COMMUNITY_DID, name: 'gardening' },
+        ...(viewer ? { viewer } : {}),
+      },
+    })
+    const value = loadedValue(await load(makeArgs()))
+    expect(value.unavailable).toBe('moderated')
+    expect(value.community).toEqual({ did: COMMUNITY_DID, name: 'gardening' })
+    expect(value.moderation ?? []).toEqual(expected)
+  })
+
+  it('B1: uses the hydrated legacy tombstone URI as the restore subject', async () => {
+    serve({
+      [LEGACY_URI]: {
+        $type: 'social.coves.community.post.defs#moderatedPost',
+        uri: LEGACY_URI,
+        moderation: { state: 'removed', sources: [] },
+        community: { did: COMMUNITY_DID, name: 'gardening' },
+        viewer: { moderation: ['restore'] },
+      },
+    })
+    const value = loadedValue(await load(makeArgs()))
+    expect(value.unavailable).toBe('moderated')
+    expect((value.params as { postUri: string }).postUri).toBe(LEGACY_URI)
+  })
+
+  it('B1: keys the legacy tombstone comment params by the hydrated URI', async () => {
+    serve({
+      [LEGACY_URI]: {
+        $type: 'social.coves.community.post.defs#moderatedPost',
+        uri: LEGACY_URI,
+        moderation: { state: 'removed', sources: [] },
+        community: { did: COMMUNITY_DID, name: 'gardening' },
+        viewer: { moderation: ['restore'] },
+      },
+    })
+    const value = loadedValue(await load(makeArgs()))
+    const params = value.params as {
+      postUri: string
+      comments: { post: string }
+    }
+    expect(params.postUri).toBe(LEGACY_URI)
+    expect(params.comments.post).toBe(LEGACY_URI)
+  })
+
   it('returns unavailable=removed for a community-removed post', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     serve({

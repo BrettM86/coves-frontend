@@ -33,6 +33,10 @@
   import { Badge, Button } from '$lib/ui/kit'
   import { Icon, Info } from '$lib/ui/kit/icon'
   import { t } from '$lib/app/state/i18n'
+  import { communityDisplayName } from '$lib/feature/community/helpers'
+  import { unavailablePosts } from './unavailable-posts.svelte'
+  import { openPostRestore } from './post-restore'
+  import PostRestoreMenu from './PostRestoreMenu.svelte'
 
   interface Props {
     post: PostView
@@ -47,6 +51,7 @@
     navigation?: import('svelte').Snippet
     /** Load this post's image first: it is likely the largest paint. */
     priority?: boolean
+    onPostRefreshed?: (targetUri: string, refreshed: PostView) => void
   }
 
   let {
@@ -61,7 +66,42 @@
     extraBadges: additionalBadges,
     navigation,
     priority = false,
+    onPostRefreshed,
   }: Props = $props()
+
+  let unavailable = $derived(unavailablePosts.get(post.uri))
+  let unavailableDescriptionKey = $derived(
+    unavailable?.reason === 'moderated' &&
+      'localState' in unavailable &&
+      unavailable.localState === 'RestoredAwaitingRefresh'
+      ? 'moderation.adminAction.restore.reloadToSee'
+      : `post.unavailable.${unavailable?.reason}`,
+  )
+
+  function refreshPost(targetUri: string, refreshed: PostView): void {
+    if (post.uri !== targetUri || refreshed.uri !== targetUri) return
+    post = refreshed
+    onPostRefreshed?.(targetUri, refreshed)
+  }
+
+  function restorePost(): void {
+    const uri = post.uri
+    const community =
+      unavailable?.reason === 'moderated' ? unavailable.community : undefined
+    openPostRestore(
+      uri,
+      (item) => {
+        if (item.kind === 'live') {
+          if (item.post.uri !== uri) return
+          unavailablePosts.delete(uri)
+          refreshPost(uri, item.post)
+        } else {
+          unavailablePosts.set(uri, item)
+        }
+      },
+      community,
+    )
+  }
 
   let tags = $derived(
     settings.parseTags
@@ -174,196 +214,228 @@
   id={post.uri}
   {style}
 >
-  <PostMeta
-    {navigation}
-    feed={view === 'cozy'}
-    titleLevel={expandBody ? 1 : 2}
-    community={post.community}
-    showCommunity={!hideCommunity}
-    user={post.author}
-    published={publishedToDate(post.createdAt)}
-    {badges}
-    uri={post.uri}
-    title={hideTitle
-      ? undefined
-      : tags.title || post.record?.title || compactExcerpt}
-    style="grid-area: meta;"
-    edited={post.editedAt}
-    tags={tags.tags}
-    postUrl={embedUrl}
-    {view}
-  >
-    {#snippet extraBadges()}
-      {#if sensitive}
-        <Badge color="red-subtle">{$t('post.badges.nsfw')}</Badge>
+  {#if unavailable}
+    <!-- One full-width child, so the compact grid never auto-places the text
+         into its narrow media column. -->
+    <div class="flex items-start gap-2 px-2" style="grid-column: 1 / -1;">
+      <div
+        class="flex min-w-0 flex-1 flex-col gap-1 text-sm text-slate-500 dark:text-zinc-400"
+      >
+        <p>{$t(unavailableDescriptionKey)}</p>
+        {#if unavailable.reason === 'moderated' && unavailable.community}
+          <p>
+            {$t('post.unavailable.community', {
+              default: communityDisplayName(unavailable.community),
+            })}
+          </p>
+        {/if}
+      </div>
+      {#if unavailable.reason === 'moderated' && unavailable.moderation?.includes('restore')}
+        <PostRestoreMenu onRestore={restorePost} />
       {/if}
-      {@render additionalBadges?.()}
-    {/snippet}
-  </PostMeta>
-  {#if sensitive && settings.nsfwBlur}
-    <Button
-      id={sensitiveBannerId}
-      color="none"
-      size="custom"
-      shadow="none"
-      alignment="left"
-      style="grid-area: sensitive;"
-      class="my-2 w-full min-h-16 px-4 py-4 gap-3 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 transition-colors"
-      aria-label={$t(concealed ? 'post.sensitive.show' : 'post.sensitive.hide')}
-      aria-expanded={!concealed}
-      aria-controls={sensitiveContentId}
-      onclick={() => (revealedPost = concealed ? post.uri : undefined)}
+    </div>
+  {:else}
+    <PostMeta
+      {navigation}
+      feed={view === 'cozy'}
+      titleLevel={expandBody ? 1 : 2}
+      community={post.community}
+      showCommunity={!hideCommunity}
+      user={post.author}
+      published={publishedToDate(post.createdAt)}
+      {badges}
+      uri={post.uri}
+      title={hideTitle
+        ? undefined
+        : tags.title || post.record?.title || compactExcerpt}
+      style="grid-area: meta;"
+      edited={post.editedAt}
+      tags={tags.tags}
+      postUrl={embedUrl}
+      {view}
     >
-      <Icon src={Info} size="20" class="shrink-0" />
-      <span>{$t('post.sensitive.label')}</span>
-      <span class="ms-auto shrink-0 text-slate-900 dark:text-zinc-100">
-        {$t(
-          concealed ? 'post.sensitive.showAction' : 'post.sensitive.hideAction',
-        )}
-      </span>
-    </Button>
-  {/if}
-  <div id={sensitiveContentId} class="contents">
-    {#if concealed && nativeImage}
+      {#snippet extraBadges()}
+        {#if sensitive}
+          <Badge color="red-subtle">{$t('post.badges.nsfw')}</Badge>
+        {/if}
+        {@render additionalBadges?.()}
+      {/snippet}
+    </PostMeta>
+    {#if sensitive && settings.nsfwBlur}
       <Button
+        id={sensitiveBannerId}
         color="none"
         size="custom"
         shadow="none"
-        alignment="center"
-        rounding="2xl"
-        style="grid-area: {view === 'compact' ? 'media' : 'embed'};"
-        class={[
-          'relative isolate overflow-hidden border border-slate-200 dark:border-zinc-700 bg-slate-200 dark:bg-zinc-900',
-          view === 'compact'
-            ? [COMPACT_THUMBNAIL_SIZE, settings.leftAlign ? 'me-3' : 'ms-3']
-            : 'w-full',
-        ]}
-        aria-label={$t('post.sensitive.show')}
-        aria-expanded={false}
+        alignment="left"
+        style="grid-area: sensitive;"
+        class="my-2 w-full min-h-16 px-4 py-4 gap-3 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 transition-colors"
+        aria-label={$t(
+          concealed ? 'post.sensitive.show' : 'post.sensitive.hide',
+        )}
+        aria-expanded={!concealed}
         aria-controls={sensitiveContentId}
-        onclick={() => {
-          revealedPost = post.uri
-          document
-            .getElementById(sensitiveBannerId)
-            ?.focus({ preventScroll: true })
-        }}
+        onclick={() => (revealedPost = concealed ? post.uri : undefined)}
       >
-        {#if previewImage}
-          <img
-            src={previewImage}
-            alt=""
-            aria-hidden="true"
-            loading="lazy"
-            class="absolute inset-0 h-full w-full object-cover pointer-events-none"
-            style="filter: blur(32px); transform: scale(1.2);"
-          />
-          {#if view !== 'compact'}
+        <Icon src={Info} size="20" class="shrink-0" />
+        <span>{$t('post.sensitive.label')}</span>
+        <span class="ms-auto shrink-0 text-slate-900 dark:text-zinc-100">
+          {$t(
+            concealed
+              ? 'post.sensitive.showAction'
+              : 'post.sensitive.hideAction',
+          )}
+        </span>
+      </Button>
+    {/if}
+    <div id={sensitiveContentId} class="contents">
+      {#if concealed && nativeImage}
+        <Button
+          color="none"
+          size="custom"
+          shadow="none"
+          alignment="center"
+          rounding="2xl"
+          style="grid-area: {view === 'compact' ? 'media' : 'embed'};"
+          class={[
+            'relative isolate overflow-hidden border border-slate-200 dark:border-zinc-700 bg-slate-200 dark:bg-zinc-900',
+            view === 'compact'
+              ? [COMPACT_THUMBNAIL_SIZE, settings.leftAlign ? 'me-3' : 'ms-3']
+              : 'w-full',
+          ]}
+          aria-label={$t('post.sensitive.show')}
+          aria-expanded={false}
+          aria-controls={sensitiveContentId}
+          onclick={() => {
+            revealedPost = post.uri
+            document
+              .getElementById(sensitiveBannerId)
+              ?.focus({ preventScroll: true })
+          }}
+        >
+          {#if previewImage}
             <img
               src={previewImage}
               alt=""
               aria-hidden="true"
               loading="lazy"
-              width={512}
-              height={300}
-              class="max-w-full max-h-[60vh] object-contain mx-auto pointer-events-none"
-              style="filter: blur(32px);"
+              class="absolute inset-0 h-full w-full object-cover pointer-events-none"
+              style="filter: blur(32px); transform: scale(1.2);"
             />
+            {#if view !== 'compact'}
+              <img
+                src={previewImage}
+                alt=""
+                aria-hidden="true"
+                loading="lazy"
+                width={512}
+                height={300}
+                class="max-w-full max-h-[60vh] object-contain mx-auto pointer-events-none"
+                style="filter: blur(32px);"
+              />
+            {/if}
           {/if}
-        {/if}
-        <span
-          class={[
-            'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex w-max max-w-[calc(100%_-_1rem)] items-center gap-3 rounded-xl bg-black/75 text-white border border-white/20 font-medium pointer-events-none',
-            view === 'compact'
-              ? 'px-1 py-2 text-xs flex-col gap-1'
-              : 'px-4 py-3 text-base',
-          ]}
-        >
-          <Icon src={Info} size="20" class="shrink-0" />
-          <span>{$t('post.sensitive.label')}</span>
-          <span>
-            {$t('post.sensitive.showAction')}
+          <span
+            class={[
+              'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-10 flex w-max max-w-[calc(100%_-_1rem)] items-center gap-3 rounded-xl bg-black/75 text-white border border-white/20 font-medium pointer-events-none',
+              view === 'compact'
+                ? 'px-1 py-2 text-xs flex-col gap-1'
+                : 'px-4 py-3 text-base',
+            ]}
+          >
+            <Icon src={Info} size="20" class="shrink-0" />
+            <span>{$t('post.sensitive.label')}</span>
+            <span>
+              {$t('post.sensitive.showAction')}
+            </span>
           </span>
-        </span>
-      </Button>
-    {:else if !concealed}
-      {#snippet media()}
-        <div
-          style="grid-area:embed;"
-          class={{
-            contents: view === 'cozy' && !nativeImage,
-            // No display override: it would turn the gallery grid to block.
-            '[&>*]:w-full': view === 'cozy' && nativeImage && !feedCard,
-          }}
-        >
-          {#if !linkCard}
-            <PostMedia
+        </Button>
+      {:else if !concealed}
+        {#snippet media()}
+          <div
+            style="grid-area:embed;"
+            class={{
+              contents: view === 'cozy' && !nativeImage,
+              // No display override: it would turn the gallery grid to block.
+              '[&>*]:w-full': view === 'cozy' && nativeImage && !feedCard,
+            }}
+          >
+            {#if !linkCard}
+              <PostMedia
+                embed={mediaEmbed}
+                {view}
+                {type}
+                {priority}
+                {placedImages}
+                gifs={gifBlobCids(post.record?.embed)}
+                feed={feedCard}
+              />
+            {/if}
+          </div>
+        {/snippet}
+        {#key embedUrl}
+          {#if !galleryAfterBody}{@render media()}{/if}
+          {#if view == 'compact'}
+            <PostMediaCompact
               embed={mediaEmbed}
-              {view}
               {type}
-              {priority}
-              {placedImages}
-              gifs={gifBlobCids(post.record?.embed)}
-              feed={feedCard}
+              class="{settings.leftAlign
+                ? 'mr-3'
+                : 'ml-3'} shrink no-list-margin"
+              style="grid-area: media;"
+              {view}
             />
           {/if}
-        </div>
-      {/snippet}
-      {#key embedUrl}
-        {#if !galleryAfterBody}{@render media()}{/if}
-        {#if view == 'compact'}
-          <PostMediaCompact
-            embed={mediaEmbed}
-            {type}
-            class="{settings.leftAlign ? 'mr-3' : 'ml-3'} shrink no-list-margin"
-            style="grid-area: media;"
-            {view}
-          />
-        {/if}
-      {/key}
-      {#if post.record?.content && feedCard}
-        <div
-          class="px-3 py-2.5 rounded-[12px] bg-inset-surface border-[0.5px] border-inset-border"
-        >
+        {/key}
+        {#if post.record?.content && feedCard}
+          <div
+            class="px-3 py-2.5 rounded-[12px] bg-inset-surface border-[0.5px] border-inset-border"
+          >
+            <PostBody
+              element="section"
+              collapsible={false}
+              body={post.record.content}
+              facets={post.record.facets}
+              embed={post.embed}
+              inlineImages={false}
+              class="feed-body-preview line-clamp-5 max-h-[5lh]! text-[15px] leading-[1.45] text-slate-900! dark:text-zinc-100! [&_p]:whitespace-pre-line"
+            />
+          </div>
+        {:else if post.record?.content && view != 'compact'}
           <PostBody
             element="section"
-            collapsible={false}
+            collapsible={!expandBody}
             body={post.record.content}
             facets={post.record.facets}
             embed={post.embed}
-            inlineImages={false}
-            class="feed-body-preview line-clamp-5 max-h-[5lh]! text-[15px] leading-[1.45] text-slate-900! dark:text-zinc-100! [&_p]:whitespace-pre-line"
+            inlineImages={expandBody}
+            style="grid-area: body"
+            class={[
+              'relative',
+              // The post page's body reads in the feed preview's ink.
+              expandBody && 'text-slate-900! dark:text-zinc-100!',
+            ]}
           />
-        </div>
-      {:else if post.record?.content && view != 'compact'}
-        <PostBody
-          element="section"
-          collapsible={!expandBody}
-          body={post.record.content}
-          facets={post.record.facets}
-          embed={post.embed}
-          inlineImages={expandBody}
-          style="grid-area: body"
-          class={[
-            'relative',
-            // The post page's body reads in the feed preview's ink.
-            expandBody && 'text-slate-900! dark:text-zinc-100!',
-          ]}
-        />
+        {/if}
+        {#if view === 'cozy' && externalUri}
+          <LinkCard
+            uri={externalUri}
+            title={embedTitle !== post.record?.title ? embedTitle : undefined}
+            thumbnail={linkCard ? extractEmbedThumbnail(mediaEmbed) : undefined}
+          />
+        {/if}
+        {#if galleryAfterBody}
+          {#key embedUrl}{@render media()}{/key}
+        {/if}
       {/if}
-      {#if view === 'cozy' && externalUri}
-        <LinkCard
-          uri={externalUri}
-          title={embedTitle !== post.record?.title ? embedTitle : undefined}
-          thumbnail={linkCard ? extractEmbedThumbnail(mediaEmbed) : undefined}
-        />
-      {/if}
-      {#if galleryAfterBody}
-        {#key embedUrl}{@render media()}{/key}
-      {/if}
+    </div>
+    {#if actions}
+      <PostActions
+        bind:post
+        style="grid-area: actions;"
+        onPostRefreshed={refreshPost}
+      />
     {/if}
-  </div>
-  {#if actions}
-    <PostActions bind:post style="grid-area: actions;" />
   {/if}
 </article>
 

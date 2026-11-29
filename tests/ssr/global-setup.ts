@@ -44,6 +44,9 @@ export default async function setup(
     const main = await startBuiltServer({
       upstreamUrl: upstream.url,
       omitEnv: ['PUBLIC_THEME'],
+      // A zone west of UTC, so a render that groups days in the server's
+      // zone instead of UTC shows a different date than the client.
+      env: { TZ: 'America/Los_Angeles' },
     })
     servers.push(main)
     const themed = await startBuiltServer({

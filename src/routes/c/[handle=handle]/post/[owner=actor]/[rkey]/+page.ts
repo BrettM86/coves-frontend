@@ -178,8 +178,11 @@ export async function load({ params, url, fetch, route }) {
       return {
         unavailable: reason,
         community: isModeratedPost(result) ? result.community : undefined,
+        moderation: isModeratedPost(result)
+          ? result.viewer?.moderation
+          : undefined,
         comments: Promise.resolve({ comments: [] }),
-        params: p,
+        params: { ...p, postUri, comments: commentParams(postUri) },
       }
     }
 

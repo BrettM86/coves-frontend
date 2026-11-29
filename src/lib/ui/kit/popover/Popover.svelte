@@ -128,7 +128,13 @@
     const mouseleave = () => openOnHover && toggle(false)
     const focus = () => openOnHover && !restoringTriggerFocus && toggle(true)
     const focusout = () => openOnHover && toggle(false)
-    const click = () => toggle()
+    const click = () => {
+      // Safari does not focus a clicked button. The focus trap restores focus
+      // to whatever was focused when it opened, so focus the trigger first
+      // and closing returns there, however the popover was closed.
+      if (!open) focusTrigger()
+      toggle()
+    }
     e.addEventListener('mouseover', mouseover)
     e.addEventListener('mouseleave', mouseleave)
     e.addEventListener('focus', focus)
@@ -145,6 +151,12 @@
       e.removeEventListener('click', click)
       if (triggerEl === e) triggerEl = undefined
     }
+  }
+
+  function focusTrigger(): void {
+    restoringTriggerFocus = true
+    triggerEl?.focus()
+    restoringTriggerFocus = false
   }
 
   $effect(() => {
@@ -188,9 +200,7 @@
     event.preventDefault()
     event.stopPropagation()
     open = false
-    restoringTriggerFocus = true
-    triggerEl?.focus()
-    restoringTriggerFocus = false
+    focusTrigger()
   }
 
   const keydownAttach: Attachment = (element) => {

@@ -20,6 +20,7 @@
     children?: Snippet
     suffix?: Snippet
     nest?: boolean
+    role?: 'menuitem' | 'menuitemradio' | 'menuitemcheckbox'
   }
 
   let {
@@ -33,6 +34,7 @@
     children,
     suffix: passedSuffix,
     nest,
+    role = 'menuitem',
     ...rest
   }: Props = $props()
 </script>
@@ -54,7 +56,7 @@
   {disabled}
   data-autoclose={nest ? 'false' : 'true'}
   shadow="none"
-  role="menuitem"
+  {role}
 >
   {#snippet prefix()}
     <div

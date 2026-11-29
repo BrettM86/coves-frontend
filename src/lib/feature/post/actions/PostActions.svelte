@@ -17,12 +17,14 @@
     post: PostView
     debug?: boolean
     style?: string
+    onPostRefreshed: (targetUri: string, refreshed: PostView) => void
   }
 
   let {
     post = $bindable(),
     debug = $bindable(false),
     style = '',
+    onPostRefreshed,
   }: Props = $props()
   const buttonSquare = 'w-9 h-9'
   // The bar reverses below sm; reverseActions flips either direction.
@@ -99,7 +101,7 @@
               <Spinner width={20} />
             </div>
           {:then { default: PostActionsMenu }}
-            <PostActionsMenu bind:post />
+            <PostActionsMenu {post} {onPostRefreshed} />
           {/await}
         {/if}
       {/snippet}

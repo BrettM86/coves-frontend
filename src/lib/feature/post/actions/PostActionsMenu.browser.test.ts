@@ -37,8 +37,24 @@ vi.mock('$lib/app/state/auth.svelte', () => ({
     },
   },
 }))
-vi.mock('$lib/app/state/i18n', () => {
-  const translate = (key: string) => key
+const i18nMode = vi.hoisted(() => ({ english: false }))
+vi.mock('$lib/app/state/i18n', async () => {
+  const english: unknown = (await import('$lib/app/state/i18n/en.json')).default
+  const lookup = (key: string): unknown =>
+    key
+      .split('.')
+      .reduce<unknown>(
+        (node, part) =>
+          typeof node === 'object' && node !== null && part in node
+            ? (node as Record<string, unknown>)[part]
+            : undefined,
+        english,
+      )
+  const translate = (key: string) => {
+    if (!i18nMode.english) return key
+    const value = lookup(key)
+    return typeof value === 'string' ? value : key
+  }
   return {
     t: {
       get: translate,
@@ -97,6 +113,7 @@ const post: PostView = {
 }
 
 beforeEach(async () => {
+  i18nMode.english = false
   mounted = []
   deletePost.mockReset()
   const { settings } = await import('$lib/app/state/settings.svelte')
@@ -130,6 +147,9 @@ afterEach(async () => {
   for (const component of mounted)
     await client.unmount(component, { outro: false })
   target.remove()
+  const { resetCommunityBlockingState } =
+    await import('$lib/feature/community/blocking.svelte')
+  resetCommunityBlockingState()
   const { feeds } = await import('$lib/feature/feeds/feed.svelte')
   feeds.clear()
 })
@@ -291,5 +311,181 @@ describe('post deletion feedback', () => {
     if (!dialog) throw new Error('Missing retry confirmation')
     button('post.actions.more.delete', dialog).click()
     await vi.waitFor(() => expect(deletePost).toHaveBeenCalledTimes(2))
+  })
+})
+
+const LOCK_ICON_PATH = 'M7 11V7a5 5 0 0 1 10 0v4'
+
+interface MenuSection {
+  heading: string | undefined
+  headingVisible: boolean
+  hasLockIcon: boolean
+  items: string[]
+  /** Items rendered with MenuButton's danger-subtle color. */
+  danger: string[]
+}
+
+/** Splits the rendered menu into sections at each divider, in DOM order. */
+function menuSections(scope: ParentNode): MenuSection[] {
+  const sections: MenuSection[] = [
+    {
+      heading: undefined,
+      headingVisible: false,
+      hasLockIcon: false,
+      items: [],
+      danger: [],
+    },
+  ]
+  for (const element of scope.querySelectorAll('a, button, hr')) {
+    if (element.tagName === 'HR') {
+      const label = element.parentElement?.firstElementChild
+      const text = label?.textContent?.trim()
+      sections.push({
+        heading: text === '' ? undefined : text,
+        headingVisible:
+          label !== null &&
+          label !== undefined &&
+          label !== element &&
+          label.closest('.sr-only') === null,
+        hasLockIcon:
+          element.parentElement?.querySelector(
+            `svg path[d="${LOCK_ICON_PATH}"]`,
+          ) !== null,
+        items: [],
+        danger: [],
+      })
+      continue
+    }
+    const current = sections.at(-1)
+    const label = element.textContent?.trim() ?? ''
+    current?.items.push(label)
+    if (element.classList.contains('text-red-500')) current?.danger.push(label)
+  }
+  return sections
+}
+
+describe('post menu sections', () => {
+  const otherPost: PostView = {
+    ...post,
+    uri: 'at://did:plc:other/social.coves.community.post/two' as AtUri,
+    rkey: 'two',
+    author: { did: 'did:plc:other' as DID, handle: 'other.test' as Handle },
+  }
+
+  async function mountMenu(
+    base: PostView,
+    moderation: string[] | undefined,
+  ): Promise<void> {
+    for (const component of mounted)
+      await client.unmount(component, { outro: false })
+    target.replaceChildren()
+    i18nMode.english = true
+    const Menu = (await import('./PostActionsMenu.svelte')).default
+    const subject: PostView = {
+      ...base,
+      ...(moderation === undefined
+        ? {}
+        : { viewer: { saved: false, moderation } }),
+    } as PostView
+    mounted = [
+      client.mount(Menu, { target, props: { post: subject }, intro: false }),
+    ]
+    client.flushSync()
+  }
+
+  it.each([
+    {
+      caseName: "others' post with remove and label permission",
+      subject: otherPost,
+      moderation: ['remove', 'label'],
+      items: [
+        ['Crosspost'],
+        ['Block account', 'Block community'],
+        ['Report post'],
+        ['Mark NSFW', 'Remove'],
+      ],
+      danger: ['Remove'],
+    },
+    {
+      caseName: "others' post with retract-label permission",
+      subject: otherPost,
+      moderation: ['retract-label'],
+      items: [
+        ['Crosspost'],
+        ['Block account', 'Block community'],
+        ['Report post'],
+        ['Retract NSFW label'],
+      ],
+      danger: [],
+    },
+    {
+      caseName: 'own post',
+      subject: post,
+      moderation: undefined,
+      items: [['Crosspost'], ['Block community'], ['Report post', 'Delete']],
+      danger: ['Delete'],
+    },
+    {
+      caseName: "others' post with an empty permission list",
+      subject: otherPost,
+      moderation: [],
+      items: [
+        ['Crosspost'],
+        ['Block account', 'Block community'],
+        ['Report post'],
+      ],
+      danger: [],
+    },
+    {
+      caseName: "others' post with no viewer permissions",
+      subject: otherPost,
+      moderation: undefined,
+      items: [
+        ['Crosspost'],
+        ['Block account', 'Block community'],
+        ['Report post'],
+      ],
+      danger: [],
+    },
+  ])(
+    'renders unheaded, lock-free sections and danger colors for $caseName',
+    async ({ subject, moderation, items, danger }) => {
+      await mountMenu(subject, moderation)
+      const sections = menuSections(target)
+
+      expect(sections.map((section) => section.items)).toEqual(items)
+      expect(sections.map((section) => section.headingVisible)).toEqual(
+        items.map(() => false),
+      )
+      expect(sections.map((section) => section.hasLockIcon)).toEqual(
+        items.map(() => false),
+      )
+      expect(sections.flatMap((section) => section.danger)).toEqual(danger)
+      expect(target.textContent).not.toContain('Admin')
+      expect(target.textContent).not.toContain('Moderation')
+    },
+  )
+
+  it('omits the block section for an own post in a blocked community', async () => {
+    const { setCommunityBlocked } =
+      await import('$lib/feature/community/blocking.svelte')
+    await expect(
+      setCommunityBlocked(post.community, true, {
+        blockCommunity: () => Promise.resolve(),
+        unblockCommunity: () => Promise.resolve(),
+      }),
+    ).resolves.toEqual({ kind: 'ok', blocked: true })
+    await mountMenu(post, undefined)
+    const sections = menuSections(target)
+
+    expect(sections.map((section) => section.items)).toEqual([
+      ['Crosspost'],
+      ['Report post', 'Delete'],
+    ])
+    expect(sections.map((section) => section.headingVisible)).toEqual([
+      false,
+      false,
+    ])
+    expect(sections.flatMap((section) => section.danger)).toEqual(['Delete'])
   })
 })

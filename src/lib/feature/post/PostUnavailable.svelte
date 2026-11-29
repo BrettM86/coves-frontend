@@ -1,8 +1,16 @@
 <script lang="ts" module>
   import type { PostUnavailableKind } from './owner'
 
-  /** The i18n key of the page title for each unavailable kind. */
-  export function unavailableTitleKey(kind: PostUnavailableKind): string {
+  /**
+   * The i18n key of the card and page title for each unavailable kind. A
+   * restore awaiting its re-read no longer reads as removed.
+   */
+  export function unavailableTitleKey(
+    kind: PostUnavailableKind,
+    localState?: 'RestoredAwaitingRefresh',
+  ): string {
+    if (localState === 'RestoredAwaitingRefresh')
+      return 'post.unavailable.unavailableTitle'
     return kind === 'moderated' || kind === 'removed'
       ? 'post.unavailable.removedTitle'
       : 'post.unavailable.unavailableTitle'
@@ -10,29 +18,43 @@
 </script>
 
 <script lang="ts">
-  import type { CommunityRef } from '$lib/api/coves/types'
+  import type {
+    CommunityRef,
+    ModerationActionToken,
+  } from '$lib/api/coves/types'
   import { t } from '$lib/app/state/i18n'
   import { communityDisplayName } from '$lib/feature/community/helpers'
   import Placeholder from '$lib/ui/info/Placeholder.svelte'
   import { Material } from '$lib/ui/kit'
   import { Ban } from '$lib/ui/kit/icon'
+  import PostRestoreMenu from './PostRestoreMenu.svelte'
 
   interface Props {
     kind: PostUnavailableKind
     /** The post's community, when the backend names it (moderated posts). */
     community?: CommunityRef
+    moderation?: ModerationActionToken[]
+    onRestore?: () => void
+    localState?: 'RestoredAwaitingRefresh'
   }
 
-  let { kind, community }: Props = $props()
+  let { kind, community, moderation, onRestore, localState }: Props = $props()
+  let titleKey = $derived(unavailableTitleKey(kind, localState))
+  let descriptionKey = $derived(
+    localState === 'RestoredAwaitingRefresh'
+      ? 'moderation.adminAction.restore.reloadToSee'
+      : `post.unavailable.${kind}`,
+  )
 </script>
 
 <!-- A tombstone: never the author, whose identity the withheld post hides. -->
 <Material padding="lg" rounding="2xl" class="py-12">
-  <Placeholder
-    icon={Ban}
-    title={$t(unavailableTitleKey(kind))}
-    description={$t(`post.unavailable.${kind}`)}
-  >
+  {#if moderation?.includes('restore') && onRestore}
+    <div class="flex justify-end">
+      <PostRestoreMenu {onRestore} />
+    </div>
+  {/if}
+  <Placeholder icon={Ban} title={$t(titleKey)} description={$t(descriptionKey)}>
     {#if community}
       <p class="text-sm text-center">
         {$t('post.unavailable.community', {

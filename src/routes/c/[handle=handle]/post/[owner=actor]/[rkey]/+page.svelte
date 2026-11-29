@@ -2,6 +2,7 @@
   import { goto, replaceState } from '$app/navigation'
   import { page } from '$app/state'
   import { coves } from '$lib/api/client.svelte'
+  import type { PostView } from '$lib/api/coves/types'
   import { profile } from '$lib/app/state/auth.svelte'
   import { communityProfileAtUri, didAtUri } from '$lib/app/util/at-uri'
   import { errorMessage } from '$lib/app/util/error'
@@ -11,6 +12,7 @@
   import CommentProvider from '$lib/feature/comment/CommentProvider.svelte'
   import { Post } from '$lib/feature/post'
   import { postLink, postTextFallback } from '$lib/feature/post/helpers'
+  import { openPostRestore } from '$lib/feature/post/post-restore'
   import { freshPostImageUrls } from '$lib/feature/post/fresh-post'
   import { revokeLocalImageUrl } from '$lib/feature/image-upload/local-image-urls'
   import { removePlacedText } from '$lib/feature/richtext/image-layout'
@@ -23,6 +25,7 @@
   import PostUnavailable, {
     unavailableTitleKey,
   } from '$lib/feature/post/PostUnavailable.svelte'
+  import { unavailablePosts } from '$lib/feature/post/unavailable-posts.svelte'
   import { Header, Pageination } from '$lib/ui/layout'
   import { Button, Material, Spinner, toast } from '$lib/ui/kit'
   import { Icon, ArrowLeft, MessageSquare } from '$lib/ui/kit/icon'
@@ -49,6 +52,82 @@
   // a preloaded post) or a comments retry re-probes it and the comments result
   // names what happened, so the stale post gives way to its tombstone.
   let lateUnavailable = $state<UnavailableThread>()
+  let displayUnavailable = $derived.by(() => {
+    const value = data.data.value
+    const removed =
+      value?.params?.postUri && unavailablePosts.get(value.params.postUri)
+    if (removed)
+      return {
+        kind: removed.reason,
+        community:
+          removed.reason === 'moderated' ? removed.community : undefined,
+        moderation:
+          removed.reason === 'moderated' ? removed.moderation : undefined,
+        localState: 'localState' in removed ? removed.localState : undefined,
+      }
+    if (lateUnavailable?.postUnavailable)
+      return {
+        kind: lateUnavailable.postUnavailable,
+        community: lateUnavailable.community,
+      }
+    if (value?.unavailable)
+      return {
+        kind: value.unavailable,
+        community: value.community,
+        moderation: value.moderation,
+      }
+    return undefined
+  })
+
+  function refreshPagePost(targetUri: string, refreshed: PostView): void {
+    const value = data.data.value
+    if (value?.post?.uri === targetUri && refreshed.uri === targetUri)
+      value.post = refreshed
+  }
+  function restorePost(): void {
+    const uri = data.data.value?.params.postUri
+    if (!uri) return
+    const community = displayUnavailable?.community
+    openPostRestore(
+      uri,
+      (item) => {
+        // The modal outlives a same-route navigation, which reuses this page
+        // for another post; a late result must not overwrite that post.
+        const value = data.data.value
+        if (value?.params.postUri !== uri) {
+          // The restored post is live again wherever else it shows.
+          if (item.kind === 'live' && item.post.uri === uri)
+            unavailablePosts.delete(uri)
+          log.warn('[post] Dropped a restore result for a post no longer shown')
+          return
+        }
+        if (item.kind === 'unavailable') unavailablePosts.set(uri, item)
+        else if (item.post.uri === uri) {
+          // Later reloads and re-probes read these params, so they name the
+          // restored URI, not a guessed collection.
+          const params = {
+            ...value.params,
+            comments: { ...value.params.comments, post: uri },
+          }
+          const comments = coves()
+            .getComments(params.comments)
+            .catch((err: unknown): UnavailableThread => {
+              // The root went again since the re-read: a page state, as in
+              // the loader, not a failure to retry.
+              if (isThreadRootGoneError(err)) return { unavailable: true }
+              throw err
+            })
+          // The page's await block owns the rejection; observe it as well when
+          // navigation unmounts this page before the request settles.
+          void comments.catch(() => undefined)
+          unavailablePosts.delete(uri)
+          lateUnavailable = undefined
+          data.data.value = { post: item.post, comments, params }
+        }
+      },
+      community,
+    )
+  }
   $effect(() => {
     const commentsPromise = data.data.value?.comments
     lateUnavailable = undefined
@@ -277,8 +356,15 @@
 </script>
 
 <svelte:head>
-  {#if lateUnavailable?.postUnavailable}
-    <title>{$t(unavailableTitleKey(lateUnavailable.postUnavailable))}</title>
+  {#if displayUnavailable}
+    <title>
+      {$t(
+        unavailableTitleKey(
+          displayUnavailable.kind,
+          displayUnavailable.localState,
+        ),
+      )}
+    </title>
   {:else if data.data.value?.post}
     {@const headPost = data.data.value.post}
     {@const headTitle =
@@ -313,8 +399,6 @@
         content={communityProfileAtUri(headPost.community.did)}
       />
     {/if}
-  {:else if data.data.value?.unavailable}
-    <title>{$t(unavailableTitleKey(data.data.value.unavailable))}</title>
   {/if}
 </svelte:head>
 
@@ -333,17 +417,22 @@
   </Button>
 {/snippet}
 
-{#if lateUnavailable?.postUnavailable || !data.data.value?.post}
-  <Header pageHeader class="items-center">
-    {@render backNavigation()}
+{#if displayUnavailable || !data.data.value?.post}
+  <Header pageHeader>
+    {#snippet extended()}
+      {@render backNavigation()}
+    {/snippet}
   </Header>
 {/if}
 
 <div class="flex flex-col gap-4 w-full max-w-full">
-  {#if lateUnavailable?.postUnavailable}
+  {#if displayUnavailable}
     <PostUnavailable
-      kind={lateUnavailable.postUnavailable}
-      community={lateUnavailable.community}
+      kind={displayUnavailable.kind}
+      community={displayUnavailable.community}
+      moderation={displayUnavailable.moderation}
+      localState={displayUnavailable.localState}
+      onRestore={restorePost}
     />
   {:else if data.data.value?.post}
     {@const post = data.data.value.post}
@@ -356,6 +445,7 @@
         priority
         expandBody
         navigation={backNavigation}
+        onPostRefreshed={refreshPagePost}
       />
     </Material>
 
@@ -426,11 +516,6 @@
         </div>
       {/await}
     </section>
-  {:else if data.data.value?.unavailable}
-    <PostUnavailable
-      kind={data.data.value.unavailable}
-      community={data.data.value.community}
-    />
   {:else}
     <div
       class="flex justify-center py-8"

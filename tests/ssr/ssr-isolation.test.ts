@@ -27,9 +27,13 @@ import {
   SSR_COMMUNITY_MARKER,
   SSR_POST_MARKER,
   UNKNOWN_PATHS_PATH,
-  XRPC_LOG_PATH,
-  type XrpcRequest,
 } from './mock-upstream'
+import {
+  headersFor,
+  readXrpcLog,
+  renderedMarkup,
+  resetUpstreamLogs,
+} from './helpers'
 
 /** `src/lib/feature/filter/FeedTabs.svelte` — rendered only by `/`, never by `+error.svelte`. */
 const PAGE_MARKER = 'aria-label="Feed"'
@@ -39,7 +43,6 @@ const LOGIN = { de: 'Anmelden', fr: 'Connexion', en: 'Log in' } as const
 
 const baseUrl = inject('ssrBaseUrl')
 const mockUpstreamUrl = inject('mockUpstreamUrl')
-const xrpcLogUrl = `${mockUpstreamUrl}${XRPC_LOG_PATH}`
 const unknownPathsUrl = `${mockUpstreamUrl}${UNKNOWN_PATHS_PATH}`
 
 /**
@@ -53,9 +56,6 @@ const unknownPathsUrl = `${mockUpstreamUrl}${UNKNOWN_PATHS_PATH}`
 const IDENTITIES = ['a', 'b', null] as const
 type Identity = (typeof IDENTITIES)[number]
 
-const headersFor = (identity: Identity): Record<string, string> =>
-  identity === null ? {} : { Cookie: `coves_session=${identity}` }
-
 const handleOf = (identity: Identity): string | null =>
   identity === null ? null : MOCK_ACCOUNTS[identity].handle
 
@@ -64,18 +64,6 @@ const feedMarkerOf = (identity: Identity): string =>
 
 /** Every handle the upstream could possibly return. */
 const ALL_HANDLES = Object.values(MOCK_ACCOUNTS).map((a) => a.handle)
-
-/**
- * The markup a reader sees, with `<script>` blocks removed.
- *
- * Kit inlines the server `load` payload into a `<script>` — including the
- * session, handle and all. That is data the page was given, not something it
- * rendered; asserting over it would pass while the visible page still said
- * "Log in".
- */
-function renderedMarkup(html: string): string {
-  return html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-}
 
 interface Rendered {
   readonly status: number
@@ -99,15 +87,6 @@ function tally(values: readonly string[]): Record<string, number> {
   const counts: Record<string, number> = { de: 0, fr: 0, en: 0, none: 0 }
   for (const value of values) counts[value] = (counts[value] ?? 0) + 1
   return counts
-}
-
-/** Empties both upstream logs so a test counts only its own traffic. */
-async function resetUpstreamLogs(): Promise<void> {
-  const [xrpc, unknown] = await Promise.all([
-    fetch(xrpcLogUrl, { method: 'DELETE' }),
-    fetch(unknownPathsUrl, { method: 'DELETE' }),
-  ])
-  expect([xrpc.status, unknown.status]).toEqual([200, 200])
 }
 
 /** Paths the upstream did not recognise since the last reset. */
@@ -134,16 +113,8 @@ async function renderAll(
   )
 }
 
-/** Every XRPC call the upstream has seen since the last reset. */
-async function readXrpcLog(): Promise<XrpcRequest[]> {
-  const res = await fetch(xrpcLogUrl)
-  expect(res.status).toBe(200)
-  const body = (await res.json()) as { requests: XrpcRequest[] }
-  return body.requests
-}
-
 beforeEach(async () => {
-  await resetUpstreamLogs()
+  await resetUpstreamLogs(mockUpstreamUrl)
 })
 
 afterEach(async () => {
@@ -306,7 +277,7 @@ describe('SSR request isolation', () => {
       ),
     ).toHaveLength(authenticatedResponses.length)
 
-    const upstream = await readXrpcLog()
+    const upstream = await readXrpcLog(mockUpstreamUrl)
 
     // A complete partition: every call is accounted for, each token appears
     // exactly as often as the identity that owns it made requests, and no

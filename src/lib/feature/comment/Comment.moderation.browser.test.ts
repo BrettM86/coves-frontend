@@ -146,7 +146,9 @@ function buttonsLabelled(name: string): HTMLButtonElement[] {
   return [...target.querySelectorAll('button')].filter(
     (button) =>
       button.getAttribute('aria-label') === name ||
-      button.textContent?.trim() === name,
+      button.textContent?.trim() === name ||
+      // The upvote button is named by visually hidden text plus its score.
+      button.querySelector('.sr-only')?.textContent?.trim() === name,
   )
 }
 

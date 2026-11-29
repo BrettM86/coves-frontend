@@ -1,6 +1,13 @@
 import { XrpcClient } from './xrpc'
 import type {
   AtUri,
+  GetSubjectStateOutput,
+  GetSubjectStateParams,
+  LabelContentInput,
+  ModerationMutationResult,
+  RemoveContentInput,
+  RestoreContentInput,
+  RetractContentLabelInput,
   BlockCommunityInput,
   GetBlockedCommunitiesParams,
   GetBlockedCommunitiesResponse,
@@ -52,6 +59,11 @@ import type {
   ImportBlueskyProfileOutput,
   UpdateCommentInput,
   UpdateCommentOutput,
+  ListActionsParams,
+  ListActionsOutput,
+  ListAdminActionsParams,
+  ListAdminActionsOutput,
+  ViewerAuthority,
   UploadImageOutput,
   NotificationPreferences,
   PutNotificationPreferencesInput,
@@ -72,6 +84,7 @@ export const NSID = {
   createVote: 'social.coves.feed.vote.create',
   deleteVote: 'social.coves.feed.vote.delete',
   getProfile: 'social.coves.actor.getProfile',
+  getViewerAuthority: 'social.coves.actor.getViewerAuthority',
   updateProfile: 'social.coves.actor.updateProfile',
   getBlueskyProfileImport: 'social.coves.actor.getBlueskyProfileImport',
   importBlueskyProfile: 'social.coves.actor.importBlueskyProfile',
@@ -97,6 +110,13 @@ export const NSID = {
   deletePost: 'social.coves.community.post.delete',
   getPost: 'social.coves.community.post.get',
   submitReport: 'social.coves.admin.submitReport',
+  getSubjectState: 'social.coves.moderation.getSubjectState',
+  removeContent: 'social.coves.moderation.removeContent',
+  restoreContent: 'social.coves.moderation.restoreContent',
+  labelContent: 'social.coves.moderation.labelContent',
+  retractContentLabel: 'social.coves.moderation.retractContentLabel',
+  listActions: 'social.coves.moderation.listActions',
+  listAdminActions: 'social.coves.moderation.listAdminActions',
   getNotificationPreferences: 'social.coves.notification.getPreferences',
   putNotificationPreferences: 'social.coves.notification.putPreferences',
   getUnreadNotificationCount: 'social.coves.notification.getUnreadCount',
@@ -158,6 +178,10 @@ export class CovesClient {
   // Actor
   getProfile(params: GetProfileParams): Promise<ProfileViewDetailed> {
     return this.xrpc.query(NSID.getProfile, params)
+  }
+
+  getViewerAuthority(): Promise<ViewerAuthority> {
+    return this.xrpc.query(NSID.getViewerAuthority)
   }
 
   getBlueskyProfileImport(): Promise<GetBlueskyProfileImportOutput> {
@@ -298,6 +322,42 @@ export class CovesClient {
   // rate-limits this endpoint to 10 reports per minute per user.
   submitReport(input: SubmitReportInput): Promise<SubmitReportOutput> {
     return this.xrpc.procedure(NSID.submitReport, input)
+  }
+
+  getSubjectState(
+    params: GetSubjectStateParams,
+  ): Promise<GetSubjectStateOutput> {
+    return this.xrpc.query(NSID.getSubjectState, params)
+  }
+
+  restoreContent(
+    input: RestoreContentInput,
+  ): Promise<ModerationMutationResult> {
+    return this.xrpc.procedure(NSID.restoreContent, input)
+  }
+
+  removeContent(input: RemoveContentInput): Promise<ModerationMutationResult> {
+    return this.xrpc.procedure(NSID.removeContent, input)
+  }
+
+  labelContent(input: LabelContentInput): Promise<ModerationMutationResult> {
+    return this.xrpc.procedure(NSID.labelContent, input)
+  }
+
+  retractContentLabel(
+    input: RetractContentLabelInput,
+  ): Promise<ModerationMutationResult> {
+    return this.xrpc.procedure(NSID.retractContentLabel, input)
+  }
+
+  listActions(params: ListActionsParams): Promise<ListActionsOutput> {
+    return this.xrpc.query(NSID.listActions, params)
+  }
+
+  listAdminActions(
+    params: ListAdminActionsParams,
+  ): Promise<ListAdminActionsOutput> {
+    return this.xrpc.query(NSID.listAdminActions, params)
   }
 
   // Notifications

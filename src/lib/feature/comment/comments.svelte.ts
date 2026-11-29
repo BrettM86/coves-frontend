@@ -29,7 +29,16 @@ export const MAX_INLINE_DEPTH = 4
  * records, so everything downstream of the tree can read `record.*`
  * unconditionally.
  */
-export type NormalizedCommentView = CommentView & { record: CommentRecord }
+export type NormalizedCommentView = CommentView & {
+  record: CommentRecord
+  /**
+   * Client-only state the server never sends. `RestoredAwaitingRefresh`: a
+   * restore applied but the live comment could not be re-read yet. Any server
+   * re-read goes through `normalizeCommentView`, which builds a fresh view without
+   * this field, so it clears itself.
+   */
+  localState?: 'RestoredAwaitingRefresh'
+}
 
 export interface CommentNodeI {
   comment: NormalizedCommentView

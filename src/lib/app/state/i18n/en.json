@@ -280,8 +280,78 @@
             }
         },
         "modlog": {
-            "title": "Modlog",
-            "filters": "Filters"
+            "title": "Moderation log",
+            "filters": "Filters",
+            "empty": "No moderation actions yet",
+            "unavailable": "The moderation log is temporarily unavailable. Try again in a moment.",
+            "retry": "Retry",
+            "reversesRemoval": "Reverses an earlier removal",
+            "reversesLabel": "Reverses an earlier NSFW label",
+            "privateNote": "Private note",
+            "withheld": {
+                "doxing": "Not shown publicly: it contained someone's personal information",
+                "illegalContent": "Not shown publicly: removed as illegal content",
+                "other": "Not shown in the public log"
+            },
+            "restore": "Restore",
+            "showMore": "Show more",
+            "showLess": "Show less",
+            "serverAdmin": "Server admin",
+            "subject": {
+                "post": "Post",
+                "comment": "Comment",
+                "other": "Content",
+                "byAuthor": "by {{author}}",
+                "private": "Hidden from the public log"
+            },
+            "verb": {
+                "remove": {
+                    "post": "{{actor}} removed a post",
+                    "comment": "{{actor}} removed a comment",
+                    "other": "{{actor}} removed content"
+                },
+                "restore": {
+                    "post": "{{actor}} restored a post",
+                    "comment": "{{actor}} restored a comment",
+                    "other": "{{actor}} restored content"
+                },
+                "label": {
+                    "post": "{{actor}} marked a post NSFW",
+                    "comment": "{{actor}} marked a comment NSFW",
+                    "other": "{{actor}} marked content NSFW"
+                },
+                "retractLabel": {
+                    "post": "{{actor}} removed the NSFW label from a post",
+                    "comment": "{{actor}} removed the NSFW label from a comment",
+                    "other": "{{actor}} removed the NSFW label from content"
+                },
+                "retractRemoval": {
+                    "post": "{{actor}} ended the removal of a post",
+                    "comment": "{{actor}} ended the removal of a comment",
+                    "other": "{{actor}} ended the removal of content"
+                },
+                "applyRemovalMoved": {
+                    "post": "A community's removal of a post took effect again",
+                    "comment": "A community's removal of a comment took effect again",
+                    "other": "A community's removal of content took effect again"
+                },
+                "retractRemovalMoved": {
+                    "post": "A community's removal of a post stopped applying",
+                    "comment": "A community's removal of a comment stopped applying",
+                    "other": "A community's removal of content stopped applying"
+                },
+                "unknown": "{{actor}} took a moderation action"
+            },
+            "reason": {
+                "spam": "Spam",
+                "harassment": "Harassment",
+                "doxing": "Doxing",
+                "illegalContent": "Illegal content",
+                "ruleViolation": "Rule violation",
+                "moderatorDiscretion": "Moderator discretion",
+                "subjectMoved": "Moved between communities",
+                "other": "Other reason"
+            }
         },
         "instances": "Linked servers",
         "legal": {
@@ -463,7 +533,7 @@
                     "all": "All",
                     "local": "Local"
                 },
-                "private": "Private instance",
+                "private": "Private server",
                 "hideModlogModNames": "Hide modlog mod names",
                 "slurFilter": "Slur filter regex",
                 "federation": "Federation enabled",
@@ -650,6 +720,68 @@
             "note": "Set note"
         }
     },
+    "modlog": {
+        "cursorReset": "That page link has expired, so the log restarted from the newest entries.",
+        "adminAccessLost": "You no longer have admin access. Showing the public log.",
+        "adminViewUnavailable": "Your admin access could not be checked right now. Showing the public log.",
+        "view": {
+            "public": "Public",
+            "admin": "Admin",
+            "label": "Log view"
+        },
+        "invalidFilters": "These filters are not valid. Clear them to view the log.",
+        "noMatches": "No entries match these filters",
+        "clearFilters": "Clear filters",
+        "pagination": {
+            "next": "Older actions",
+            "newest": "Newest",
+            "label": "Moderation log pages"
+        },
+        "filters": {
+            "label": "Filters",
+            "allActions": "All actions",
+            "removals": "Removals",
+            "restores": "Restores",
+            "labels": "NSFW labels",
+            "labelRemovals": "Label removals",
+            "community": "Community",
+            "allCommunities": "All communities",
+            "searchCommunities": "Search communities",
+            "subscribed": "Subscribed",
+            "moreCommunities": "More communities",
+            "noCommunityMatches": "No communities match “{{query}}”",
+            "communitiesFailed": "Could not load communities. Try again in a moment.",
+            "more": "More filters",
+            "content": "Content",
+            "all": "All",
+            "posts": "Posts",
+            "comments": "Comments",
+            "moderator": "Moderator",
+            "from": "From",
+            "to": "To",
+            "since": "From {{date}}",
+            "until": "Until {{date}}",
+            "reset": "Reset",
+            "done": "Done",
+            "removeFilter": "Remove filter {{filter}}",
+            "chip": "{{label}}: {{value}}",
+            "chips": {
+                "subject": "Subject",
+                "origin": "Origin",
+                "authority": "Authority",
+                "collection": "Collection"
+            }
+        },
+        "description": {
+            "public": "Removals and restores by this server’s admins, newest first.",
+            "admin": "Admin view: private notes, hidden subjects and NSFW labels. Only server admins can see this."
+        },
+        "day": {
+            "today": "Today",
+            "yesterday": "Yesterday",
+            "unknown": "Unknown date"
+        }
+    },
     "cards": {
         "site": {
             "about": "About",
@@ -829,6 +961,11 @@
     },
     "moderation": {
         "report": "Report",
+        "menuSection": {
+            "hide": "Hide",
+            "report": "Report",
+            "admin": "Server admin actions"
+        },
         "ban": {
             "banning": "Banning User",
             "unbanning": "Unbanning User",
@@ -850,10 +987,107 @@
             "failEmptyReply": "Your reply cannot be empty if 'Notify author' is enabled.",
             "successPurge": "Successfully purged that submission."
         },
+        "adminAction": {
+            "title": "Remove content",
+            "restore": {
+                "title": "Restore content",
+                "menu": "Restore",
+                "reloadToSee": "Restored. Reload to see it.",
+                "comment": {
+                    "applied": "Comment restored.",
+                    "unchanged": "This comment was already restored.",
+                    "stillUnavailable": "Restored, but the comment is still unavailable.",
+                    "refreshFailed": "Comment restored, but the view could not refresh.",
+                    "editedSinceRemoval": "This comment was edited after it was removed. Open it and review the current version before restoring."
+                },
+                "post": {
+                    "applied": "Post restored.",
+                    "unchanged": "Post was already restored.",
+                    "stillUnavailable": "Post restored, but it is still unavailable.",
+                    "refreshFailed": "Post restored, but the view could not refresh.",
+                    "editedSinceRemoval": "This post was edited after it was removed. Open it and review the current version before restoring."
+                },
+                "scope": {
+                    "comment": "This comment will be restored on this server for everyone.",
+                    "post": "This post will be restored on this server for everyone."
+                },
+                "confirm": "Restore"
+            },
+            "scope": {
+                "comment": "This comment will be removed from this server for everyone.",
+                "post": "This post will be removed from this server for everyone."
+            },
+            "reason": "Reason",
+            "reasons": {
+                "spam": "Spam",
+                "harassment": "Harassment",
+                "doxing": "Doxing",
+                "illegalContent": "Illegal content",
+                "ruleViolation": "Rule violation",
+                "moderatorDiscretion": "Moderator discretion"
+            },
+            "privateNote": "Private note (optional)",
+            "noteCount": "{{count}} / {{max}}",
+            "confirm": "Remove",
+            "retry": "Retry",
+            "remove": {
+                "menu": "Remove",
+                "post": {
+                    "applied": "Post removed.",
+                    "unchanged": "This post was already removed.",
+                    "refreshFailed": "Post removed, but the view could not refresh."
+                },
+                "comment": {
+                    "applied": "Comment removed.",
+                    "unchanged": "This comment was already removed.",
+                    "refreshFailed": "Comment removed, but the view could not refresh."
+                }
+            },
+            "label": {
+                "menu": "Mark NSFW",
+                "title": "Mark post NSFW",
+                "scope": {
+                    "post": "This post will be marked NSFW on this server for everyone."
+                },
+                "confirm": "Mark NSFW",
+                "noReason": "No reason",
+                "post": {
+                    "applied": "Post marked NSFW.",
+                    "unchanged": "This post was already marked NSFW.",
+                    "refreshFailed": "Post marked NSFW, but the view could not refresh."
+                }
+            },
+            "retract": {
+                "menu": "Retract NSFW label",
+                "title": "Retract post NSFW label",
+                "scope": {
+                    "post": "This server's NSFW label will be retracted from this post for everyone."
+                },
+                "confirm": "Retract NSFW label",
+                "post": {
+                    "applied": "Post NSFW label retracted.",
+                    "unchanged": "This post's NSFW label was already retracted.",
+                    "refreshFailed": "Post NSFW label retracted, but the view could not refresh."
+                }
+            },
+            "errors": {
+                "noteTooLong": "Private note is too long (maximum 1,000 characters or 10,000 bytes).",
+                "actionFailed": "Could not complete this action.",
+                "contentChanged": "This content changed. Review it before trying again.",
+                "permissionLost": "You no longer have permission to do this.",
+                "stateConflict": "The moderation state changed. Review it before trying again.",
+                "stateReadFailed": "Could not check the current moderation state. Try again.",
+                "nothingToRestore": "There is no local removal to restore. The item was refreshed.",
+                "nothingToRetract": "There is no local NSFW label to retract. The item was refreshed.",
+                "decisionChanged": "The moderation decision changed or is gone. The item was refreshed. Review it before trying again.",
+                "subjectGone": "This content is no longer available.",
+                "temporary": "The service is temporarily unavailable. Try again."
+            }
+        },
         "reportModal": {
             "title": "Report",
             "submitted": "Report submitted",
-            "intro": "Report this {{type}} to the instance administrators. Reports are confidential.",
+            "intro": "Report this {{type}} to the server administrators. Reports are confidential.",
             "target": {
                 "post": "post",
                 "comment": "comment",
@@ -901,7 +1135,7 @@
         "remove": "Remove",
         "restore": "Restore",
         "label": "Moderation",
-        "labelInstanceOnly": "Moderation (Local only)",
+        "labelInstanceOnly": "Moderation (this server only)",
         "feature": "Feature",
         "unfeature": "Unfeature",
         "votes": "Votes",

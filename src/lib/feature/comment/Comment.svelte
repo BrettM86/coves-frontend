@@ -272,7 +272,9 @@
         </div>
       </div>
       {@render metaSuffix?.()}
-      {#if node.comment.isDeleted || !node.comment.author}
+      {#if node.comment.localState === 'RestoredAwaitingRefresh'}
+        <!-- Restored but not re-read yet: no author label until a reload. -->
+      {:else if node.comment.isDeleted || !node.comment.author}
         <!-- Deleted-comment tombstones omit `author` entirely (older
              backends sent the real DID with an empty handle); rendering
              UserLink would de-anonymize the deleted comment or crash on
@@ -299,20 +301,22 @@
       />
       <span class="text-slate-600 dark:text-zinc-400 flex flex-row gap-2 ml-1">
         <!-- One badge: a moderator removal, or any other deletion. -->
-        {#if node.comment.deletionReason === 'moderator'}
-          <Icon
-            src={Trash2}
-            size="12"
-            aria-label={$t('post.badges.removed')}
-            class="text-green-600 dark:text-green-500"
-          />
-        {:else if node.comment.isDeleted}
-          <Icon
-            src={Trash2}
-            size="12"
-            aria-label={$t('post.badges.deleted')}
-            class="text-red-600 dark:text-red-500"
-          />
+        {#if node.comment.localState !== 'RestoredAwaitingRefresh'}
+          {#if node.comment.deletionReason === 'moderator'}
+            <Icon
+              src={Trash2}
+              size="12"
+              aria-label={$t('post.badges.removed')}
+              class="text-green-600 dark:text-green-500"
+            />
+          {:else if node.comment.isDeleted}
+            <Icon
+              src={Trash2}
+              size="12"
+              aria-label={$t('post.badges.deleted')}
+              class="text-red-600 dark:text-red-500"
+            />
+          {/if}
         {/if}
       </span>
       {#if settings.debugInfo}
@@ -335,7 +339,11 @@
           'flex flex-col whitespace-pre-wrap max-w-full gap-1 mt-1 relative w-full',
         ]}
       >
-        {#if hasFacets(node.comment.record.facets)}
+        {#if node.comment.localState === 'RestoredAwaitingRefresh'}
+          <p class={bodyClass}>
+            {$t('moderation.adminAction.restore.reloadToSee')}
+          </p>
+        {:else if hasFacets(node.comment.record.facets)}
           <RichText
             content={node.comment.record.content}
             facets={node.comment.record.facets}

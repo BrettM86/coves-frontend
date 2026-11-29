@@ -15,29 +15,54 @@
     isCommunityBlockPending,
     setCommunityBlocked,
   } from '$lib/feature/community/blocking.svelte'
-  import { report } from '$lib/feature/moderation/moderation.svelte'
-  import { feeds } from '$lib/feature/feeds/feed.svelte'
   import {
-    encodeCrosspostDraft,
-    postLink,
-  } from '$lib/feature/post/helpers'
+    openAdminAction,
+    report,
+  } from '$lib/feature/moderation/moderation.svelte'
+  import type { AdminActionStrongSubject } from '$lib/feature/moderation/admin-action'
+  import type {
+    LabelSettledOutcome,
+    RemovalSettledOutcome,
+    RetractSettledOutcome,
+  } from '$lib/feature/moderation/moderation.svelte'
+  import { feeds } from '$lib/feature/feeds/feed.svelte'
+  import { createPostRefresh, type PostRefreshResult } from '../post-refresh'
+  import { unavailablePosts } from '../unavailable-posts.svelte'
+  import { encodeCrosspostDraft, postLink } from '$lib/feature/post/helpers'
   import {
     isUserBlocked,
     isUserBlockPending,
     setUserBlocked,
   } from '$lib/feature/user/blocking.svelte'
   import { action, MenuButton, MenuDivider, modal, toast } from '$lib/ui/kit'
-  import { Ban, ExternalLink, Flag, Trash2, UserRoundX } from '$lib/ui/kit/icon'
+  import {
+    Ban,
+    ExternalLink,
+    Flag,
+    Tag,
+    Trash2,
+    UserRoundX,
+  } from '$lib/ui/kit/icon'
   interface Props {
     post: PostView
+    onPostRefreshed?: (targetUri: string, refreshed: PostView) => void
   }
 
-  let { post = $bindable() }: Props = $props()
+  let { post, onPostRefreshed }: Props = $props()
 
   let communityBlocked = $derived(isCommunityBlocked(post.community))
   let communityBlockPending = $derived(isCommunityBlockPending(post.community))
   let authorBlocked = $derived(isUserBlocked(post.author))
   let authorBlockPending = $derived(isUserBlockPending(post.author))
+  let showBlockAccount = $derived(
+    profile.current.did !== post.author.did && !authorBlocked,
+  )
+  let showBlockCommunity = $derived(!communityBlocked)
+  let canRemove = $derived(post.viewer?.moderation?.includes('remove') ?? false)
+  let canLabel = $derived(post.viewer?.moderation?.includes('label') ?? false)
+  let canRetractLabel = $derived(
+    post.viewer?.moderation?.includes('retract-label') ?? false,
+  )
 
   function crosspostSource(): string {
     return new URL(postLink(post), page.url.origin).toString()
@@ -107,6 +132,189 @@
     })
   }
 
+  function createOnRefreshed(target: PostView) {
+    return (item: PostRefreshResult): void => {
+      if (item.kind === 'live') {
+        if (item.post.uri === target.uri) {
+          unavailablePosts.delete(target.uri)
+          onPostRefreshed?.(target.uri, item.post)
+        }
+      } else {
+        unavailablePosts.set(target.uri, item)
+      }
+    }
+  }
+
+  function postSubjectOf(
+    item: PostRefreshResult,
+  ): AdminActionStrongSubject | undefined {
+    return item.kind === 'live'
+      ? { kind: 'post', uri: item.post.uri, cid: item.post.cid }
+      : undefined
+  }
+
+  function removePost(): void {
+    const target = post
+    const onRefreshed = createOnRefreshed(target)
+    const onSettled = (
+      outcome: RemovalSettledOutcome<PostRefreshResult>,
+    ): void => {
+      if (outcome.code === 'AppliedRefreshFailed') {
+        unavailablePosts.set(target.uri, {
+          kind: 'unavailable',
+          reason: 'moderated',
+          community: target.community,
+          moderation: [],
+        })
+      } else {
+        onRefreshed(outcome.item)
+      }
+      feeds.clear()
+      const message =
+        outcome.code === 'Applied'
+          ? 'applied'
+          : outcome.code === 'Unchanged'
+            ? 'unchanged'
+            : 'refreshFailed'
+      toast({
+        type: outcome.code === 'AppliedRefreshFailed' ? 'warning' : 'success',
+        content: $t(`moderation.adminAction.remove.post.${message}`),
+      })
+    }
+    openAdminAction<PostRefreshResult>({
+      subject: { kind: 'post', uri: target.uri, cid: target.cid },
+      mode: 'remove',
+      refresh: createPostRefresh(coves()),
+      subjectOf: postSubjectOf,
+      onRefreshed,
+      onSettled,
+    })
+  }
+
+  function labelPost(): void {
+    const target = post
+    // The modal may re-read the post (ContentChanged) before the label lands;
+    // a later failed re-read must keep that edited post, not the clicked one.
+    let current = target
+    const writeRefreshed = createOnRefreshed(target)
+    const onRefreshed = (item: PostRefreshResult): void => {
+      if (item.kind === 'live' && item.post.uri === target.uri) {
+        current = item.post
+      }
+      writeRefreshed(item)
+    }
+    const onSettled = (
+      outcome: LabelSettledOutcome<PostRefreshResult>,
+    ): void => {
+      let message: 'applied' | 'unchanged' | 'refreshFailed'
+      let type: 'success' | 'warning'
+      switch (outcome.code) {
+        case 'Applied':
+          onRefreshed(outcome.item)
+          message = 'applied'
+          type = 'success'
+          break
+        case 'Unchanged':
+          onRefreshed(outcome.item)
+          message = 'unchanged'
+          type = 'success'
+          break
+        case 'AppliedRefreshFailed':
+          onPostRefreshed?.(target.uri, {
+            ...current,
+            moderation: outcome.state.moderation,
+            viewer: {
+              saved: current.viewer?.saved ?? false,
+              ...current.viewer,
+              moderation: [],
+            },
+          })
+          message = 'refreshFailed'
+          type = 'warning'
+          break
+        default: {
+          const exhaustive: never = outcome
+          return exhaustive
+        }
+      }
+      feeds.clear()
+      toast({
+        type,
+        content: $t(`moderation.adminAction.label.post.${message}`),
+      })
+    }
+    openAdminAction<PostRefreshResult>({
+      mode: 'label',
+      subject: { kind: 'post', uri: target.uri, cid: target.cid },
+      refresh: createPostRefresh(coves()),
+      subjectOf: postSubjectOf,
+      onRefreshed,
+      onSettled,
+    })
+  }
+
+  function retractPostLabel(): void {
+    const target = post
+    // A recovery read can replace the clicked post before a final refresh fails.
+    let current = target
+    const writeRefreshed = createOnRefreshed(target)
+    const onRefreshed = (item: PostRefreshResult): void => {
+      if (item.kind === 'live' && item.post.uri === target.uri) {
+        current = item.post
+      }
+      writeRefreshed(item)
+    }
+    const onSettled = (
+      outcome: RetractSettledOutcome<PostRefreshResult>,
+    ): void => {
+      let message: 'applied' | 'unchanged' | 'refreshFailed'
+      let type: 'success' | 'warning'
+      switch (outcome.code) {
+        case 'Applied':
+          onRefreshed(outcome.item)
+          message = 'applied'
+          type = 'success'
+          break
+        case 'Unchanged':
+          onRefreshed(outcome.item)
+          message = 'unchanged'
+          type = 'success'
+          break
+        case 'AppliedRefreshFailed':
+          onPostRefreshed?.(target.uri, {
+            ...current,
+            moderation: outcome.state.moderation,
+            viewer: {
+              saved: current.viewer?.saved ?? false,
+              ...current.viewer,
+              moderation: [],
+            },
+          })
+          message = 'refreshFailed'
+          type = 'warning'
+          break
+        default: {
+          const exhaustive: never = outcome
+          return exhaustive
+        }
+      }
+      feeds.clear()
+      toast({
+        type,
+        content: $t(`moderation.adminAction.retract.post.${message}`),
+      })
+    }
+    openAdminAction<PostRefreshResult>({
+      mode: 'retract',
+      subject: { kind: 'post', uri: target.uri, cid: target.cid },
+      refresh: createPostRefresh(coves()),
+      subjectOf: (item) =>
+        postSubjectOf(item) ?? { kind: 'post', uri: target.uri },
+      onRefreshed,
+      onSettled,
+    })
+  }
+
   async function refreshVisibleFeed(): Promise<void> {
     try {
       await invalidateAll()
@@ -151,16 +359,12 @@
   >
     {$t('post.actions.more.crosspost')}
   </MenuButton>
-  {#if profile.current?.did && profile.current.did === post.author.did}
-    <MenuButton onclick={confirmDelete} color="danger-subtle" icon={Trash2}>
-      {$t('post.actions.more.delete')}
-    </MenuButton>
+  {#if showBlockAccount || showBlockCommunity}
+    <MenuDivider>{$t('moderation.menuSection.hide')}</MenuDivider>
   {/if}
-  <MenuDivider>{$t('settings.moderation.title')}</MenuDivider>
-  {#if profile.current.did !== post.author.did && !authorBlocked}
+  {#if showBlockAccount}
     <MenuButton
       onclick={blockAuthor}
-      color="danger-subtle"
       icon={UserRoundX}
       disabled={authorBlockPending}
       loading={authorBlockPending}
@@ -168,10 +372,9 @@
       {$t('post.actions.more.blockAccount')}
     </MenuButton>
   {/if}
-  {#if !communityBlocked}
+  {#if showBlockCommunity}
     <MenuButton
       onclick={blockCommunity}
-      color="danger-subtle"
       icon={Ban}
       disabled={communityBlockPending}
       loading={communityBlockPending}
@@ -179,7 +382,31 @@
       {$t('post.actions.more.blockCommunity')}
     </MenuButton>
   {/if}
-  <MenuButton onclick={() => report(post)} color="danger-subtle" icon={Flag}>
+  <MenuDivider>{$t('moderation.menuSection.report')}</MenuDivider>
+  <MenuButton onclick={() => report(post)} icon={Flag}>
     {$t('post.actions.more.reportPost')}
   </MenuButton>
+  {#if profile.current?.did && profile.current.did === post.author.did}
+    <MenuButton onclick={confirmDelete} color="danger-subtle" icon={Trash2}>
+      {$t('post.actions.more.delete')}
+    </MenuButton>
+  {/if}
+  {#if canRemove || canLabel || canRetractLabel}
+    <MenuDivider>{$t('moderation.menuSection.admin')}</MenuDivider>
+    {#if canLabel}
+      <MenuButton onclick={labelPost} icon={Tag}>
+        {$t('moderation.adminAction.label.menu')}
+      </MenuButton>
+    {/if}
+    {#if canRetractLabel}
+      <MenuButton onclick={retractPostLabel} icon={Tag}>
+        {$t('moderation.adminAction.retract.menu')}
+      </MenuButton>
+    {/if}
+    {#if canRemove}
+      <MenuButton onclick={removePost} color="danger-subtle" icon={Trash2}>
+        {$t('moderation.adminAction.remove.menu')}
+      </MenuButton>
+    {/if}
+  {/if}
 {/if}

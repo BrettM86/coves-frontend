@@ -49,6 +49,7 @@ vi.mock('svelte/transition', async (importOriginal) => ({
 const { createComment, profile } = vi.hoisted(() => ({
   createComment: vi.fn(),
   profile: {
+    meta: { profile: 'alice' },
     current: {
       type: 'authenticated',
       jwt: 'test-session',

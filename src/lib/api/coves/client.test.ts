@@ -6,6 +6,12 @@ import type {
   AtUri,
   CID,
   GetCommunityParams,
+  GetSubjectStateOutput,
+  LabelContentInput,
+  ModerationMutationResult,
+  RemoveContentInput,
+  RetractContentLabelInput,
+  RestoreContentInput,
   UpdateProfileInput,
 } from './types'
 
@@ -457,6 +463,34 @@ describe('Post methods', () => {
 // ---------------------------------------------------------------------------
 
 describe('Moderation methods', () => {
+  it('B12: listActions queries the public NSID and returns the response unchanged', async () => {
+    const response = {
+      actions: [
+        {
+          ref: { serviceDid: 'did:web:coves.test', actionId: 'act-2' },
+          action: 'remove',
+          authorityDid: 'did:web:coves.test',
+          scope: { kind: 'instance' },
+          origin: 'local',
+          createdAt: '2026-10-07T12:00:00.000Z',
+        },
+      ],
+      cursor: 'c2',
+    }
+    querySpy.mockResolvedValueOnce(response)
+
+    const returned = await client.listActions({ limit: 50, cursor: 'c1' })
+
+    expect(querySpy).toHaveBeenCalledWith(
+      'social.coves.moderation.listActions',
+      {
+        limit: 50,
+        cursor: 'c1',
+      },
+    )
+    expect(returned).toBe(response)
+  })
+
   it('submitReport() calls procedure with correct NSID and input', async () => {
     const input = {
       targetUri: 'at://did:plc:abc/social.coves.community.post/1' as AtUri,
@@ -481,6 +515,159 @@ describe('Moderation methods', () => {
     await client.submitReport(input)
 
     expect(procedureSpy).toHaveBeenCalledWith(NSID.submitReport, input)
+  })
+})
+
+describe('Admin moderation methods', () => {
+  const subject =
+    'at://did:plc:author/social.coves.community.comment/c1' as AtUri
+  const state = {
+    subject,
+    version: 'v1',
+    recordState: 'present',
+    moderation: { state: 'removed' },
+  } satisfies GetSubjectStateOutput['state']
+  const mutation = {
+    outcome: 'applied',
+    state,
+  } satisfies ModerationMutationResult
+  const input: RemoveContentInput = {
+    subject: { uri: subject, cid: 'bafy...c1' as CID },
+    expectedVersion: 'v1',
+    idempotencyKey: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    reason: 'social.coves.moderation.defs#reasonSpam',
+  }
+
+  it('B11: getSubjectState queries the literal NSID and returns the response unchanged', async () => {
+    const response: GetSubjectStateOutput = { state }
+    querySpy.mockResolvedValueOnce(response)
+
+    const returned = await client
+      .getSubjectState({ subject })
+      .catch((error: unknown) => error)
+
+    expect(querySpy).toHaveBeenCalledWith(
+      'social.coves.moderation.getSubjectState',
+      {
+        subject,
+      },
+    )
+    expect(returned).toBe(response)
+  })
+
+  it('B11: getSubjectState propagates a rejected sentinel', async () => {
+    const sentinel = new Error('query rejected')
+    querySpy.mockRejectedValueOnce(sentinel)
+
+    await expect(client.getSubjectState({ subject })).rejects.toBe(sentinel)
+    expect(querySpy).toHaveBeenCalledWith(
+      'social.coves.moderation.getSubjectState',
+      {
+        subject,
+      },
+    )
+  })
+
+  it('B11: removeContent calls the literal procedure NSID and returns the result unchanged', async () => {
+    procedureSpy.mockResolvedValueOnce(mutation)
+
+    const returned = await client
+      .removeContent(input)
+      .catch((error: unknown) => error)
+
+    expect(procedureSpy).toHaveBeenCalledWith(
+      'social.coves.moderation.removeContent',
+      input,
+    )
+    expect(returned).toBe(mutation)
+  })
+
+  it('B11: removeContent propagates a rejected sentinel', async () => {
+    const sentinel = new Error('procedure rejected')
+    procedureSpy.mockRejectedValueOnce(sentinel)
+
+    await expect(client.removeContent(input)).rejects.toBe(sentinel)
+    expect(procedureSpy).toHaveBeenCalledWith(
+      'social.coves.moderation.removeContent',
+      input,
+    )
+  })
+
+  it('L-C3: labelContent posts the literal procedure NSID and returns the mutation result unchanged', async () => {
+    const labelInput: LabelContentInput = {
+      subject: {
+        uri: 'at://did:plc:author/social.coves.community.postv2/p1' as AtUri,
+        cid: 'bafy-onscreen' as CID,
+      },
+      labelValue: 'nsfw',
+      expectedVersion: 'v1',
+      idempotencyKey: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    }
+    procedureSpy.mockResolvedValueOnce(mutation)
+    const returned = await client
+      .labelContent(labelInput)
+      .catch((error: unknown) => error)
+
+    expect(procedureSpy).toHaveBeenCalledWith(
+      'social.coves.moderation.labelContent',
+      labelInput,
+    )
+    expect(returned).toBe(mutation)
+  })
+
+  it('X-C0: retractContentLabel posts the literal procedure NSID and returns the mutation result unchanged', async () => {
+    const retractInput: RetractContentLabelInput = {
+      actionId: 'l1',
+      expectedVersion: 'v4',
+      idempotencyKey: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      reviewedSubject: {
+        uri: 'at://did:plc:author/social.coves.community.postv2/p1' as AtUri,
+        cid: 'bafy-onscreen' as CID,
+      },
+    }
+    procedureSpy.mockResolvedValueOnce(mutation)
+
+    const returned = await client
+      .retractContentLabel(retractInput)
+      .catch((error: unknown) => error)
+
+    expect(procedureSpy).toHaveBeenCalledWith(
+      'social.coves.moderation.retractContentLabel',
+      retractInput,
+    )
+    expect(returned).toBe(mutation)
+  })
+
+  const restoreInput: RestoreContentInput = {
+    actionId: 'a1',
+    expectedVersion: 'v1',
+    idempotencyKey: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    reason: 'social.coves.moderation.defs#reasonSpam',
+    reviewedSubject: { uri: subject, cid: 'bafy...c1' as CID },
+    privateNote: 'checked',
+  }
+
+  it('R-K1: restoreContent calls the literal procedure NSID and returns the result unchanged', async () => {
+    procedureSpy.mockResolvedValueOnce(mutation)
+
+    const returned = await client.restoreContent(restoreInput)
+
+    expect(procedureSpy).toHaveBeenCalledWith(
+      'social.coves.moderation.restoreContent',
+      restoreInput,
+    )
+    expect(returned).toBe(mutation)
+  })
+
+  it('R-K1: restoreContent propagates a rejected sentinel', async () => {
+    const sentinel = new Error('procedure rejected')
+    procedureSpy.mockRejectedValueOnce(sentinel)
+
+    await expect(client.restoreContent(restoreInput)).rejects.toBe(sentinel)
+    expect(procedureSpy).toHaveBeenCalledWith(
+      'social.coves.moderation.restoreContent',
+      restoreInput,
+    )
   })
 })
 

@@ -1,4 +1,77 @@
-import type { CommentView, PostView } from '$lib/api/coves/types'
+import type { CID, CommentView, PostView } from '$lib/api/coves/types'
+import type {
+  AdminActionOutcome,
+  AdminActionStrongSubject,
+  AdminActionSubject,
+} from './admin-action'
+
+export type RemovalSettledOutcome<Item> = Extract<
+  AdminActionOutcome<Item>,
+  { code: 'Applied' | 'Unchanged' | 'AppliedRefreshFailed' }
+>
+
+export type LabelSettledOutcome<Item> = Extract<
+  AdminActionOutcome<Item>,
+  { code: 'Applied' | 'Unchanged' | 'AppliedRefreshFailed' }
+>
+
+export type RestoreSettledOutcome<Item> = Extract<
+  AdminActionOutcome<Item>,
+  {
+    code:
+      | 'Applied'
+      | 'Unchanged'
+      | 'AppliedRefreshFailed'
+      | 'RestoredStillUnavailable'
+  }
+>
+
+export type RetractSettledOutcome<Item> = Extract<
+  AdminActionOutcome<Item>,
+  { code: 'Applied' | 'Unchanged' | 'AppliedRefreshFailed' }
+>
+
+interface AdminActionRequestCallbacks<Item> {
+  refresh: (subject: AdminActionSubject) => Promise<Item>
+  onRefreshed: (item: Item) => void
+}
+
+export type AdminActionRequest<Item> = AdminActionRequestCallbacks<Item> &
+  (
+    | {
+        mode: 'remove'
+        subject: AdminActionStrongSubject
+        subjectOf: (item: Item) => AdminActionStrongSubject | undefined
+        onSettled: (outcome: RemovalSettledOutcome<Item>) => void
+      }
+    | {
+        mode: 'label'
+        // Only posts can be marked NSFW.
+        subject: AdminActionStrongSubject & { kind: 'post' }
+        subjectOf: (item: Item) => AdminActionStrongSubject | undefined
+        onSettled: (outcome: LabelSettledOutcome<Item>) => void
+      }
+    | {
+        mode: 'restore'
+        subject: AdminActionSubject
+        // A reread restore subject is always confirmable: an unavailable item
+        // still has its URI, which is all a restore needs.
+        subjectOf: (item: Item) => AdminActionSubject
+        onSettled: (outcome: RestoreSettledOutcome<Item>) => void
+        // The removal a modlog row reverses; unset restores the current one.
+        expectedActionId?: string
+        // The removed version a modlog row's snapshot shows; unset reviews
+        // the on-screen or current version.
+        expectedCid?: CID
+      }
+    | {
+        mode: 'retract'
+        // Retract runs from the URI; a deleted post can still be retracted.
+        subject: AdminActionSubject
+        subjectOf: (item: Item) => AdminActionSubject
+        onSettled: (outcome: RetractSettledOutcome<Item>) => void
+      }
+  )
 
 /**
  * Moderation modal state. Invariant: when `open` is true, the associated
@@ -14,6 +87,10 @@ interface Modals {
     open: boolean
     item: PostView | CommentView | undefined
   }
+  adminAction: {
+    open: boolean
+    request: AdminActionRequest<any> | undefined
+  }
 }
 
 export const modals: Modals = $state({
@@ -21,8 +98,22 @@ export const modals: Modals = $state({
     open: false,
     item: undefined,
   },
+  adminAction: {
+    open: false,
+    request: undefined,
+  },
 })
 
 export function report(item: PostView | CommentView) {
   modals.reporting = { open: true, item }
+}
+
+export function openAdminAction<Item>(request: AdminActionRequest<Item>) {
+  modals.adminAction = { open: true, request }
+}
+
+/** Closes the admin action modal only while `request` is still the current one. */
+export function closeAdminAction(request: AdminActionRequest<any>) {
+  if (modals.adminAction.request !== request) return
+  modals.adminAction = { open: false, request: undefined }
 }

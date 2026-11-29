@@ -186,7 +186,7 @@ describe('PostActions', () => {
       document.body.appendChild(target)
       mounted = client.mount(PostActions, {
         target,
-        props: { post: post() },
+        props: { post: post(), onPostRefreshed: () => {} },
         intro: false,
       })
       client.flushSync()

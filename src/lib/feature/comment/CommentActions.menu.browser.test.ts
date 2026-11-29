@@ -33,8 +33,24 @@ const profile = vi.hoisted(() => ({
   },
 }))
 vi.mock('$lib/app/state/auth.svelte', () => ({ profile }))
-vi.mock('$lib/app/state/i18n', () => {
-  const translate = (key: string) => key
+const i18nMode = vi.hoisted(() => ({ english: false }))
+vi.mock('$lib/app/state/i18n', async () => {
+  const english: unknown = (await import('$lib/app/state/i18n/en.json')).default
+  const lookup = (key: string): unknown =>
+    key
+      .split('.')
+      .reduce<unknown>(
+        (node, part) =>
+          typeof node === 'object' && node !== null && part in node
+            ? (node as Record<string, unknown>)[part]
+            : undefined,
+        english,
+      )
+  const translate = (key: string) => {
+    if (!i18nMode.english) return key
+    const value = lookup(key)
+    return typeof value === 'string' ? value : key
+  }
   return {
     t: {
       get: translate,
@@ -77,6 +93,7 @@ vi.mock('svelte/transition', async (importOriginal) => ({
 let target: HTMLDivElement
 let client: typeof import('svelte')
 let mounted: ReturnType<(typeof import('svelte'))['mount']> | undefined
+let comment: CommentView
 
 beforeEach(async () => {
   vi.stubGlobal(
@@ -87,12 +104,13 @@ beforeEach(async () => {
       disconnect() {}
     },
   )
+  i18nMode.english = false
   client = await import('svelte')
   const post = {
     uri: 'at://did:plc:author/social.coves.community.post/one' as AtUri,
     cid: 'bafypost' as CID,
   }
-  const comment: CommentView = {
+  comment = {
     uri: 'at://did:plc:author/social.coves.community.comment/reply' as AtUri,
     cid: 'bafycomment' as CID,
     author: { did: 'did:plc:author' as DID, handle: 'author.test' as Handle },
@@ -166,4 +184,141 @@ describe('comment actions menu', () => {
     expect(portaledDeleteButton()).toBeUndefined()
     // Only needs to exceed the 5 s waitFor; cannot preempt the synchronous regressed block.
   }, 30_000)
+})
+
+const LOCK_ICON_PATH = 'M7 11V7a5 5 0 0 1 10 0v4'
+
+interface MenuSection {
+  heading: string | undefined
+  headingVisible: boolean
+  hasLockIcon: boolean
+  items: string[]
+  /** Items rendered with MenuButton's danger-subtle color. */
+  danger: string[]
+}
+
+/** Splits the opened menu into sections at each divider, in DOM order. */
+function menuSections(scope: ParentNode): MenuSection[] {
+  const sections: MenuSection[] = [
+    {
+      heading: undefined,
+      headingVisible: false,
+      hasLockIcon: false,
+      items: [],
+      danger: [],
+    },
+  ]
+  for (const element of scope.querySelectorAll('a, button, hr')) {
+    if (element.tagName === 'HR') {
+      const label = element.parentElement?.firstElementChild
+      const text = label?.textContent?.trim()
+      sections.push({
+        heading: text === '' ? undefined : text,
+        headingVisible:
+          label !== null &&
+          label !== undefined &&
+          label !== element &&
+          label.closest('.sr-only') === null,
+        hasLockIcon:
+          element.parentElement?.querySelector(
+            `svg path[d="${LOCK_ICON_PATH}"]`,
+          ) !== null,
+        items: [],
+        danger: [],
+      })
+      continue
+    }
+    const current = sections.at(-1)
+    const label = element.textContent?.trim() ?? ''
+    current?.items.push(label)
+    if (element.classList.contains('text-red-500')) current?.danger.push(label)
+  }
+  return sections
+}
+
+describe('comment menu sections', () => {
+  async function openMenu(
+    moderation: string[] | undefined,
+  ): Promise<ParentNode> {
+    if (mounted) await client.unmount(mounted, { outro: false })
+    mounted = undefined
+    target.replaceChildren()
+    i18nMode.english = true
+    const other: CommentView = {
+      ...comment,
+      uri: 'at://did:plc:other/social.coves.community.comment/reply' as AtUri,
+      author: { did: 'did:plc:other' as DID, handle: 'other.test' as Handle },
+      ...(moderation === undefined ? {} : { viewer: { moderation } }),
+    } as CommentView
+    const Actions = (await import('./CommentActions.test-harness.svelte'))
+      .default
+    mounted = client.mount(Actions, {
+      target,
+      props: { initialComment: other },
+      intro: false,
+    })
+    client.flushSync()
+    const trigger = target.querySelector<HTMLButtonElement>(
+      'button[title="Actions"]',
+    )
+    if (!trigger) throw new Error('Missing comment actions menu trigger')
+    trigger.click()
+    return await vi.waitFor(
+      () => {
+        const menu = document.body.querySelector('.portal-mount')
+        if (!menu?.querySelector('button')) throw new Error('Menu not open')
+        return menu
+      },
+      { timeout: 5_000, interval: 5 },
+    )
+  }
+
+  it.each([
+    {
+      caseName: 'remove',
+      moderation: ['remove'],
+      tail: [['Report'], ['Remove']],
+      danger: ['Remove'],
+    },
+    {
+      caseName: 'restore',
+      moderation: ['restore'],
+      tail: [['Report'], ['Restore']],
+      danger: [],
+    },
+    {
+      caseName: 'an empty permission list',
+      moderation: [],
+      tail: [['Report']],
+      danger: [],
+    },
+    {
+      caseName: 'no viewer permissions',
+      moderation: undefined,
+      tail: [['Report']],
+      danger: [],
+    },
+  ])(
+    'puts a neutral Report alone, then an unheaded lock-free admin section, for $caseName',
+    async ({ moderation, tail, danger }) => {
+      const menu = await openMenu(moderation)
+      const sections = menuSections(menu).filter(
+        (section) => section.items.length > 0,
+      )
+
+      expect(
+        sections.slice(-tail.length).map((section) => section.items),
+      ).toEqual(tail)
+      expect(sections.map((section) => section.headingVisible)).toEqual(
+        sections.map(() => false),
+      )
+      expect(sections.map((section) => section.hasLockIcon)).toEqual(
+        sections.map(() => false),
+      )
+      expect(sections.flatMap((section) => section.danger)).toEqual(danger)
+      expect(menu.textContent).not.toContain('Admin')
+      expect(menu.textContent).not.toContain('Moderation')
+    },
+    30_000,
+  )
 })

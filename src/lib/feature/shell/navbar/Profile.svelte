@@ -41,7 +41,6 @@
 {/snippet}
 
 {#if profile.current.type === 'authenticated'}
-  <MenuDivider>{$t('profile.profile')}</MenuDivider>
   <MenuButton
     href={`/profile/${encodeURIComponent(profile.current.handle)}`}
     icon={CircleUser}

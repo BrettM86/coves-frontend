@@ -6,7 +6,7 @@
   import SidebarButton from '$lib/ui/sidebar/SidebarButton.svelte'
   import { Spinner } from '$lib/ui/kit'
   import { onMount } from 'svelte'
-  import { Building, CodeXml, Compass, Icon } from '$lib/ui/kit/icon'
+  import { Building, CodeXml, Compass, Gavel, Icon } from '$lib/ui/kit/icon'
   import type { ClassValue } from 'svelte/elements'
   import { siteStats } from './siteStats.svelte'
 
@@ -76,6 +76,11 @@
       href="/community-guidelines"
       label="Community Guidelines"
       icon={Building}
+    />
+    <SidebarButton
+      href="/modlog"
+      label={$t('routes.modlog.title')}
+      icon={Gavel}
     />
 
     {#if siteStats.data || siteStats.loading}

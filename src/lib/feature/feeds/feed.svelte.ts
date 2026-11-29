@@ -13,6 +13,7 @@ import type {
   LikesFilter,
   GetCommentsParams,
   GetCommentsResponse,
+  ModerationActionToken,
   PostView as CovesPostView,
   ProfileViewDetailed,
   ThreadViewComment,
@@ -22,10 +23,12 @@ import type {
   PostUnavailableKind,
   UnavailableThread,
 } from '$lib/feature/post/owner'
+import { unavailablePosts } from '$lib/feature/post/unavailable-posts.svelte'
 import { profile } from '$lib/app/state/auth.svelte'
 import { recursiveEqual } from '$lib/app/util/array'
 import { log } from '$lib/app/util/log'
 import type { VirtualListRestoration } from '$lib/types/virtual-list'
+import type { DID } from '$lib/types/atproto'
 import { SvelteMap } from 'svelte/reactivity'
 
 type FetchFn<P, R> = (params: P) => R
@@ -178,6 +181,7 @@ export interface FeedTypes {
           post?: never
           unavailable: PostUnavailableKind
           community?: CommunityRef
+          moderation?: ModerationActionToken[]
         }
     ) & {
       // `{ unavailable: true }` when the post was removed between the post
@@ -188,7 +192,7 @@ export interface FeedTypes {
         Pick<GetCommentsResponse, 'comments' | 'cursor'> | UnavailableThread
       >
       params: {
-        postUri: string
+        postUri: AtUri
         comments: GetCommentsParams
         thread: {
           showContext?: boolean
@@ -203,18 +207,39 @@ export interface FeedTypes {
       postUri: string
       comments: GetCommentsParams
     },
-    // Unlike the post page there is no unavailable branch: the comment
-    // permalink loader 404s when the post or comment cannot be hydrated, so a
-    // cached value always carries a post and the focused comment's subtree.
-    {
-      post: CovesPostView
+    // Discriminated on `unavailable`, like the post page: an unavailable post
+    // has no `post` and no focused comment (its thread cannot be read). A
+    // hydrated post always carries both from the loader; `focused` and
+    // `commentAuthor` are absent only after a restore whose thread reload
+    // failed, which the page shows as a failed thread.
+    (
+      | {
+          post: CovesPostView
+          unavailable?: never
+          community?: never
+          moderation?: never
+          focused?: { uri: AtUri; rkey: string; parentUri?: AtUri }
+          // The focused comment's author, which names the repo the comment
+          // record lives in — the commenter segment of its canonical permalink.
+          commentAuthor?: ThreadViewComment['comment']['author']
+          // Whether the focused comment is deleted or removed; the page head
+          // then withholds its at-tags.
+          focusedWithheld?: boolean
+        }
+      | {
+          post?: never
+          unavailable: PostUnavailableKind
+          community?: CommunityRef
+          moderation?: ModerationActionToken[]
+          focused?: never
+          commentAuthor?: never
+          focusedWithheld?: never
+        }
+    ) & {
       comments: Promise<ThreadViewComment[]>
-      focused: { uri: AtUri; rkey: string; parentUri?: AtUri }
-      focusedWithheld: boolean
-      // The focused comment's author, which names the repo the comment record
-      // lives in — the commenter segment of its canonical permalink.
-      commentAuthor: ThreadViewComment['comment']['author']
-      params: { postUri: string; comments: GetCommentsParams }
+      // `commenterDid` checks a reloaded thread's focused comment, as the
+      // loader does.
+      params: { postUri: AtUri; commenterDid: DID; comments: GetCommentsParams }
     },
   ]
   '/explore/communities': [
@@ -260,7 +285,13 @@ export function feed<Type extends keyof FeedTypes>(
 
 // feed hooks
 $effect.root(() => {
+  let previousProfile: string | undefined
   $effect(() => {
-    if (profile.meta.profile) feeds.clear()
+    const currentProfile = profile.meta.profile
+    if (previousProfile !== undefined && currentProfile !== previousProfile) {
+      feeds.clear()
+      unavailablePosts.clear()
+    }
+    previousProfile = currentProfile
   })
 })

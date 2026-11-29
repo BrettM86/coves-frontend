@@ -216,6 +216,7 @@ export interface PostViewerState {
   voteUri?: AtUri
   savedUri?: AtUri
   tags?: string[]
+  moderation?: ModerationActionToken[]
 }
 
 export interface PostView {
@@ -240,16 +241,75 @@ export interface PostView {
 // Moderation read-side views (social.coves.moderation.defs)
 // ---------------------------------------------------------------------------
 
+export type ModerationActionToken =
+  'remove' | 'restore' | 'label' | 'retract-label' | (string & {})
+
+export type ModerationReason =
+  | 'social.coves.moderation.defs#reasonSpam'
+  | 'social.coves.moderation.defs#reasonHarassment'
+  | 'social.coves.moderation.defs#reasonDoxing'
+  | 'social.coves.moderation.defs#reasonIllegalContent'
+  | 'social.coves.moderation.defs#reasonRuleViolation'
+  | 'social.coves.moderation.defs#reasonModeratorDiscretion'
+  | (string & {})
+
+export interface ModerationActionRef {
+  serviceDid: DID
+  actionId: string
+}
+
+export interface ModerationSubjectRef {
+  uri: AtUri
+  cid?: CID
+  communityDid?: DID
+  rootUri?: AtUri
+}
+
+export interface ModerationContentSnapshot {
+  title?: string
+  text?: string
+  linkUrl?: string
+  capturedCid: CID
+}
+
+export interface ModerationActorRef {
+  did: DID
+}
+
 export interface ModerationScope {
   kind: 'instance' | 'community' | (string & {})
   communityDid?: DID
 }
 
+export interface ModerationActionView {
+  ref: ModerationActionRef
+  action: PublicModerationAction | 'label' | 'retract-label' | (string & {})
+  authorityDid: DID
+  scope: ModerationScope
+  createdAt: string
+  origin: 'local' | 'inherited' | (string & {})
+  subject?: ModerationSubjectRef
+  reason?: ModerationReason
+  labelValue?: 'nsfw' | (string & {})
+  actor?: ModerationActorRef
+  reverses?: ModerationActionRef
+  issuedAt?: string
+  contentSnapshot?: ModerationContentSnapshot
+}
+
+export interface ModerationAdminActionView {
+  action: ModerationActionView
+  actorDid?: DID
+  privateSubject?: ModerationSubjectRef
+  privateNote?: string
+  contentSnapshot?: ModerationContentSnapshot
+}
+
 export interface ModerationSourceView {
   authorityDid: DID
   scope: ModerationScope
-  action?: { serviceDid: DID; actionId: string }
-  reason?: string
+  action?: ModerationActionRef
+  reason?: ModerationReason
   /** A `com.atproto.label.defs#label` object. */
   label?: unknown
 }
@@ -274,6 +334,7 @@ export interface ModeratedPost {
   moderation: ModerationView
   authorDid?: DID
   community?: CommunityRef
+  viewer?: { moderation?: ModerationActionToken[] }
 }
 
 /** A requested post removed by its community's moderators. */
@@ -461,6 +522,7 @@ export interface CommentStats extends VoteCounts {
 export interface CommentViewerState {
   vote?: 'up' | 'down'
   voteUri?: AtUri
+  moderation?: ModerationActionToken[]
 }
 
 export interface CommentView {
@@ -1228,4 +1290,118 @@ export interface ListNotificationsResponse {
 export interface XrpcErrorResponse {
   error: string
   message: string
+}
+
+// ---------------------------------------------------------------------------
+// Request / response types — administrative moderation
+// ---------------------------------------------------------------------------
+
+export interface ModerationLocalLabel {
+  value: 'nsfw' | (string & {})
+  action: ModerationActionRef
+}
+
+export interface ModerationSubjectState {
+  subject: AtUri
+  version: string
+  moderation: ModerationView
+  recordState: 'present' | 'deleted' | 'unavailable' | (string & {})
+  currentSubject?: StrongRef
+  localRemoval?: ModerationActionRef
+  localLabels?: ModerationLocalLabel[]
+}
+
+export interface ModerationMutationResult {
+  outcome: 'applied' | 'unchanged' | (string & {})
+  state: ModerationSubjectState
+  action?: ModerationAdminActionView
+}
+
+export interface GetSubjectStateParams {
+  subject: AtUri
+}
+
+export interface GetSubjectStateOutput {
+  state: ModerationSubjectState
+}
+
+export interface RestoreContentInput {
+  actionId: string
+  expectedVersion: string
+  idempotencyKey: string
+  reason: ModerationReason
+  reviewedSubject?: StrongRef
+  privateNote?: string
+}
+
+export interface LabelContentInput {
+  subject: StrongRef
+  labelValue: 'nsfw'
+  expectedVersion: string
+  idempotencyKey: string
+  reason?: ModerationReason
+  privateNote?: string
+}
+
+export interface RetractContentLabelInput {
+  actionId: string
+  expectedVersion: string
+  idempotencyKey: string
+  reason?: ModerationReason
+  reviewedSubject?: StrongRef
+  privateNote?: string
+}
+
+export interface RemoveContentInput {
+  subject: StrongRef
+  expectedVersion: string
+  idempotencyKey: string
+  reason: ModerationReason
+  privateNote?: string
+}
+
+/**
+ * The action kinds the public moderation log serves and accepts as a
+ * `listActions` filter: admin removals and restores, and a community's
+ * removal record taking (`apply-removal`) or losing (`retract-removal`)
+ * effect. Label applies and retractions are admin-log only.
+ */
+export type PublicModerationAction =
+  'remove' | 'restore' | 'apply-removal' | 'retract-removal'
+
+export interface ListActionsParams {
+  limit?: number
+  cursor?: string
+  subject?: AtUri
+  collection?: string
+  action?: PublicModerationAction
+  origin?: 'local' | 'inherited'
+  authority?: DID | Handle
+  actor?: DID | Handle
+  /** Community DID, handle, bare name, or `name@origin`. */
+  community?: string
+  since?: string
+  until?: string
+}
+
+export interface ListActionsOutput {
+  actions: ModerationActionView[]
+  cursor?: string
+}
+
+export interface ViewerAuthority {
+  instanceAdmin: boolean
+}
+
+export interface ListAdminActionsParams extends Omit<
+  ListActionsParams,
+  'action'
+> {
+  action?: PublicModerationAction | 'label' | 'retract-label'
+  actionId?: string
+}
+
+export interface ListAdminActionsOutput {
+  actions: ModerationAdminActionView[]
+  cursor?: string
 }

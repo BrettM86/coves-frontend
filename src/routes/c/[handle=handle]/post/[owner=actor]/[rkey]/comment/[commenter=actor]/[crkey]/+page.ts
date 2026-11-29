@@ -4,9 +4,10 @@ import {
   type AtUri,
   type GetCommentsParams,
   isHydratedPost,
-  parseAtUri,
+  isModeratedPost,
 } from '$lib/api/coves/types'
 import { XrpcError } from '$lib/api/coves/xrpc'
+import { log } from '$lib/app/util/log'
 import { settings } from '$lib/app/state/settings.svelte'
 import { mapSort } from '$lib/api/coves/sort'
 import { ReactiveState } from '$lib/app/util/reactive.svelte'
@@ -21,7 +22,9 @@ import {
   isNotFoundError,
   isThreadRootGoneError,
   resolveOwnerDid,
+  unavailablePostKind,
 } from '$lib/feature/post/owner'
+import { focusedThread } from './focused-thread'
 
 /**
  * Depth of descendants fetched below the focused comment. The focused comment
@@ -99,11 +102,23 @@ export async function load({ params, url, fetch, route }) {
 
     const { uri: postUri, result: postResult } = await postPromise
 
-    // Every unavailable kind (notFound, blocked, removed, moderated) 404s
-    // here: unlike the post page there is no partial page worth rendering
-    // when the post itself cannot be shown on a single comment's thread.
+    // Like the post page, an unavailable post renders its unavailable card
+    // (with Restore for an admin) instead of a 404. Its thread cannot be
+    // read, so the focused comment goes unchecked until a restore reloads it.
     if (!isHydratedPost(postResult)) {
-      error(404, 'couldnt_find_post')
+      const reason = unavailablePostKind(postResult)
+      log.warn(`[comment-permalink] Post unavailable (${reason})`)
+      return {
+        unavailable: reason,
+        community: isModeratedPost(postResult)
+          ? postResult.community
+          : undefined,
+        moderation: isModeratedPost(postResult)
+          ? postResult.viewer?.moderation
+          : undefined,
+        comments: Promise.resolve([]),
+        params: { postUri, commenterDid, comments: commentParams(postUri) },
+      }
     }
 
     // The guess only stands if the post hydrated where it predicted; a legacy
@@ -131,48 +146,25 @@ export async function load({ params, url, fetch, route }) {
 
     // Contract: with `parentRkey` set, `comments` contains exactly one
     // top-level ThreadViewComment — the focused comment. An empty array means
-    // it vanished between requests (or an indexing race); treat it as gone.
-    const root = subtree.comments[0]
-    if (!root) {
+    // it vanished between requests (or an indexing race); treat it as gone,
+    // as is a comment from a repo other than the commenter segment's.
+    const thread = focusedThread(subtree.comments, commenterDid)
+    if (!thread) {
       error(404, 'couldnt_find_comment')
     }
 
-    // crkeys are TIDs: unique within a repo, not across repos. Without this
-    // the commenter segment would be decoration, and any commenter would
-    // address any comment on the post.
-    if (parseAtUri(root.comment.uri).did !== commenterDid) {
-      error(404, 'couldnt_find_comment')
-    }
-
-    const parent = root.comment.parent
     return {
       post: postResult,
       // Already resolved, but kept as a promise so the page shares the post
       // page's {#await}/reload shape.
       comments: Promise.resolve(subtree.comments),
-      // The focused comment's author, which supplies the handle form of the
-      // commenter segment the canonical permalink is built from. It rides
-      // beside `focused` rather than inside it because `focused` describes the
-      // comment the page renders, not the repo the URL addresses it by.
-      commentAuthor: root.comment.author,
-      focused: {
-        uri: root.comment.uri,
-        rkey: parseAtUri(root.comment.uri).rkey,
-        // Only a comment parent yields a "show context" hop — a parent ref
-        // pointing at the post itself means the focused comment is top-level.
-        parentUri:
-          parent && parent.uri !== root.comment.post.uri
-            ? parent.uri
-            : undefined,
-      },
-      // Whether the focused comment is deleted or removed, read synchronously
-      // by the page head, which then withholds the comment's at-tags. A
-      // missing record counts as deleted, matching the comment tree.
-      focusedWithheld:
-        root.comment.record == null ||
-        root.comment.isDeleted === true ||
-        root.comment.moderation?.state === 'removed',
-      params: { postUri, comments },
+      // `commentAuthor` rides beside `focused` rather than inside it because
+      // `focused` describes the comment the page renders, not the repo the
+      // URL addresses it by.
+      commentAuthor: thread.commentAuthor,
+      focused: thread.focused,
+      focusedWithheld: thread.focusedWithheld,
+      params: { postUri, commenterDid, comments },
     }
   })
 
@@ -187,28 +179,39 @@ export async function load({ params, url, fetch, route }) {
   )
 
   // The commenter and crkey segments are checked against the record above, and
-  // an unknown comment has already 404ed inside the init, so by here the post
-  // and the focused comment both exist. What is still unchecked is which of
-  // their many working aliases the URL used — the community slug, and the DID
-  // form of either actor segment — so send the browser to the one URL
-  // `commentLink` emits and a comment has one address.
+  // an unknown comment has already 404ed inside the init, so by here a
+  // hydrated post and the focused comment both exist. What is still unchecked
+  // is which of their many working aliases the URL used — the community slug,
+  // and the DID form of either actor segment — so send the browser to the one
+  // URL `commentLink` emits and a comment has one address.
   // 302, not 301: see canonicalPostPath.
+  //
+  // An unavailable post carries no community or author to canonicalise
+  // against, so it renders its card on whatever URL was asked for.
   const { post, focused, commentAuthor } = loaded.value
-  const canonical = canonicalCommentPath(
-    post,
-    { uri: focused.uri, author: commentAuthor },
-    params,
-  )
-  if (canonical) redirect(302, `${canonical}${url.search}`)
+  if (post && focused && commentAuthor) {
+    const canonical = canonicalCommentPath(
+      post,
+      { uri: focused.uri, author: commentAuthor },
+      params,
+    )
+    if (canonical) redirect(302, `${canonical}${url.search}`)
+  }
+
+  // A moderated post's tombstone names its community; other unavailable
+  // kinds fall back to the default sidebar.
+  const community = post?.community ?? loaded.value.community
 
   return {
     data: loaded,
     communityHandle,
-    slots: {
-      sidebar: {
-        component: CommunityCard,
-        props: { community: post.community },
-      },
-    },
+    slots: community
+      ? {
+          sidebar: {
+            component: CommunityCard,
+            props: { community },
+          },
+        }
+      : undefined,
   }
 }

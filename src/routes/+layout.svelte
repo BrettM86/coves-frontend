@@ -21,6 +21,7 @@
   import BlueskyImportOffer from '$lib/feature/bluesky-import/BlueskyImportOffer.svelte'
   import { notificationListReturn } from '$lib/feature/notification/return.svelte'
   import { unreadNotifications } from '$lib/feature/notification/unread.svelte'
+  import { unavailablePosts } from '$lib/feature/post/unavailable-posts.svelte'
 
   import ExpandableImage from '$lib/ui/generic/ExpandableImage.svelte'
   import { Shell } from '$lib/ui/layout'
@@ -39,6 +40,8 @@
   }
 
   let { children }: Props = $props()
+
+  afterNavigate(() => unavailablePosts.clear())
 
   nProgress.configure({
     minimum: 0.4,

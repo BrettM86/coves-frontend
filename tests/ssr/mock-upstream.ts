@@ -11,6 +11,10 @@
  *   - the RSS feeds' calls (`/c/<community>/rss`, `/profile/<handle>/rss`):
  *     `communityFeed.getCommunity`, `community.get`, `actor.getProfile`,
  *     `actor.getPosts`, `actor.getComments` and `community.post.get`
+ *   - `GET /xrpc/social.coves.moderation.listActions` (`/modlog`; a reversed
+ *     `since`/`until` answers 400 InvalidRequest)
+ *   - `GET /xrpc/social.coves.actor.getViewerAuthority` (`/modlog`, signed in)
+ *   - `GET /xrpc/social.coves.moderation.listAdminActions` (`/modlog`, admin)
  *   - the at-tags pages' calls (`/c/<community>`, the post page and the
  *     comment permalink, `/profile/<handle>`): the calls above, keyed by
  *     community, URI or actor, plus
@@ -66,6 +70,11 @@ const RSS_AUTHOR = {
   handle: RSS_AUTHOR_HANDLE,
   displayName: 'RSS Author',
 }
+
+const ADMIN_COMMUNITY_DID = 'did:plc:ssradmincommunityabcdefgh'
+
+/** `/modlog?actor=` value that answers with one entry at 00:30 UTC. */
+export const MODLOG_DAY_EDGE_ACTOR = 'day-edge.test'
 
 const RSS_POST = {
   uri: 'at://did:plc:rssauthorabcdefghijklm/social.coves.community.post/rsspost',
@@ -512,7 +521,23 @@ const RSS_FIXTURES: Record<string, (query: URLSearchParams) => unknown> = {
       ? { feed: [] }
       : { feed: [{ post: RSS_POST }, { post: RSS_IMAGE_POST }] },
   '/xrpc/social.coves.community.get': (query) =>
-    AT_TAGS_COMMUNITIES[query.get('community') ?? ''] ?? {
+    AT_TAGS_COMMUNITIES[query.get('community') ?? ''] ??
+    (query.get('community') === ADMIN_COMMUNITY_DID
+      ? {
+          did: ADMIN_COMMUNITY_DID,
+          handle: 'ssr-admin-only.coves.social',
+          name: 'ssr-admin-only',
+          origin: RSS_POST.community.origin,
+          displayName: 'ssr-admin-only',
+          description: 'RSS fixture community',
+          subscriberCount: 1,
+          memberCount: 1,
+          postCount: 1,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          allowExternalDiscovery: true,
+          visibility: 'public',
+        }
+      : undefined) ?? {
       did: RSS_POST.community.did,
       handle: RSS_POST.community.handle,
       name: RSS_COMMUNITY,
@@ -572,6 +597,8 @@ const RSS_FIXTURES: Record<string, (query: URLSearchParams) => unknown> = {
 /** One inbound XRPC call, as the upstream saw it. */
 export interface XrpcRequest {
   readonly path: string
+  /** The inbound query string, including its leading `?` when present. */
+  readonly query: string
   /** The inbound `Authorization` header verbatim, or null if there was none. */
   readonly authorization: string | null
   /** The inbound `Cookie` header verbatim, or null if there was none. */
@@ -675,6 +702,7 @@ export async function startMockUpstream(): Promise<MockUpstream> {
       // up here rather than vanishing into the 404 branch.
       xrpcRequests.push({
         path,
+        query: url.search,
         authorization: req.headers.authorization ?? null,
         cookie: req.headers.cookie ?? null,
       })
@@ -693,6 +721,159 @@ export async function startMockUpstream(): Promise<MockUpstream> {
       }
       res.writeHead(200, BASE_HEADERS)
       res.end(JSON.stringify(identity))
+      return
+    }
+
+    if (path === '/xrpc/social.coves.actor.getViewerAuthority') {
+      if (req.headers.authorization === 'Bearer a') {
+        res.writeHead(200, BASE_HEADERS)
+        res.end(JSON.stringify({ instanceAdmin: true }))
+      } else if (req.headers.authorization === 'Bearer b') {
+        res.writeHead(200, BASE_HEADERS)
+        res.end(JSON.stringify({ instanceAdmin: false }))
+      } else {
+        res.writeHead(401, BASE_HEADERS)
+        res.end(
+          JSON.stringify({
+            error: 'AuthRequired',
+            message: 'Sign in required',
+          }),
+        )
+      }
+      return
+    }
+
+    if (path === '/xrpc/social.coves.moderation.listAdminActions') {
+      if (req.headers.authorization !== 'Bearer a') {
+        res.writeHead(403, BASE_HEADERS)
+        res.end(
+          JSON.stringify({ error: 'Forbidden', message: 'Admin required' }),
+        )
+        return
+      }
+      res.writeHead(200, BASE_HEADERS)
+      res.end(
+        JSON.stringify({
+          actions: [
+            {
+              action: {
+                ref: {
+                  serviceDid: 'did:web:coves.test',
+                  actionId: 'adm-ssr-1',
+                },
+                action: 'label',
+                labelValue: 'nsfw',
+                createdAt: '2026-10-08T09:00:00.000Z',
+                authorityDid: 'did:web:coves.test',
+                scope: { kind: 'instance' },
+                origin: 'local',
+                subject: {
+                  uri: 'at://did:plc:author/social.coves.community.postv2/p9',
+                  cid: 'bafyp9',
+                  communityDid: ADMIN_COMMUNITY_DID,
+                },
+              },
+              privateNote: 'SSR admin fixture note',
+            },
+            {
+              action: {
+                ref: {
+                  serviceDid: 'did:web:coves.test',
+                  actionId: 'adm-ssr-2',
+                },
+                action: 'remove',
+                reason: 'social.coves.moderation.defs#reasonDoxing',
+                createdAt: '2026-10-08T08:00:00.000Z',
+                authorityDid: 'did:web:coves.test',
+                scope: { kind: 'instance' },
+                origin: 'local',
+              },
+              privateSubject: {
+                uri: 'at://did:plc:author/social.coves.community.postv2/p8',
+                cid: 'bafyp8',
+                communityDid: ADMIN_COMMUNITY_DID,
+              },
+              contentSnapshot: {
+                text: 'ssr-snapshot-admin-only',
+                capturedCid: 'bafyp8',
+              },
+            },
+          ],
+        }),
+      )
+      return
+    }
+
+    if (path === '/xrpc/social.coves.moderation.listActions') {
+      const since = url.searchParams.get('since')
+      const until = url.searchParams.get('until')
+      if (since && until && Date.parse(since) > Date.parse(until)) {
+        res.writeHead(400, BASE_HEADERS)
+        res.end(
+          JSON.stringify({
+            error: 'InvalidRequest',
+            message: 'since must be before until',
+          }),
+        )
+        return
+      }
+      if (url.searchParams.get('actor') === MODLOG_DAY_EDGE_ACTOR) {
+        // Just after midnight UTC: the previous day west of UTC.
+        res.writeHead(200, BASE_HEADERS)
+        res.end(
+          JSON.stringify({
+            actions: [
+              {
+                ref: {
+                  serviceDid: 'did:web:coves.test',
+                  actionId: 'act-day-edge',
+                },
+                action: 'remove',
+                createdAt: '2026-10-12T00:30:00.000Z',
+                authorityDid: 'did:web:coves.test',
+                scope: { kind: 'instance' },
+                origin: 'local',
+              },
+            ],
+          }),
+        )
+        return
+      }
+      res.writeHead(200, BASE_HEADERS)
+      res.end(
+        JSON.stringify({
+          actions: [
+            {
+              ref: { serviceDid: 'did:web:coves.test', actionId: 'act-2' },
+              action: 'remove',
+              reason: 'social.coves.moderation.defs#reasonSpam',
+              createdAt: '2026-10-12T12:00:00.000Z',
+              authorityDid: 'did:web:coves.test',
+              scope: { kind: 'instance' },
+              origin: 'local',
+              actor: { did: RSS_AUTHOR.did },
+              subject: {
+                uri: 'at://did:plc:author/social.coves.community.postv2/p1',
+                cid: 'bafyp1',
+                communityDid: RSS_POST.community.did,
+              },
+              contentSnapshot: {
+                text: 'Free Steam keys <b>ssr-snapshot-public</b>',
+                capturedCid: 'bafyp1',
+              },
+            },
+            {
+              ref: { serviceDid: 'did:web:coves.test', actionId: 'act-1' },
+              action: 'restore',
+              reverses: { serviceDid: 'did:web:coves.test', actionId: 'act-2' },
+              createdAt: '2026-10-12T12:00:00.000Z',
+              authorityDid: 'did:web:coves.test',
+              scope: { kind: 'instance' },
+              origin: 'local',
+            },
+          ],
+        }),
+      )
       return
     }
 

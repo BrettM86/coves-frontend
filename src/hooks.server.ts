@@ -5,6 +5,7 @@ import {
   type HandleFetch,
   type HandleServerError,
   type RequestEvent,
+  type ServerInit,
 } from '@sveltejs/kit'
 import { building, dev } from '$app/environment'
 import { getRequestEvent } from '$app/server'
@@ -38,6 +39,7 @@ import {
   asInstanceURL,
   asSealedToken,
 } from '$lib/server/session'
+import { getSiteStats } from '$lib/server/site-stats'
 
 // Config problems that cannot be detected per-request are reported once, at
 // module load, so they appear in the boot log rather than never.
@@ -59,6 +61,19 @@ installRequestEventAccessor(() => {
     return undefined
   }
 })
+
+/**
+ * Starts the first site-stats walk at boot. It takes over a minute on prod, so
+ * without this the first visitors after a deploy wait on it behind a spinner.
+ * Not awaited: a slow or failing upstream must not hold the server's first
+ * response. Builds and prerendering skip it.
+ */
+export const init: ServerInit = () => {
+  if (building) return
+  getSiteStats().catch((error: unknown) => {
+    log.warn('[site-stats] boot warm-up failed', undefined, error)
+  })
+}
 
 /**
  * Allows universal server loads to read responses from the trusted internal

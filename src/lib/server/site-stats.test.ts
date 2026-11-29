@@ -19,6 +19,10 @@ const community = (subscribers: number, members: number, posts: number) => ({
 })
 
 const STATS = { communities: 1, subscribers: 2, members: 3, posts: 4 }
+const NEWER = { communities: 5, subscribers: 6, members: 7, posts: 8 }
+
+/** Lets a background refresh settle. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe('aggregateSiteStats', () => {
   it('sums every page, following cursors to the end', async () => {
@@ -135,7 +139,45 @@ describe('createSiteStatsCache', () => {
     now = 5000
 
     expect(await get()).toEqual(STATS)
+    await settle()
     expect(warn).toHaveBeenCalledOnce()
+  })
+
+  it('serves expired totals at once and refreshes them in the background', async () => {
+    let now = 0
+    let finish: (stats: typeof STATS) => void = () => {}
+    const load = vi
+      .fn<() => Promise<typeof STATS>>()
+      .mockResolvedValueOnce(STATS)
+      .mockImplementationOnce(
+        () => new Promise<typeof STATS>((resolve) => (finish = resolve)),
+      )
+    const get = createSiteStatsCache(load, () => now, 1000)
+
+    await get()
+    now = 1500
+    // The refresh is still running: callers get the old totals, not a wait.
+    expect(await get()).toEqual(STATS)
+    expect(await get()).toEqual(STATS)
+    expect(load).toHaveBeenCalledTimes(2)
+
+    finish(NEWER)
+    await settle()
+    expect(await get()).toEqual(NEWER)
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it('makes callers wait on a refresh once the totals are too old to serve', async () => {
+    let now = 0
+    const load = vi
+      .fn<() => Promise<typeof STATS>>()
+      .mockResolvedValueOnce(STATS)
+      .mockResolvedValueOnce(NEWER)
+    const get = createSiteStatsCache(load, () => now, 1000)
+
+    await get()
+    now = 6000
+    expect(await get()).toEqual(NEWER)
   })
 
   it('waits 30 seconds before retrying a failed refresh', async () => {
@@ -149,6 +191,7 @@ describe('createSiteStatsCache', () => {
     await get()
     now = SITE_STATS_TTL_MS
     await get()
+    await settle()
     expect(load).toHaveBeenCalledTimes(2)
 
     now = SITE_STATS_TTL_MS + 29_999
@@ -171,6 +214,7 @@ describe('createSiteStatsCache', () => {
     await get()
     now = 6 * SITE_STATS_TTL_MS - 1
     expect(await get()).toEqual(STATS)
+    await settle()
 
     now = 6 * SITE_STATS_TTL_MS
     await expect(get()).rejects.toThrow('upstream down')

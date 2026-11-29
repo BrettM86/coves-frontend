@@ -5,6 +5,7 @@ import {
   type HandleFetch,
   type HandleServerError,
   type RequestEvent,
+  type ServerInit,
 } from '@sveltejs/kit'
 import { building, dev } from '$app/environment'
 import { getRequestEvent } from '$app/server'
@@ -38,6 +39,7 @@ import {
   asInstanceURL,
   asSealedToken,
 } from '$lib/server/session'
+import { getSiteStats, SITE_STATS_TTL_MS } from '$lib/server/site-stats'
 
 // Config problems that cannot be detected per-request are reported once, at
 // module load, so they appear in the boot log rather than never.
@@ -59,6 +61,30 @@ installRequestEventAccessor(() => {
     return undefined
   }
 })
+
+/** Starts a site-stats walk, or a background refresh if the totals are due. */
+function warmSiteStats(): void {
+  getSiteStats().catch((error: unknown) => {
+    log.warn('[site-stats] warm-up failed', undefined, error)
+  })
+}
+
+/**
+ * Keeps the site-stats totals computed without a visitor waiting on them. The
+ * walk takes over a minute on prod: started at boot, the first visitors after
+ * a deploy do not wait on it behind a spinner, and refreshed on a timer, a
+ * quiet spell longer than the cache's stale limit does not drop the totals and
+ * make the next visitor wait either. Not awaited: a slow or failing upstream
+ * must not hold the server's first response. Builds and prerendering skip it.
+ */
+export const init: ServerInit = () => {
+  if (building) return
+  warmSiteStats()
+  // A third of the TTL, so a refresh starts within that much of the totals
+  // expiring. unref: the timer must not keep the process alive on shutdown.
+  // Not in dev: Vite reruns init when hooks reload and would stack timers.
+  if (!dev) setInterval(warmSiteStats, SITE_STATS_TTL_MS / 3).unref()
+}
 
 /**
  * Allows universal server loads to read responses from the trusted internal

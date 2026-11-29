@@ -4,8 +4,8 @@ import { log } from '$lib/server/log'
 import type { RequestHandler } from './$types'
 
 /**
- * The sidebar's instance totals. Identical for every visitor and computed at
- * most once per TTL, so browsers may keep them that long too.
+ * The sidebar's instance totals. Identical for every visitor and refreshed
+ * about once per TTL, so browsers may keep them that long too.
  */
 export const GET: RequestHandler = async ({ locals }) => {
   try {

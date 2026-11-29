@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import type { RequestEvent, ResolveOptions } from '@sveltejs/kit'
 import {
   createMockCookies,
@@ -72,8 +72,19 @@ vi.mock('$app/server', () => ({
   getRequestEvent: mockGetRequestEvent,
 }))
 
+// The site-stats cache walks the upstream; init's warm-up calls it at boot.
+const { mockGetSiteStats } = vi.hoisted(() => ({
+  mockGetSiteStats: vi.fn<() => Promise<unknown>>(),
+}))
+vi.mock('$lib/server/site-stats', () => ({
+  getSiteStats: mockGetSiteStats,
+  SITE_STATS_TTL_MS: 900_000,
+}))
+
 // Import handle and handleError after mocking
-const { handle, handleError, handleFetch } = await import('./hooks.server')
+const { handle, handleError, handleFetch, init } =
+  await import('./hooks.server')
+const { log } = await import('$lib/server/log')
 
 // Mock global fetch
 const mockFetch = vi.fn()
@@ -2072,5 +2083,71 @@ describe('production origin startup gate', () => {
       vi.unstubAllEnvs()
       vi.resetModules()
     }
+  })
+})
+
+describe('hooks.server init', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+    mockBuilding = false
+    mockDev = false
+    mockGetSiteStats.mockReset()
+    mockGetSiteStats.mockResolvedValue({})
+  })
+
+  afterEach(() => {
+    vi.clearAllTimers()
+    vi.useRealTimers()
+    vi.restoreAllMocks()
+  })
+
+  it('starts the site-stats walk without waiting on it', () => {
+    mockGetSiteStats.mockReturnValue(new Promise(() => {}))
+
+    expect(init()).toBeUndefined()
+    expect(mockGetSiteStats).toHaveBeenCalledOnce()
+  })
+
+  it('refreshes the totals every third of the TTL', () => {
+    init()
+    vi.advanceTimersByTime(299_999)
+    expect(mockGetSiteStats).toHaveBeenCalledOnce()
+
+    vi.advanceTimersByTime(1)
+    expect(mockGetSiteStats).toHaveBeenCalledTimes(2)
+  })
+
+  it('logs a failed warm-up instead of rejecting', async () => {
+    const warn = vi.spyOn(log, 'warn').mockImplementation(() => {})
+    const failure = new Error('upstream down')
+    mockGetSiteStats.mockRejectedValue(failure)
+
+    init()
+    await vi.advanceTimersByTimeAsync(0)
+
+    expect(warn).toHaveBeenCalledWith(
+      '[site-stats] warm-up failed',
+      undefined,
+      failure,
+    )
+  })
+
+  it('warms once without a refresh timer in dev', () => {
+    mockDev = true
+
+    init()
+    vi.advanceTimersByTime(900_000)
+
+    expect(mockGetSiteStats).toHaveBeenCalledOnce()
+    mockDev = false
+  })
+
+  it('does nothing while building or prerendering', () => {
+    mockBuilding = true
+
+    init()
+    vi.advanceTimersByTime(900_000)
+
+    expect(mockGetSiteStats).not.toHaveBeenCalled()
   })
 })

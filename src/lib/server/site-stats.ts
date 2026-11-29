@@ -16,11 +16,12 @@ import type { SiteStats } from '$lib/types/site-stats'
  * hundred full community records on every fresh page load, just to add up
  * four numbers — and it never got past the first page, because the AppView
  * caps `limit` at 100. This process now walks the list at most once per TTL
- * and hands browsers the four numbers.
+ * (once per retry backoff while the upstream fails) and hands browsers the
+ * four numbers.
  */
 
-/** How long one computation is served before the next one starts. */
-export const SITE_STATS_TTL_MS = 5 * 60_000
+/** Age after which the totals are refreshed in the background. */
+export const SITE_STATS_TTL_MS = 15 * 60_000
 /** How long a failed refresh waits before the next attempt. */
 const RETRY_BACKOFF_MS = 30_000
 /** Totals older than this many TTLs are dropped rather than served stale. */
@@ -72,13 +73,19 @@ export async function aggregateSiteStats(
 }
 
 /**
- * A TTL cache around `load` with one computation in flight at a time. A
- * failed refresh serves the previous value while there is one and it is
- * younger than `MAX_STALE_TTLS` TTLs: stale totals beat none for a sidebar.
- * Any failure, with or without totals to serve, holds the next attempt off for
- * `RETRY_BACKOFF_MS`, and calls in that window that have nothing to serve
- * reject with the same error, so an upstream outage costs one walk per
- * backoff rather than one per request.
+ * A stale-while-revalidate cache around `load` with one computation in flight
+ * at a time.
+ *
+ * A caller waits on a computation only when there are no totals young enough
+ * to serve: before the first one lands, or once they pass `MAX_STALE_TTLS`
+ * TTLs. Otherwise an expired entry is served at once while a refresh runs in
+ * the background: the walk can take over a minute (thousands of communities),
+ * and no visitor should wait on it behind the sidebar's spinner.
+ * Totals older than `MAX_STALE_TTLS` TTLs are dropped rather than served, so a
+ * long upstream outage ends in an error, not ancient numbers. Any failure
+ * holds the next attempt off for `RETRY_BACKOFF_MS`, and calls in that window
+ * that have nothing to serve reject with the same error, so an upstream
+ * outage costs one walk per backoff rather than one per request.
  */
 export function createSiteStatsCache(
   load: () => Promise<SiteStats>,
@@ -86,19 +93,15 @@ export function createSiteStatsCache(
   ttlMs: number = SITE_STATS_TTL_MS,
 ): () => Promise<SiteStats> {
   const maxStaleMs = MAX_STALE_TTLS * ttlMs
-  let cached:
-    { stats: SiteStats; computedAt: number; expires: number } | undefined
+  let cached: { stats: SiteStats; computedAt: number } | undefined
   let inflight: Promise<SiteStats> | undefined
   let retryAfter = 0
   let lastFailure: unknown
 
-  return () => {
-    if (cached && now() < cached.expires) return Promise.resolve(cached.stats)
-    if (now() < retryAfter) return Promise.reject(lastFailure)
+  const refresh = (): Promise<SiteStats> => {
     inflight ??= load()
       .then((stats) => {
-        const computedAt = now()
-        cached = { stats, computedAt, expires: computedAt + ttlMs }
+        cached = { stats, computedAt: now() }
         retryAfter = 0
         lastFailure = undefined
         return stats
@@ -106,20 +109,32 @@ export function createSiteStatsCache(
       .catch((error: unknown) => {
         retryAfter = now() + RETRY_BACKOFF_MS
         lastFailure = error
-        const staleUntil = cached ? cached.computedAt + maxStaleMs : 0
-        if (!cached || now() >= staleUntil) throw error
-        log.warn(
-          '[site-stats] refresh failed; serving the previous totals',
-          undefined,
-          error,
-        )
-        cached.expires = Math.min(retryAfter, staleUntil)
-        return cached.stats
+        throw error
       })
       .finally(() => {
         inflight = undefined
       })
     return inflight
+  }
+
+  return () => {
+    const t = now()
+    const servable = cached && t < cached.computedAt + maxStaleMs
+    if (cached && servable) {
+      if (t >= cached.computedAt + ttlMs && t >= retryAfter && !inflight) {
+        refresh().catch((error: unknown) => {
+          log.warn(
+            '[site-stats] refresh failed; serving the previous totals',
+            undefined,
+            error,
+          )
+        })
+      }
+      return Promise.resolve(cached.stats)
+    }
+    if (inflight) return inflight
+    if (t < retryAfter) return Promise.reject(lastFailure)
+    return refresh()
   }
 }
 
@@ -144,5 +159,5 @@ async function loadFromUpstream(): Promise<SiteStats> {
   )
 }
 
-/** The current totals, from cache when fresh. */
+/** The current totals: cached, and refreshed in the background once older than the TTL. */
 export const getSiteStats = createSiteStatsCache(loadFromUpstream)

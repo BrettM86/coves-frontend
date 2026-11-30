@@ -47,6 +47,7 @@
   <a
     href="/c/{communityIdentifier(community)}"
     aria-label={$t('aria.postDecor.openLink')}
+    title="{communityDisplayName(community)} ({communityAddress(community)})"
     class="absolute inset-0 z-10"
   ></a>
   <div
@@ -66,14 +67,12 @@
       </div>
     {/if}
   </div>
-  <div class="flex flex-row justify-between w-full items-start">
-    <header class="flex-1 flex flex-col group">
-      <h3
-        class="font-medium overflow-hidden text-ellipsis leading-5 text-xl font-display"
-      >
+  <div class="flex flex-row gap-3 justify-between w-full items-start">
+    <header class="flex-1 min-w-0 flex flex-col group">
+      <h3 class="font-medium truncate leading-6 text-xl font-display">
         {communityDisplayName(community)}
       </h3>
-      <p class="text-sm text-slate-600 dark:text-zinc-400">
+      <p class="text-sm truncate text-slate-600 dark:text-zinc-400">
         {communityAddress(community)}
       </p>
     </header>
@@ -82,7 +81,7 @@
       alt={communityDisplayName(community)}
       width={48}
       circle={null}
-      class="rounded-xl"
+      class="rounded-xl bg-slate-100 dark:bg-zinc-800 ring-1 ring-slate-200 dark:ring-zinc-700"
     />
   </div>
   {#if community.visibility === 'private'}

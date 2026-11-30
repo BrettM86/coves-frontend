@@ -51,7 +51,7 @@
         {$t('routes.search.top')}
       </EndPlaceholder>
       <div
-        class="grid md:grid-cols-2 xl:grid-cols-3 gap-4 items-center border-0!"
+        class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-center border-0!"
       >
         {#each data.communities.slice(0, 3) as community, index (community.did)}
           <div

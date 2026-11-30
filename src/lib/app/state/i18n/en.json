@@ -410,7 +410,7 @@
         "search": {
             "title": "Search",
             "federating": "Federating",
-            "query": "Query",
+            "query": "Search",
             "noResults": {
                 "title": "No results",
                 "description": "There are no results that match that filter. Try refining your search.",

@@ -2,11 +2,13 @@
   import { browser } from '$app/environment'
   import { navigating, page } from '$app/state'
   import { setSessionStorage } from '$lib/app/state/session'
+  import { mapSort } from '$lib/api/coves/sort'
   import { communityProfileAtUri, didAtUri } from '$lib/app/util/at-uri'
   import { communityLink } from '$lib/app/util/links'
   import { communityDisplayName } from '$lib/feature/community/helpers'
   import CommunityHeader from '$lib/feature/community/CommunityHeader.svelte'
   import { resumables } from '$lib/feature/legacy/item.svelte'
+  import { seenFeedRecordKey } from '$lib/feature/feeds/seen/feed-key'
   import PostListShell from '$lib/feature/shell/PostListShell.svelte'
   import { onDestroy, onMount, untrack } from 'svelte'
 
@@ -19,6 +21,14 @@
   // the server's rows (images and all) with other posts' data. After
   // hydration both branches render the same thing.
   const hydratesServerMarkup = untrack(() => data.matchesServerRender)
+
+  // Same fallback as PostListShell: a feed loaded without a sort is hot.
+  const seenFeed = $derived(
+    seenFeedRecordKey(
+      'community',
+      data.params?.sort ? mapSort(data.params.sort).sort : 'hot',
+    ),
+  )
 
   // The feed's own default sort is `new`, so only a sort the visitor chose in
   // the URL is carried into the advertised feed.
@@ -94,6 +104,7 @@
       }}
       loadFeed={data.loadFeed}
       virtualList={data.virtualList}
+      {seenFeed}
     >
       {#snippet extended()}
         {#if data.community}

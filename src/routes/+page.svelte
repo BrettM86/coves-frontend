@@ -5,6 +5,8 @@
   import { profile } from '$lib/app/state/auth.svelte'
   import { t } from '$lib/app/state/i18n'
   import { settings } from '$lib/app/state/settings.svelte'
+  import { seenFeedRecordKey } from '$lib/feature/feeds/seen/feed-key'
+  import { mapSort } from '$lib/api/coves/sort'
   import FeedTabs from '$lib/feature/filter/FeedTabs.svelte'
   import SortMenu from '$lib/feature/filter/SortMenu.svelte'
   import ViewSelect from '$lib/feature/filter/ViewSelect.svelte'
@@ -23,6 +25,18 @@
   // who merely *opened* a link that named a sort or feed.
 
   let virtualFeed = $state<VirtualFeed>()
+
+  // Keyed by the rendered feed's own request, not the bound filters, which
+  // change before the next feed has loaded.
+  function feedSeenKey(params: {
+    listing?: 'discover' | 'timeline'
+    sort?: string
+  }): string {
+    return seenFeedRecordKey(
+      params.listing ?? 'discover',
+      params.sort ? mapSort(params.sort).sort : 'hot',
+    )
+  }
 
   function viewerIdentity(): string | undefined {
     const viewer = profile.current
@@ -142,13 +156,14 @@
         bind:params={feed.params}
         virtualList={feed.virtualList}
         loadFeed={data.loadFeed}
+        seenFeed={feedSeenKey(feed.params)}
       />
       <!-- A literal <noscript>, never <svelte:element>: Svelte skips a static
            noscript's children in the browser, whose parser has turned them
            into text. Hydrating into that text threw away the whole feed. -->
       <noscript>{@render pagination()}</noscript>
     {:else}
-      <PostFeed bind:posts={feed.feed} />
+      <PostFeed bind:posts={feed.feed} seenFeed={feedSeenKey(feed.params)} />
       <div>{@render pagination()}</div>
     {/if}
   {:else}

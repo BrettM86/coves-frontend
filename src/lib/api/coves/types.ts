@@ -420,6 +420,9 @@ export interface FeedViewPost {
   post: PostView
   reason?: FeedReason
   reply?: ReplyRef
+  feedContext?: string
+  /** Client-side: copied from the FeedResponse that returned this item. */
+  reqId?: string
 }
 
 export interface ReasonRepost {
@@ -800,6 +803,7 @@ export interface GetCommunityFeedParams extends FeedPaginationParams {
 export interface FeedResponse {
   feed: FeedViewPost[]
   cursor?: string
+  reqId?: string
 }
 
 // ---------------------------------------------------------------------------

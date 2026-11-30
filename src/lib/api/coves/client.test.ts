@@ -66,6 +66,50 @@ describe('Feed methods', () => {
       community: 'did:plc:tech',
     })
   })
+
+  describe('reqId on feed items', () => {
+    const firstUri = 'at://did:plc:author/social.coves.community.post/first'
+    const secondUri = 'at://did:plc:author/social.coves.community.post/second'
+
+    const feedCalls: Array<
+      [string, () => ReturnType<CovesClient['getDiscover']>]
+    > = [
+      ['getDiscover', () => client.getDiscover({ sort: 'hot' })],
+      ['getTimeline', () => client.getTimeline({ sort: 'hot' })],
+      [
+        'getCommunityFeed',
+        () => client.getCommunityFeed({ community: 'did:plc:tech' as DID }),
+      ],
+    ]
+
+    it.each(feedCalls)(
+      '%s copies the response reqId onto every item and keeps its feedContext',
+      async (_name, call) => {
+        querySpy.mockResolvedValue({
+          feed: [
+            { post: { uri: firstUri }, feedContext: 'context-1' },
+            { post: { uri: secondUri } },
+          ],
+          cursor: 'next',
+          reqId: 'request-1',
+        })
+
+        const response = await call()
+
+        expect(
+          response.feed.map((item) => ({
+            uri: item.post.uri,
+            feedContext: item.feedContext,
+            reqId: item.reqId,
+          })),
+        ).toEqual([
+          { uri: firstUri, feedContext: 'context-1', reqId: 'request-1' },
+          { uri: secondUri, feedContext: undefined, reqId: 'request-1' },
+        ])
+        expect(response.cursor).toBe('next')
+      },
+    )
+  })
 })
 
 // ---------------------------------------------------------------------------

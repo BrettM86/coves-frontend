@@ -36,6 +36,8 @@
       params: FeedPaginationParams,
     ) => Promise<{ feed: FeedViewPost[]; cursor?: string }>
     virtualList?: VirtualListRestoration
+    /** Feed generator record key; when set, seen and clickthrough are reported. */
+    seenFeed?: string
   }
 
   let {
@@ -48,6 +50,7 @@
     header = true,
     loadFeed,
     virtualList,
+    seenFeed,
   }: Props = $props()
 
   function resolveSort(sort?: string, timeframe?: string): CovesSortParams {
@@ -146,13 +149,19 @@
     />
   {/snippet}
   {#if settings.infiniteScroll && !settings.posts.noVirtualize}
-    <VirtualFeed bind:posts bind:params={getParams} {loadFeed} {virtualList} />
+    <VirtualFeed
+      bind:posts
+      bind:params={getParams}
+      {loadFeed}
+      {virtualList}
+      {seenFeed}
+    />
     <!-- A literal <noscript>, never <svelte:element>: Svelte skips a static
          noscript's children in the browser, whose parser has turned them into
          text. Hydrating into that text threw away the whole feed. -->
     <noscript class="mt-auto flex flex-col">{@render pagination()}</noscript>
   {:else}
-    <PostFeed bind:posts />
+    <PostFeed bind:posts {seenFeed} />
     <div class="mt-auto flex flex-col">{@render pagination()}</div>
   {/if}
 </div>

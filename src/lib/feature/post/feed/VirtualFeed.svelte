@@ -26,6 +26,7 @@
   import { Post } from '..'
   import type { VirtualListRestoration } from '$lib/types/virtual-list'
   import { handlePostFeedClick } from './navigation'
+  import { reportClickthrough, reportSeen } from './seen'
   import { restorePostFeedScrollWhen } from './restoration.svelte'
 
   type VirtualFeedParams = FeedPaginationParams & {
@@ -40,6 +41,8 @@
     virtualList?: VirtualListRestoration
     lastSeen?: number
     community?: boolean
+    /** Feed generator record key; when set, seen and clickthrough are reported. */
+    seenFeed?: string
     loadFeed?: (
       params: VirtualFeedParams,
     ) => Promise<{ feed: FeedViewPost[]; cursor?: string }>
@@ -52,6 +55,7 @@
     virtualList,
     lastSeen = $bindable(0),
     community = false,
+    seenFeed,
     loadFeed,
     children,
   }: Props = $props()
@@ -560,11 +564,20 @@
   })
 
   let initialOffset = $derived(listEl?.offsetTop)
+
+  function onclick(event: MouseEvent): void {
+    reportClickthrough(event, seenFeed, posts)
+    handlePostFeedClick(event)
+  }
+
+  function onauxclick(event: MouseEvent): void {
+    reportClickthrough(event, seenFeed, posts)
+  }
 </script>
 
 <!-- svelte-ignore a11y_click_events_have_key_events (delegates native anchor clicks) -->
 <!-- svelte-ignore a11y_no_static_element_interactions (delegates native anchor clicks) -->
-<div class="flex flex-col" bind:this={listEl} onclick={handlePostFeedClick}>
+<div class="flex flex-col" bind:this={listEl} {onclick} {onauxclick}>
   {#key posts}
     {#if posts?.length == 0}
       <div class="h-full grid place-items-center my-8">
@@ -610,6 +623,7 @@
               : { opacity: 1, duration: 0 }}
             data-index={row}
             data-post-uri={feedPost.post.uri}
+            {@attach reportSeen(seenFeed, feedPost)}
             class={[
               'relative post-container',
               // Each row draws the divider above it in its own view's style,

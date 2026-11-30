@@ -22,3 +22,4 @@
   External link
 </a>
 <a data-link="non-post" href="#profile">Profile link</a>
+<a data-link="malformed" href="http://[">Malformed link</a>

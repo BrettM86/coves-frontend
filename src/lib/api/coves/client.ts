@@ -124,6 +124,19 @@ export const NSID = {
   updateNotificationsSeen: 'social.coves.notification.updateSeen',
 } as const
 
+/**
+ * Copies the response's `reqId` onto each item, so an item keeps the request
+ * that served it after pages are merged into one list.
+ */
+function withItemRequestIds(response: FeedResponse): FeedResponse {
+  const { reqId } = response
+  if (reqId === undefined) return response
+  return {
+    ...response,
+    feed: response.feed.map((item) => ({ ...item, reqId })),
+  }
+}
+
 export class CovesClient {
   private xrpc: XrpcClient
 
@@ -132,16 +145,20 @@ export class CovesClient {
   }
 
   // Feed
-  getDiscover(params?: GetDiscoverParams): Promise<FeedResponse> {
-    return this.xrpc.query(NSID.getDiscover, params)
+  async getDiscover(params?: GetDiscoverParams): Promise<FeedResponse> {
+    return withItemRequestIds(await this.xrpc.query(NSID.getDiscover, params))
   }
 
-  getTimeline(params?: GetTimelineParams): Promise<FeedResponse> {
-    return this.xrpc.query(NSID.getTimeline, params)
+  async getTimeline(params?: GetTimelineParams): Promise<FeedResponse> {
+    return withItemRequestIds(await this.xrpc.query(NSID.getTimeline, params))
   }
 
-  getCommunityFeed(params: GetCommunityFeedParams): Promise<FeedResponse> {
-    return this.xrpc.query(NSID.getCommunityFeed, params)
+  async getCommunityFeed(
+    params: GetCommunityFeedParams,
+  ): Promise<FeedResponse> {
+    return withItemRequestIds(
+      await this.xrpc.query(NSID.getCommunityFeed, params),
+    )
   }
 
   // Identity

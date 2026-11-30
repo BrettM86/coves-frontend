@@ -7,15 +7,32 @@
   import { Archive, Plus } from '$lib/ui/kit/icon'
   import { Post } from '..'
   import { handlePostFeedClick } from './navigation'
+  import { reportClickthrough, reportSeen } from './seen'
   import { restorePostFeedScrollWhen } from './restoration.svelte'
 
   interface Props {
     posts: FeedViewPost[]
     community?: boolean
+    /** Feed generator record key; when set, seen and clickthrough are reported. */
+    seenFeed?: string
     children?: Snippet
   }
 
-  let { posts = $bindable(), community = false, children }: Props = $props()
+  let {
+    posts = $bindable(),
+    community = false,
+    seenFeed,
+    children,
+  }: Props = $props()
+
+  function onclick(event: MouseEvent): void {
+    reportClickthrough(event, seenFeed, posts)
+    handlePostFeedClick(event)
+  }
+
+  function onauxclick(event: MouseEvent): void {
+    reportClickthrough(event, seenFeed, posts)
+  }
 
   let listEl = $state<HTMLUListElement>()
   restorePostFeedScrollWhen(() =>
@@ -40,11 +57,7 @@
 {:else}
   <!-- svelte-ignore a11y_click_events_have_key_events (delegates native anchor clicks) -->
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions (delegates native anchor clicks) -->
-  <ul
-    bind:this={listEl}
-    class="flex flex-col list-none"
-    onclick={handlePostFeedClick}
-  >
+  <ul bind:this={listEl} class="flex flex-col list-none" {onclick} {onauxclick}>
     {#each posts as feedPost, index (feedPost.post.uri)}
       {@const isPinned =
         feedPost.reason?.$type === 'social.coves.feed.defs#reasonPin'}
@@ -60,6 +73,7 @@
               : 'border-t border-slate-200 dark:border-zinc-800'),
         ]}
         data-post-uri={feedPost.post.uri}
+        {@attach reportSeen(seenFeed, feedPost)}
       >
         <Post
           priority={index === 0}

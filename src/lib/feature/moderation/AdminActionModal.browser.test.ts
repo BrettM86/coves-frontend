@@ -245,8 +245,11 @@ async function openLabel() {
   })
 }
 
-async function openRetract() {
-  getSubjectState.mockResolvedValue({ state: retractState })
+async function openRetract(
+  actionId?: string,
+  state: ModerationSubjectState = retractState,
+) {
+  getSubjectState.mockResolvedValue({ state })
   refresh.mockResolvedValue({
     uri: labelPostSubject.uri,
     cid: labelPostSubject.cid,
@@ -259,6 +262,7 @@ async function openRetract() {
       uri: (item as { uri: AtUri; cid: CID }).uri,
       cid: (item as { uri: AtUri; cid: CID }).cid,
     }),
+    ...(actionId ? { actionId } : {}),
   })
 }
 
@@ -285,6 +289,7 @@ async function openWith(
         mode: 'retract'
         subject: AdminActionSubject
         subjectOf: (item: unknown) => AdminActionSubject
+        actionId?: string
       },
 ) {
   const Modal = (await import('./AdminActionModal.svelte')).default
@@ -1040,6 +1045,39 @@ describe('AdminActionModal retract mode', () => {
       uri: 'at://did:plc:author/social.coves.community.postv2/p1',
       cid: 'bafy-next',
     })
+  })
+
+  it("T1: an appeal's actionId is the label retracted, not the first nsfw label", async () => {
+    // l1 is the first nsfw label; the appeal names l9, also present.
+    const dialog = await openRetract('l9', {
+      ...retractState,
+      localLabels: [
+        ...(retractState.localLabels ?? []),
+        {
+          value: 'nsfw',
+          action: { serviceDid: 'did:web:coves.test' as DID, actionId: 'l9' },
+        },
+      ],
+    })
+    retractConfirm(dialog).click()
+
+    await vi.waitFor(() => expect(retractContentLabel).toHaveBeenCalledTimes(1))
+    expect(retractContentLabel.mock.calls[0][0].actionId).toBe('l9')
+  })
+
+  it("F1: an appeal's label that is no longer current sends nothing, closes and settles as DecisionChanged", async () => {
+    // retractState's only nsfw label is l1; the appeal names l9.
+    const dialog = await openRetract('l9')
+    retractConfirm(dialog).click()
+
+    await vi.waitFor(() => {
+      client.flushSync()
+      expect(onSettled).toHaveBeenCalledWith(
+        expect.objectContaining({ code: 'DecisionChanged' }),
+      )
+      expect(dialog.isConnected).toBe(false)
+    })
+    expect(retractContentLabel).not.toHaveBeenCalled()
   })
 
   it('X-M3: Temporary retraction retries the retraction procedure and settles', async () => {

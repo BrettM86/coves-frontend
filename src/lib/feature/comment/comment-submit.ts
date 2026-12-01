@@ -16,6 +16,7 @@ import type {
   UpdateCommentInput,
 } from '$lib/api/coves/types'
 import { t } from '$lib/app/state/i18n'
+import { NSFW_SELF_LABELS } from '$lib/feature/post/content-labels'
 import { parseMarkup, trimRichText } from '$lib/feature/richtext/compose'
 import { placedImageIndexes } from '$lib/feature/richtext/image-layout'
 import {
@@ -110,6 +111,7 @@ export async function buildCommentCreate(args: {
   parentRef?: StrongRef
   resolver: MentionResolver
   embed?: ImagesEmbedRecord
+  nsfw?: boolean
 }): Promise<CreateCommentInput> {
   // Trimmed twice, for two different reasons: the source, so leading blank
   // lines cannot defeat a block construct on the first line, and then the
@@ -129,6 +131,7 @@ export async function buildCommentCreate(args: {
   }
   if (facets) input.facets = facets
   if (embed) input.embed = embed
+  if (args.nsfw) input.labels = NSFW_SELF_LABELS
   return input
 }
 

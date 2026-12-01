@@ -4,6 +4,7 @@ import {
   type ListNotificationsResponse,
   type NotificationActor,
   type NotificationRecord,
+  type NotificationRootPost,
   type NotificationSubject,
   type NotificationView,
   parseAtUri,
@@ -21,22 +22,46 @@ import { usableDate } from './timestamp'
 
 export type ReplyNotificationRow = NotificationView & {
   reason: 'postReply' | 'commentReply' | 'mention'
+  rootPost: NotificationRootPost
   record: NotificationRecord
 }
 
 export type UpvoteNotificationRow = NotificationView & {
   reason: 'upvote'
+  rootPost: NotificationRootPost
   subject: NotificationSubject
   recentUpvoters: NotificationActor[]
 }
 
-export type NotificationRow = ReplyNotificationRow | UpvoteNotificationRow
+/**
+ * The instance labelled the viewer's post or comment NSFW (`contentLabeled`),
+ * or decided the viewer's appeal of that label (`appealResolved`, with its
+ * `appealOutcome`). `rootPost` is the thread post when the subject is a
+ * comment, and absent when the subject is a post.
+ */
+export type ModerationOutcomeNotificationRow = NotificationView & {
+  reason: 'contentLabeled' | 'appealResolved'
+  subject: NotificationSubject
+  appealOutcome?: 'granted' | 'denied'
+}
+
+export type NotificationRow =
+  | ReplyNotificationRow
+  | UpvoteNotificationRow
+  | ModerationOutcomeNotificationRow
 
 const replyReasons: ReadonlySet<string> = new Set([
   'postReply',
   'commentReply',
   'mention',
 ])
+
+const moderationOutcomeReasons: ReadonlySet<string> = new Set([
+  'contentLabeled',
+  'appealResolved',
+])
+
+const appealOutcomes: ReadonlySet<unknown> = new Set(['granted', 'denied'])
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -99,13 +124,17 @@ function parseNotificationRow(received: unknown): NotificationRow | undefined {
     !isObject(received) ||
     typeof received.reason !== 'string' ||
     typeof received.sortAt !== 'string' ||
-    typeof received.isRead !== 'boolean' ||
-    !isObject(received.rootPost) ||
-    !hasRecordUri(received.rootPost)
+    typeof received.isRead !== 'boolean'
   ) {
     return undefined
   }
   const { reason } = received
+  if (moderationOutcomeReasons.has(reason)) {
+    return parseModerationOutcomeRow(received)
+  }
+  if (!isObject(received.rootPost) || !hasRecordUri(received.rootPost)) {
+    return undefined
+  }
   const rootPost = withValidRootParts(received.rootPost)
   const row =
     rootPost === received.rootPost ? received : { ...received, rootPost }
@@ -140,6 +169,43 @@ function parseNotificationRow(received: unknown): NotificationRow | undefined {
     ...row,
     recentUpvoters: validUpvoters,
   } as unknown as UpvoteNotificationRow
+}
+
+/**
+ * A `contentLabeled` or `appealResolved` row needs its subject with a cid, and
+ * an `appealResolved` row a known outcome. A comment subject needs its thread
+ * post to be linked; a post subject has none, and a null one is dropped.
+ */
+function parseModerationOutcomeRow(
+  received: Record<string, unknown>,
+): ModerationOutcomeNotificationRow | undefined {
+  if (!hasRecordUri(received.subject)) return undefined
+  // Appeal sends a strong reference to the labelled version.
+  if (typeof (received.subject as { cid?: unknown }).cid !== 'string') {
+    return undefined
+  }
+  if (
+    received.reason === 'appealResolved' &&
+    !appealOutcomes.has(received.appealOutcome)
+  ) {
+    return undefined
+  }
+  const { rootPost } = received
+  if (rootPost === undefined || rootPost === null) {
+    const subject = received.subject as NotificationSubject
+    if (isCommentUri(subject.uri)) return undefined
+    if (rootPost === undefined) {
+      return received as unknown as ModerationOutcomeNotificationRow
+    }
+    const withoutRoot = { ...received }
+    delete withoutRoot.rootPost
+    return withoutRoot as unknown as ModerationOutcomeNotificationRow
+  }
+  if (!isObject(rootPost) || !hasRecordUri(rootPost)) return undefined
+  const validRoot = withValidRootParts(rootPost)
+  const row =
+    validRoot === rootPost ? received : { ...received, rootPost: validRoot }
+  return row as unknown as ModerationOutcomeNotificationRow
 }
 
 // The postStats lexicon requires these nonnegative; `score` may be negative.
@@ -249,11 +315,21 @@ export function notificationAuthor(
   return result
 }
 
-/** A stable key for a row: its reason and the record or upvoted subject URI. */
+/**
+ * A stable key for a row: its reason and the record or upvoted subject URI.
+ * Moderation outcome rows are one per event, so one subject can have several
+ * of a reason; their key adds `sortAt`.
+ */
 export function notificationIdentity(row: NotificationRow): string {
-  return row.reason === 'upvote'
-    ? `upvote|${row.subject.uri}`
-    : `${row.reason}|${row.record.uri}`
+  switch (row.reason) {
+    case 'upvote':
+      return `upvote|${row.subject.uri}`
+    case 'contentLabeled':
+    case 'appealResolved':
+      return `${row.reason}|${row.subject.uri}|${row.sortAt}`
+    default:
+      return `${row.reason}|${row.record.uri}`
+  }
 }
 
 /** The rows without repeats, in order: the first row with an identity wins. */
@@ -270,7 +346,8 @@ export function uniqueRows(
 }
 
 /**
- * The link ref for a row's root post. `rootPost.community` is unvalidated wire
+ * The link ref for a row's root post: for a moderation outcome on a post,
+ * which has no root post, the subject post itself. `rootPost.community` is unvalidated wire
  * data: it is used only when its `did` is a valid DID and its `name` a string,
  * keeping `handle` only when it is a valid handle and `origin` when a string.
  * Otherwise (placeholder roots, live roots the appview served without a
@@ -278,8 +355,10 @@ export function uniqueRows(
  * community route accepts.
  */
 export function notificationRootRef(row: NotificationRow): PostLinkRef {
-  const { uri, community } = row.rootPost
-  return { uri, community: rootCommunity(uri, community) }
+  const root = isModerationOutcomeRow(row)
+    ? (row.rootPost ?? { uri: row.subject.uri, community: undefined })
+    : row.rootPost
+  return { uri: root.uri, community: rootCommunity(root.uri, root.community) }
 }
 
 function rootCommunity(
@@ -307,21 +386,32 @@ function rootCommunity(
 
 const commentCollection = 'social.coves.community.comment'
 
+function isReplyRow(row: NotificationRow): row is ReplyNotificationRow {
+  return replyReasons.has(row.reason)
+}
+
+/** Whether a row is a `contentLabeled` or `appealResolved` row. */
+export function isModerationOutcomeRow(
+  row: NotificationRow,
+): row is ModerationOutcomeNotificationRow {
+  return moderationOutcomeReasons.has(row.reason)
+}
+
 /** Whether `uri` names a comment record. */
 export function isCommentUri(uri: AtUri): boolean {
   return parseAtUri(uri).collection === commentCollection
 }
 
 /**
- * Where a row leads: the reply or mention record, or the upvoted subject.
- * Reply and mention records are named by their author; an upvoted record is
+ * Where a row leads: the reply or mention record, or the upvoted or moderated
+ * subject. Reply and mention records are named by their author; a subject is
  * named by its repo DID, never by an upvoter.
  */
 export function notificationHref(row: NotificationRow): string {
   const rootRef = notificationRootRef(row)
-  const isUpvote = row.reason === 'upvote'
-  const uri = isUpvote ? row.subject.uri : row.record.uri
-  const author = isUpvote || !row.author ? undefined : row.author
+  const isReply = isReplyRow(row)
+  const uri = isReply ? row.record.uri : row.subject.uri
+  const author = isReply && row.author ? row.author : undefined
   if (isCommentUri(uri)) {
     return commentLink(rootRef, uri, author)
   }
@@ -350,14 +440,55 @@ export function placeholderCopyKey(status: string): PlaceholderCopyKey {
 
 /**
  * Whether the root post, the row's subject (the upvoted record, or the replied-to
- * post or comment) or its record is labelled NSFW.
+ * post or comment) or its record is labelled NSFW. A moderation outcome row
+ * looks at its subject only: a `contentLabeled` or denied `appealResolved`
+ * subject carries the instance's NSFW label, which `labels` (self-labels) does
+ * not show; a granted one is sensitive only when it self-labels NSFW.
  */
 export function isSensitiveRow(row: NotificationRow): boolean {
+  if (isModerationOutcomeRow(row)) {
+    return (
+      row.reason === 'contentLabeled' ||
+      row.appealOutcome !== 'granted' ||
+      hasNSFWLabel(row.subject.labels)
+    )
+  }
   return (
     hasNSFWLabel(row.rootPost.labels) ||
     hasNSFWLabel(row.subject?.labels) ||
     hasNSFWLabel(row.record?.labels)
   )
+}
+
+export type ModerationOutcomeKey =
+  | 'routes.notifications.moderation.labeledPost'
+  | 'routes.notifications.moderation.labeledComment'
+  | 'routes.notifications.moderation.grantedPost'
+  | 'routes.notifications.moderation.grantedComment'
+  | 'routes.notifications.moderation.deniedPost'
+  | 'routes.notifications.moderation.deniedComment'
+
+/**
+ * The i18n key of a moderation outcome row's sentence: "Coves moderation
+ * labeled your post NSFW.", or the appeal's outcome, for a post or a comment.
+ */
+export function moderationOutcomeKey(
+  row: ModerationOutcomeNotificationRow,
+): ModerationOutcomeKey {
+  const comment = isCommentUri(row.subject.uri)
+  if (row.reason === 'contentLabeled') {
+    return comment
+      ? 'routes.notifications.moderation.labeledComment'
+      : 'routes.notifications.moderation.labeledPost'
+  }
+  if (row.appealOutcome === 'granted') {
+    return comment
+      ? 'routes.notifications.moderation.grantedComment'
+      : 'routes.notifications.moderation.grantedPost'
+  }
+  return comment
+    ? 'routes.notifications.moderation.deniedComment'
+    : 'routes.notifications.moderation.deniedPost'
 }
 
 export interface UpvoteSentencePart {
@@ -462,6 +593,9 @@ function linkNameHead(row: NotificationRow): string {
       .map((part) => part.text)
       .join('')
   }
+  if (isModerationOutcomeRow(row)) {
+    return t.get(moderationOutcomeKey(row))
+  }
   const head = t.get(`routes.notifications.linkName.${row.reason}`, {
     name: notificationAuthor(row).name,
   })
@@ -479,8 +613,7 @@ const MAX_LINK_NAME_TEXT_GRAPHEMES = 140
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
 function linkNameText(row: NotificationRow): string | undefined {
-  const text =
-    row.reason === 'upvote' ? upvoteSubjectText(row) : replyRecordText(row)
+  const text = isReplyRow(row) ? replyRecordText(row) : subjectText(row.subject)
   if (!text) return text
   let kept = ''
   let count = 0
@@ -500,7 +633,15 @@ function linkNameText(row: NotificationRow): string | undefined {
 export function upvoteSubjectText(
   row: UpvoteNotificationRow,
 ): string | undefined {
-  const { status, preview, uri } = row.subject
+  return subjectText(row.subject)
+}
+
+/**
+ * The text a row shows for its subject: the placeholder copy of a removed or
+ * deleted subject, else its preview.
+ */
+export function subjectText(subject: NotificationSubject): string | undefined {
+  const { status, preview, uri } = subject
   if (status) return t.get(placeholderCopyKey(status))
   if (isCommentUri(uri) && isBlank(preview)) return imageOnlyText()
   return preview

@@ -124,7 +124,7 @@ const listGets = () =>
 
 /** The literal URI that names a row: the reply's record, the upvote's subject. */
 const rowUri = (row: NotificationRow) =>
-  row.reason === 'upvote' ? row.subject.uri : row.record.uri
+  'record' in row && row.record ? row.record.uri : row.subject?.uri
 
 // ---------------------------------------------------------------------------
 // Wire fixtures: plain JSON rows as the server sends them.

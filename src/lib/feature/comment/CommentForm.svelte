@@ -30,7 +30,7 @@
   } from './comments.svelte'
   import { buildCommentCreate } from './comment-submit'
   import { placeholders } from '$lib/app/util/placeholders'
-  import { Button, toast } from '$lib/ui/kit'
+  import { Button, Switch, toast } from '$lib/ui/kit'
   import { Icon, X } from '$lib/ui/kit/icon'
   import { onDestroy, untrack } from 'svelte'
   import type { ClassValue, HTMLTextareaAttributes } from 'svelte/elements'
@@ -108,6 +108,8 @@
   }
 
   let loading = $state(false)
+  /** Whether a new comment is self-labelled NSFW. */
+  let nsfw = $state(false)
   /** The images attached to the comment, uploaded on submit. */
   let attachments = $state(new Attachments({ target: 'comment' }))
   /** The last strip whose previews a created comment shows. */
@@ -182,6 +184,7 @@
         parentRef,
         resolver: coves(),
         embed,
+        nsfw,
       })
       submission.signal.throwIfAborted()
       const response = await coves().createComment(input)
@@ -205,10 +208,12 @@
               aspectRatio: item.aspectRatio,
             })),
           },
+          input.labels,
         ),
       )
 
       value = ''
+      nsfw = false
     } catch (err) {
       log.error('[CommentForm] createComment failed', err)
       // A failed upload shows its error on its own tile.
@@ -306,6 +311,9 @@
     {/if}
   </MarkdownEditor>
   {#if !editing}
+    <Switch bind:checked={nsfw} class="text-sm">
+      {$t('form.post.nsfw')}
+    </Switch>
     <AttachmentStrip
       {attachments}
       bind:text={value}

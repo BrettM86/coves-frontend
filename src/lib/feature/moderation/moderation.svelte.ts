@@ -31,6 +31,14 @@ export type RetractSettledOutcome<Item> = Extract<
   { code: 'Applied' | 'Unchanged' | 'AppliedRefreshFailed' }
 >
 
+/**
+ * An appeal's retract also settles when its label is no longer current: the
+ * appeal was decided elsewhere, so the modal closes with DecisionChanged.
+ */
+export type AppealRetractSettledOutcome<Item> =
+  | RetractSettledOutcome<Item>
+  | Extract<AdminActionOutcome<Item>, { code: 'DecisionChanged' }>
+
 interface AdminActionRequestCallbacks<Item> {
   refresh: (subject: AdminActionSubject) => Promise<Item>
   onRefreshed: (item: Item) => void
@@ -46,8 +54,7 @@ export type AdminActionRequest<Item> = AdminActionRequestCallbacks<Item> &
       }
     | {
         mode: 'label'
-        // Only posts can be marked NSFW.
-        subject: AdminActionStrongSubject & { kind: 'post' }
+        subject: AdminActionStrongSubject
         subjectOf: (item: Item) => AdminActionStrongSubject | undefined
         onSettled: (outcome: LabelSettledOutcome<Item>) => void
       }
@@ -70,6 +77,16 @@ export type AdminActionRequest<Item> = AdminActionRequestCallbacks<Item> &
         subject: AdminActionSubject
         subjectOf: (item: Item) => AdminActionSubject
         onSettled: (outcome: RetractSettledOutcome<Item>) => void
+        // Unset retracts the current nsfw label.
+        actionId?: undefined
+      }
+    | {
+        mode: 'retract'
+        subject: AdminActionSubject
+        subjectOf: (item: Item) => AdminActionSubject
+        onSettled: (outcome: AppealRetractSettledOutcome<Item>) => void
+        // The label an appeal disputes.
+        actionId: string
       }
   )
 

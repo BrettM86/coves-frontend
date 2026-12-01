@@ -10,6 +10,7 @@
     report,
   } from '$lib/feature/moderation/moderation.svelte'
   import type {
+    LabelSettledOutcome,
     RemovalSettledOutcome,
     RestoreSettledOutcome,
   } from '$lib/feature/moderation/moderation.svelte'
@@ -30,6 +31,7 @@
     MessageSquare,
     Forward,
     SquarePen,
+    Tag,
     Trash2,
     Undo2,
   } from '$lib/ui/kit/icon'
@@ -74,6 +76,12 @@
   )
   let canRestore = $derived(
     comment.viewer?.moderation?.includes('restore') ?? false,
+  )
+  let canLabel = $derived(
+    comment.viewer?.moderation?.includes('label') ?? false,
+  )
+  let canRetractLabel = $derived(
+    comment.viewer?.moderation?.includes('retract-label') ?? false,
   )
 
   async function deleteComment(): Promise<void> {
@@ -169,6 +177,63 @@
       onRefreshed,
       onSettled,
     })
+  }
+
+  function changeCommentLabel(mode: 'label' | 'retract'): void {
+    const target = comment
+    const onRefreshed = refreshedComment(target)
+    // Label and retract settle with the same outcomes.
+    const onSettled = (outcome: LabelSettledOutcome<CommentView>): void => {
+      // The post page serves its comments from this cache; drop it so a
+      // revisit shows the label change.
+      feeds.clear()
+      if (outcome.code === 'AppliedRefreshFailed') {
+        // Base on the current row: a mid-modal re-read may have replaced it.
+        onRefreshed({
+          ...comment,
+          moderation: outcome.state.moderation,
+          viewer: { ...comment.viewer, moderation: [] },
+        })
+      } else {
+        onRefreshed(outcome.item)
+      }
+      const message =
+        outcome.code === 'Applied'
+          ? 'applied'
+          : outcome.code === 'Unchanged'
+            ? 'unchanged'
+            : 'refreshFailed'
+      toast({
+        type: outcome.code === 'AppliedRefreshFailed' ? 'warning' : 'success',
+        content: $t(`moderation.adminAction.${mode}.comment.${message}`),
+      })
+    }
+    const request = {
+      subject: {
+        kind: 'comment' as const,
+        uri: target.uri,
+        cid: target.cid,
+      },
+      refresh: createCommentRefresh(coves(), target.post.uri),
+      onRefreshed,
+      onSettled,
+    }
+    const subjectOf = (item: CommentView) => ({
+      kind: 'comment' as const,
+      uri: item.uri,
+      cid: item.cid,
+    })
+    openAdminAction(
+      mode === 'label'
+        ? {
+            mode: 'label',
+            ...request,
+            // A deleted comment has no version left to label.
+            subjectOf: (item: CommentView) =>
+              !item.isDeleted && item.record ? subjectOf(item) : undefined,
+          }
+        : { mode: 'retract', ...request, subjectOf },
+    )
   }
 
   function restoreComment(): void {
@@ -346,8 +411,18 @@
       <MenuButton onclick={() => report(comment)} icon={Flag}>
         {$t('moderation.report')}
       </MenuButton>
-      {#if canRemove || canRestore}
+      {#if canRemove || canRestore || canLabel || canRetractLabel}
         <MenuDivider>{$t('moderation.menuSection.admin')}</MenuDivider>
+        {#if canLabel}
+          <MenuButton onclick={() => changeCommentLabel('label')} icon={Tag}>
+            {$t('moderation.adminAction.label.menu')}
+          </MenuButton>
+        {/if}
+        {#if canRetractLabel}
+          <MenuButton onclick={() => changeCommentLabel('retract')} icon={Tag}>
+            {$t('moderation.adminAction.retract.menu')}
+          </MenuButton>
+        {/if}
         {#if canRemove}
           <MenuButton
             onclick={removeComment}

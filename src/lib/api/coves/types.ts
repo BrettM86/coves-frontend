@@ -1219,7 +1219,13 @@ export interface UnreadNotificationCount {
 
 /** Why a notification was produced; other reasons may be added later. */
 export type NotificationReason =
-  'postReply' | 'commentReply' | 'mention' | 'upvote' | (string & {})
+  | 'postReply'
+  | 'commentReply'
+  | 'mention'
+  | 'upvote'
+  | 'contentLabeled'
+  | 'appealResolved'
+  | (string & {})
 
 /** Read-time status of a reference that is no longer available. */
 export type NotificationStatus =
@@ -1272,12 +1278,19 @@ export interface NotificationView {
   reason: NotificationReason
   sortAt: string
   isRead: boolean
-  rootPost: NotificationRootPost
+  /**
+   * The thread post. Absent on `communityInvitation` and `communityReport`
+   * rows; `contentLabeled` and `appealResolved` rows have it only when the
+   * subject is a comment.
+   */
+  rootPost?: NotificationRootPost
   subject?: NotificationSubject
   record?: NotificationRecord
   author?: NotificationActor
   upvoteCount?: number
   recentUpvoters?: NotificationActor[]
+  /** On `appealResolved` rows: whether the label was retracted (granted) or stays. */
+  appealOutcome?: 'granted' | 'denied' | (string & {})
 }
 
 /** Output of `social.coves.notification.listNotifications`. */
@@ -1336,6 +1349,61 @@ export interface RestoreContentInput {
   reason: ModerationReason
   reviewedSubject?: StrongRef
   privateNote?: string
+}
+
+export interface AppealQueueEntry {
+  subject: AtUri
+  subjectType: 'post' | 'comment' | (string & {})
+  post?: PostView
+  postState?: string
+  comment?: CommentView
+  commentState?: string
+  reasons: string[]
+  reportCount: number
+  firstReportedAt: string
+  lastReportedAt: string
+  appealId: string
+  appealedActionId: string
+  subjectCid: CID
+  appealReason?: string
+  appellantDid: DID
+}
+
+export interface ListAppealsParams {
+  limit?: number
+  cursor?: string
+}
+
+export interface ListAppealsOutput {
+  appeals: AppealQueueEntry[]
+  cursor?: string
+}
+
+export interface DenyAppealInput {
+  appealId: string
+  idempotencyKey: string
+}
+
+export interface DenyAppealOutput {
+  appealId: string
+  status: string
+  outcome: string
+  resolvedAt: string
+}
+
+export interface CreateReportInput {
+  reasonType: 'com.atproto.moderation.defs#reasonAppeal' | (string & {})
+  subject: { $type: 'com.atproto.repo.strongRef'; uri: AtUri; cid: CID }
+  reason?: string
+}
+
+export interface CreateReportOutput {
+  id: number
+  reasonType: string
+  reason?: string
+  subject: { $type: 'com.atproto.repo.strongRef'; uri: AtUri; cid: CID }
+  reportedBy: DID
+  createdAt: string
 }
 
 export interface LabelContentInput {

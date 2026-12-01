@@ -439,6 +439,55 @@ describe('retract submission', () => {
     )
   })
 
+  it('D-Grant: a given actionId is retracted even when an earlier nsfw label has another', async () => {
+    // The first nsfw localLabel is l1; the appeal names l9, also present.
+    const h = retractHarness({
+      ...RETRACT_STATE,
+      localLabels: [
+        ...(RETRACT_STATE.localLabels ?? []),
+        {
+          value: 'nsfw',
+          action: { serviceDid: 'did:web:coves.test' as DID, actionId: 'l9' },
+        },
+      ],
+    })
+    await h.run({ subject: LABEL_SUBJECT, actionId: 'l9' })
+
+    expect(h.retractContentLabel).toHaveBeenCalledWith({
+      actionId: 'l9',
+      expectedVersion: 'v4',
+      idempotencyKey: expect.stringMatching(UUID_PATTERN),
+      reviewedSubject: { uri: POST_URI, cid: 'bafy-onscreen' },
+    })
+  })
+
+  it.each([
+    { case: 'the nsfw label is now another (l1)', state: RETRACT_STATE },
+    {
+      case: 'no nsfw label is left',
+      state: {
+        ...RETRACT_STATE,
+        localLabels: [
+          {
+            value: 'spoiler',
+            action: { serviceDid: 'did:web:coves.test' as DID, actionId: 'l0' },
+          },
+        ],
+      } satisfies ModerationSubjectState,
+    },
+  ])(
+    'F1: a given actionId absent from the reread nsfw labels ($case) sends nothing and settles as DecisionChanged',
+    async ({ state }) => {
+      const h = retractHarness(state)
+      expect(await h.run({ subject: LABEL_SUBJECT, actionId: 'l9' })).toEqual({
+        code: 'DecisionChanged',
+        item: LABEL_ITEM,
+        state,
+      })
+      expect(h.retractContentLabel).not.toHaveBeenCalled()
+    },
+  )
+
   it.each([
     {
       case: 'localLabels absent',

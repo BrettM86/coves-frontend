@@ -29,6 +29,8 @@ import {
   type ReplyNotificationRow,
   type UpvoteNotificationRow,
   type UpvoteSentencePart,
+  type ModerationOutcomeNotificationRow,
+  uniqueRows,
 } from './rows'
 import { match as matchCommunityParam } from '../../../params/handle'
 
@@ -593,7 +595,7 @@ describe('parseNotificationRows', () => {
       listOf({ ...row, rootPost: { ...row.rootPost, stats } }),
     )
 
-    expect(parsed?.rootPost.stats).toStrictEqual({
+    expect(parsed?.rootPost?.stats).toStrictEqual({
       upvotes: 0,
       downvotes: 3,
       score: -3,
@@ -1070,7 +1072,7 @@ describe('notificationRootRef', () => {
     'names %s by the root post repo DID',
     (_title, row, rootDid) => {
       expect(notificationRootRef(row)).toStrictEqual({
-        uri: row.rootPost.uri,
+        uri: row.rootPost?.uri,
         community: { did: rootDid, name: '' },
       })
     },
@@ -1570,7 +1572,9 @@ describe('notificationLinkName', () => {
     'caps the text of %s at its first 140 grapheme clusters, keeping the visible text whole',
     (_title, row, expectedName, expectedVisibleText) => {
       const visibleText =
-        row.reason === 'upvote' ? upvoteSubjectText(row) : replyRecordText(row)
+        row.reason === 'upvote'
+          ? upvoteSubjectText(row)
+          : replyRecordText(row as ReplyNotificationRow)
       expect(visibleText).toBe(expectedVisibleText)
 
       const name = notificationLinkName(row, {
@@ -2415,5 +2419,265 @@ describe('image-only comment text', () => {
     ],
   ])('upvoteSubjectText for %s', (_title, subject, expected) => {
     expect(upvoteSubjectText(catsUpvoteGroup('img9', subject))).toBe(expected)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Moderation outcome rows: contentLabeled and appealResolved
+// ---------------------------------------------------------------------------
+
+/** The viewer's own post, labelled by the instance (`social.coves.community.post`). */
+function labeledPostSubject(key: string): NotificationSubject {
+  return {
+    uri: postUri(key),
+    cid: cid(`labeled${key}`),
+    preview: `Beach day ${key}`,
+  }
+}
+
+/** The viewer's own comment under someone else's thread. */
+function labeledCommentSubject(key: string): NotificationSubject {
+  return {
+    uri: `at://${viewer}/social.coves.community.comment/3kowncomment${key}` as AtUri,
+    cid: cid(`labeledcomment${key}`),
+    preview: `Sunburn photo ${key}`,
+  }
+}
+
+/** The thread a labelled comment sits under; its cid differs from the subject's. */
+function commentThreadRoot(key: string): NotificationView['rootPost'] {
+  return {
+    uri: `at://did:plc:op${key}/social.coves.community.post/3kthread${key}` as AtUri,
+    cid: cid(`thread${key}`),
+    title: `Thread ${key}`,
+    community: {
+      did: 'did:plc:gardening' as DID,
+      handle: 'c-gardening.local.coves.dev' as Handle,
+      name: 'gardening',
+    },
+  }
+}
+
+/**
+ * A wire moderation outcome row on the viewer's post: no rootPost, author or
+ * record, as the backend serves it for a post subject.
+ */
+function moderationPostRow(
+  key: string,
+  reason: 'contentLabeled' | 'appealResolved',
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    reason,
+    sortAt: '2026-11-30T10:00:00.000Z',
+    isRead: false,
+    subject: labeledPostSubject(key),
+    ...extra,
+  }
+}
+
+/** The same row on the viewer's comment: rootPost is the comment's thread. */
+function moderationCommentRow(
+  key: string,
+  reason: 'contentLabeled' | 'appealResolved',
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    reason,
+    sortAt: '2026-11-30T10:00:00.000Z',
+    isRead: false,
+    rootPost: commentThreadRoot(key),
+    subject: labeledCommentSubject(key),
+    ...extra,
+  }
+}
+
+function asModerationRow(row: object): ModerationOutcomeNotificationRow {
+  return row as ModerationOutcomeNotificationRow
+}
+
+describe('parseNotificationRows for moderation outcomes', () => {
+  it.each<[string, Record<string, unknown>]>([
+    [
+      'a contentLabeled post with no rootPost',
+      moderationPostRow('cl1', 'contentLabeled'),
+    ],
+    [
+      'a contentLabeled comment with its thread rootPost',
+      moderationCommentRow('cl2', 'contentLabeled'),
+    ],
+    [
+      'a granted appealResolved post',
+      moderationPostRow('ar1', 'appealResolved', { appealOutcome: 'granted' }),
+    ],
+    [
+      'a denied appealResolved post',
+      moderationPostRow('ar2', 'appealResolved', { appealOutcome: 'denied' }),
+    ],
+    [
+      'a granted appealResolved comment',
+      moderationCommentRow('ar3', 'appealResolved', {
+        appealOutcome: 'granted',
+      }),
+    ],
+    [
+      'a denied appealResolved comment',
+      moderationCommentRow('ar4', 'appealResolved', {
+        appealOutcome: 'denied',
+      }),
+    ],
+  ])('keeps %s as received', (_title, row) => {
+    expect(parseNotificationRows(listOf(row))).toEqual([row])
+  })
+
+  it.each<[string, unknown]>([
+    [
+      'an appealResolved row without appealOutcome',
+      moderationPostRow('bad1', 'appealResolved'),
+    ],
+    [
+      'an appealResolved row with an unknown appealOutcome',
+      moderationPostRow('bad2', 'appealResolved', {
+        appealOutcome: 'pending',
+      }),
+    ],
+    [
+      'a contentLabeled row without subject',
+      without(moderationPostRow('bad3', 'contentLabeled'), 'subject'),
+    ],
+    [
+      'an appealResolved row without subject',
+      without(
+        moderationCommentRow('bad4', 'appealResolved', {
+          appealOutcome: 'granted',
+        }),
+        'subject',
+      ),
+    ],
+    [
+      'a contentLabeled row whose subject has no uri',
+      moderationPostRow('bad5', 'contentLabeled', {
+        subject: { cid: cid('labeledbad5'), preview: 'No uri' },
+      }),
+    ],
+    [
+      'a contentLabeled post whose subject has no cid',
+      moderationPostRow('bad6', 'contentLabeled', {
+        subject: { uri: postUri('bad6'), preview: 'No cid' },
+      }),
+    ],
+    [
+      'a contentLabeled comment whose subject cid is not a string',
+      moderationCommentRow('bad7', 'contentLabeled', {
+        subject: {
+          uri: `at://${viewer}/social.coves.community.comment/3kowncommentbad7`,
+          cid: 7,
+          preview: 'Numeric cid',
+        },
+      }),
+    ],
+    [
+      'a contentLabeled comment without rootPost',
+      without(moderationCommentRow('bad8', 'contentLabeled'), 'rootPost'),
+    ],
+    [
+      'a contentLabeled comment whose rootPost is null',
+      moderationCommentRow('bad9', 'contentLabeled', { rootPost: null }),
+    ],
+    [
+      'a contentLabeled comment whose rootPost has no uri',
+      moderationCommentRow('bad10', 'contentLabeled', {
+        rootPost: without({ ...commentThreadRoot('bad10') }, 'uri'),
+      }),
+    ],
+  ])('drops %s', (_title, row) => {
+    expect(parseNotificationRows(listOf(row))).toEqual([])
+  })
+
+  it('keeps a post row whose rootPost is null as if rootPost were absent', () => {
+    const row = moderationPostRow('null1', 'contentLabeled', {
+      rootPost: null,
+    })
+
+    expect(parseNotificationRows(listOf(row))).toEqual([
+      moderationPostRow('null1', 'contentLabeled'),
+    ])
+  })
+
+  it('keeps moderation rows beside a reply row, in server order', () => {
+    const labeled = moderationPostRow('mix1', 'contentLabeled')
+    const reply = replyRow('mix2')
+    const granted = moderationCommentRow('mix3', 'appealResolved', {
+      appealOutcome: 'granted',
+    })
+
+    expect(parseNotificationRows(listOf(labeled, reply, granted))).toEqual([
+      labeled,
+      reply,
+      granted,
+    ])
+  })
+})
+
+describe('notificationIdentity for moderation outcomes', () => {
+  it.each<['contentLabeled' | 'appealResolved', Record<string, unknown>]>([
+    ['contentLabeled', {}],
+    ['appealResolved', { appealOutcome: 'granted' }],
+  ])(
+    'keys two %s events on one post apart when only sortAt differs, so both rows stay',
+    (reason, extra) => {
+      const first = asModerationRow(
+        moderationPostRow('id1', reason, {
+          ...extra,
+          sortAt: '2026-11-30T10:00:00.000Z',
+        }),
+      )
+      const second = asModerationRow(
+        moderationPostRow('id1', reason, {
+          ...extra,
+          sortAt: '2026-11-30T11:00:00.000Z',
+        }),
+      )
+
+      expect(notificationIdentity(first)).not.toBe(notificationIdentity(second))
+      expect(uniqueRows([first, second])).toEqual([first, second])
+    },
+  )
+
+  it('keys one moderation event the same each time it is read', () => {
+    const row = moderationPostRow('id2', 'contentLabeled')
+
+    expect(notificationIdentity(asModerationRow(row))).toBe(
+      notificationIdentity(asModerationRow({ ...row })),
+    )
+  })
+})
+
+describe('notificationHref for moderation outcomes', () => {
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'a contentLabeled post with no rootPost',
+      moderationPostRow('hr1', 'contentLabeled'),
+      '/c/did%3Aplc%3Aviewer7f3kq2/post/did%3Aplc%3Aviewer7f3kq2/3kposthr1',
+    ],
+    [
+      'an appealResolved post with no rootPost',
+      moderationPostRow('hr2', 'appealResolved', { appealOutcome: 'denied' }),
+      '/c/did%3Aplc%3Aviewer7f3kq2/post/did%3Aplc%3Aviewer7f3kq2/3kposthr2',
+    ],
+    [
+      'a contentLabeled comment',
+      moderationCommentRow('hr3', 'contentLabeled'),
+      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aophr3/3kthreadhr3/comment/did%3Aplc%3Aviewer7f3kq2/3kowncommenthr3',
+    ],
+    [
+      'an appealResolved comment',
+      moderationCommentRow('hr4', 'appealResolved', {
+        appealOutcome: 'granted',
+      }),
+      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aophr4/3kthreadhr4/comment/did%3Aplc%3Aviewer7f3kq2/3kowncommenthr4',
+    ],
+  ])('links %s to its subject', (_title, row, expected) => {
+    expect(notificationHref(asModerationRow(row))).toBe(expected)
   })
 })

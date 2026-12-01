@@ -1,5 +1,11 @@
 import { XrpcClient } from './xrpc'
 import type {
+  DenyAppealInput,
+  DenyAppealOutput,
+  ListAppealsOutput,
+  ListAppealsParams,
+  CreateReportInput,
+  CreateReportOutput,
   AtUri,
   GetSubjectStateOutput,
   GetSubjectStateParams,
@@ -114,7 +120,10 @@ export const NSID = {
   removeContent: 'social.coves.moderation.removeContent',
   restoreContent: 'social.coves.moderation.restoreContent',
   labelContent: 'social.coves.moderation.labelContent',
+  createReport: 'com.atproto.moderation.createReport',
   retractContentLabel: 'social.coves.moderation.retractContentLabel',
+  listAppeals: 'social.coves.moderation.listAppeals',
+  denyAppeal: 'social.coves.moderation.denyAppeal',
   listActions: 'social.coves.moderation.listActions',
   listAdminActions: 'social.coves.moderation.listAdminActions',
   getNotificationPreferences: 'social.coves.notification.getPreferences',
@@ -357,8 +366,20 @@ export class CovesClient {
     return this.xrpc.procedure(NSID.removeContent, input)
   }
 
+  createReport(input: CreateReportInput): Promise<CreateReportOutput> {
+    return this.xrpc.procedure(NSID.createReport, input)
+  }
+
   labelContent(input: LabelContentInput): Promise<ModerationMutationResult> {
     return this.xrpc.procedure(NSID.labelContent, input)
+  }
+
+  listAppeals(params?: ListAppealsParams): Promise<ListAppealsOutput> {
+    return this.xrpc.query(NSID.listAppeals, params)
+  }
+
+  denyAppeal(input: DenyAppealInput): Promise<DenyAppealOutput> {
+    return this.xrpc.procedure(NSID.denyAppeal, input)
   }
 
   retractContentLabel(

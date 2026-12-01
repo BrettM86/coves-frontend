@@ -483,8 +483,11 @@ function createUriSubjectSubmission<Item, Form extends UriSubjectForm, Input>(
   },
   options: {
     procedure: (input: Input) => Promise<ModerationMutationResult>
-    actionId: (state: ModerationSubjectState) => string | undefined
+    actionId: (state: ModerationSubjectState, form: Form) => string | undefined
     expectedActionId?: (form: Form) => string | undefined
+    // An expected action with no current action at all is a changed decision,
+    // not nothing to do.
+    expectedActionGoneIsDecisionChanged?: boolean
     expectedCid?: (form: Form) => CID | undefined
     buildInput: (
       form: Form,
@@ -613,10 +616,12 @@ function createUriSubjectSubmission<Item, Form extends UriSubjectForm, Input>(
     ) {
       return { code: 'EditedSinceRemoval' }
     }
-    const actionId = options.actionId(state)
+    const actionId = options.actionId(state, form)
     const expectedActionId = options.expectedActionId?.(form)
     const decisionChanged =
-      !!actionId && !!expectedActionId && actionId !== expectedActionId
+      !!expectedActionId &&
+      actionId !== expectedActionId &&
+      (!!actionId || options.expectedActionGoneIsDecisionChanged === true)
     if (!actionId || decisionChanged) {
       try {
         const item = await dependencies.refresh(form.subject)
@@ -721,6 +726,7 @@ export function createRestoreSubmission<Item>(dependencies: {
 
 export interface RetractForm {
   subject: AdminActionSubject
+  actionId?: string
   reason?: ModerationReason
   privateNote?: string
 }
@@ -737,9 +743,17 @@ export function createRetractSubmission<Item>(dependencies: {
     dependencies,
     {
       procedure: (input) => dependencies.api.retractContentLabel(input),
-      actionId: (state) =>
-        state.localLabels?.find((label) => label.value === 'nsfw')?.action
-          .actionId,
+      // An appeal names the label it disputes; retract exactly that one, and
+      // only while it is still current. Once it is gone the appeal was decided
+      // elsewhere, so nothing is sent.
+      actionId: (state, form) =>
+        state.localLabels?.find(
+          (label) =>
+            label.value === 'nsfw' &&
+            (!form.actionId || label.action.actionId === form.actionId),
+        )?.action.actionId,
+      expectedActionId: (form) => form.actionId,
+      expectedActionGoneIsDecisionChanged: true,
       buildInput: (form, state, actionId, idempotencyKey, privateNote) => ({
         actionId,
         expectedVersion: state.version,

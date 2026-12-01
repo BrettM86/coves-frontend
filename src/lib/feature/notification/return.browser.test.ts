@@ -104,7 +104,7 @@ const pageOneGets = () =>
   )
 
 const rowUri = (row: NotificationRow) =>
-  row.reason === 'upvote' ? row.subject.uri : row.record.uri
+  'record' in row && row.record ? row.record.uri : row.subject?.uri
 
 function createList(
   options?: Parameters<typeof createNotificationList>[0],

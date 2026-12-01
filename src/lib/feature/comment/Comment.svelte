@@ -17,11 +17,12 @@
   import { hasFacets } from '$lib/feature/richtext/facets'
   import { settings } from '$lib/app/state/settings.svelte'
   import { type PostLinkRef } from '$lib/feature/post'
+  import { isSensitivePost } from '$lib/feature/post/content-labels'
   import { imageLayout } from '$lib/feature/richtext/image-layout'
   import PostGallery from '$lib/feature/post/media/PostGallery.svelte'
   import { gifBlobCids } from '$lib/feature/post/media/gif'
   import { publishedToDate } from '$lib/ui/util/date'
-  import { Button, Modal, toast } from '$lib/ui/kit'
+  import { Badge, Button, Modal, toast } from '$lib/ui/kit'
   import RelativeDate from '$lib/ui/util/RelativeDate.svelte'
   import { Icon, Mic, Minus, Plus, Trash2 } from '$lib/ui/kit/icon'
   import { expoOut } from 'svelte/easing'
@@ -30,6 +31,7 @@
   import UserLink from '../user/UserLink.svelte'
   import CommentActions from './CommentActions.svelte'
   import CommentForm from './CommentForm.svelte'
+  import SensitiveCommentContent from './SensitiveCommentContent.svelte'
   import {
     buildCommentUpdate,
     commentImageCount,
@@ -112,6 +114,10 @@
   // Stable anchor id (`comment-<rkey>`) so permalinks can deep-link to this
   // comment via a `#comment-<rkey>` URL fragment.
   const domId = $derived(`comment-${parseAtUri(node.comment.uri).rkey}`)
+
+  const sensitive = $derived(
+    !node.comment.isDeleted && isSensitivePost(node.comment),
+  )
 
   const commentEmbed = $derived(
     node.comment.isDeleted ? undefined : node.comment.embed,
@@ -299,6 +305,9 @@
         class="text-slate-600 dark:text-zinc-400"
         date={publishedToDate(node.comment.createdAt)}
       />
+      {#if sensitive}
+        <Badge color="red-subtle">{$t('post.badges.nsfw')}</Badge>
+      {/if}
       <span class="text-slate-600 dark:text-zinc-400 flex flex-row gap-2 ml-1">
         <!-- One badge: a moderator removal, or any other deletion. -->
         {#if node.comment.localState !== 'RestoredAwaitingRefresh'}
@@ -339,34 +348,35 @@
           'flex flex-col whitespace-pre-wrap max-w-full gap-1 mt-1 relative w-full',
         ]}
       >
-        {#if node.comment.localState === 'RestoredAwaitingRefresh'}
-          <p class={bodyClass}>
-            {$t('moderation.adminAction.restore.reloadToSee')}
-          </p>
-        {:else if hasFacets(node.comment.record.facets)}
-          <RichText
-            content={node.comment.record.content}
-            facets={node.comment.record.facets}
-            embed={commentEmbed}
-            noStyle
-            class={bodyClass}
-          />
-        {:else}
-          <Markdown
-            source={node.comment.record.content}
-            noStyle
-            class={bodyClass}
-          />
-        {/if}
-        {#if commentLayout.gallery.length > 0}
-          <!-- Comment images get no NSFW blur; that is separate comment moderation work. -->
-          <PostGallery
-            images={commentLayout.gallery}
-            placedImages={[...commentLayout.placed.values()]}
-            gifs={gifBlobCids(node.comment.record.embed)}
-            fitHeight
-          />
-        {/if}
+        <SensitiveCommentContent comment={node.comment} {sensitive}>
+          {#if node.comment.localState === 'RestoredAwaitingRefresh'}
+            <p class={bodyClass}>
+              {$t('moderation.adminAction.restore.reloadToSee')}
+            </p>
+          {:else if hasFacets(node.comment.record.facets)}
+            <RichText
+              content={node.comment.record.content}
+              facets={node.comment.record.facets}
+              embed={commentEmbed}
+              noStyle
+              class={bodyClass}
+            />
+          {:else}
+            <Markdown
+              source={node.comment.record.content}
+              noStyle
+              class={bodyClass}
+            />
+          {/if}
+          {#if commentLayout.gallery.length > 0}
+            <PostGallery
+              images={commentLayout.gallery}
+              placedImages={[...commentLayout.placed.values()]}
+              gifs={gifBlobCids(node.comment.record.embed)}
+              fitHeight
+            />
+          {/if}
+        </SensitiveCommentContent>
         {#if actions}
           <!-- TODO(coves-migration): Re-enable ban/lock checking when API provides banned_from_community and post.locked fields -->
           <CommentActions

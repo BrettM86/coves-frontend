@@ -10,8 +10,13 @@
     type NotificationListSnapshot,
   } from './list.svelte'
   import ReplyCard from './ReplyCard.svelte'
+  import ModerationOutcomeRow from './ModerationOutcomeRow.svelte'
   import { notificationListReturn } from './return.svelte'
-  import { notificationHref, notificationIdentity } from './rows'
+  import {
+    isModerationOutcomeRow,
+    notificationHref,
+    notificationIdentity,
+  } from './rows'
   import UpvoteRow from './UpvoteRow.svelte'
 
   interface Props {
@@ -146,6 +151,12 @@
         <li>
           {#if row.reason === 'upvote'}
             <UpvoteRow
+              {row}
+              revealed={list.isRevealed(identity)}
+              onreveal={list.reveal}
+            />
+          {:else if isModerationOutcomeRow(row)}
+            <ModerationOutcomeRow
               {row}
               revealed={list.isRevealed(identity)}
               onreveal={list.reveal}

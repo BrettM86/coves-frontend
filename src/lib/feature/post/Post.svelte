@@ -37,6 +37,7 @@
   import { unavailablePosts } from './unavailable-posts.svelte'
   import { openPostRestore } from './post-restore'
   import PostRestoreMenu from './PostRestoreMenu.svelte'
+  import LabelAttribution from '$lib/feature/moderation/LabelAttribution.svelte'
 
   interface Props {
     post: PostView
@@ -261,32 +262,38 @@
         {@render additionalBadges?.()}
       {/snippet}
     </PostMeta>
-    {#if sensitive && settings.nsfwBlur}
-      <Button
-        id={sensitiveBannerId}
-        color="none"
-        size="custom"
-        shadow="none"
-        alignment="left"
-        style="grid-area: sensitive;"
-        class="my-2 w-full min-h-16 px-4 py-4 gap-3 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 transition-colors"
-        aria-label={$t(
-          concealed ? 'post.sensitive.show' : 'post.sensitive.hide',
-        )}
-        aria-expanded={!concealed}
-        aria-controls={sensitiveContentId}
-        onclick={() => (revealedPost = concealed ? post.uri : undefined)}
-      >
-        <Icon src={Info} size="20" class="shrink-0" />
-        <span>{$t('post.sensitive.label')}</span>
-        <span class="ms-auto shrink-0 text-slate-900 dark:text-zinc-100">
-          {$t(
-            concealed
-              ? 'post.sensitive.showAction'
-              : 'post.sensitive.hideAction',
-          )}
-        </span>
-      </Button>
+    {#if sensitive}
+      <!-- The attribution stays visible whatever the blur setting, so the
+           author can always reach Appeal. -->
+      <div style="grid-area: sensitive;" class="flex flex-col gap-1">
+        {#if settings.nsfwBlur}
+          <Button
+            id={sensitiveBannerId}
+            color="none"
+            size="custom"
+            shadow="none"
+            alignment="left"
+            class="my-2 w-full min-h-16 px-4 py-4 gap-3 bg-slate-100 hover:bg-slate-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-slate-700 dark:text-zinc-300 transition-colors"
+            aria-label={$t(
+              concealed ? 'post.sensitive.show' : 'post.sensitive.hide',
+            )}
+            aria-expanded={!concealed}
+            aria-controls={sensitiveContentId}
+            onclick={() => (revealedPost = concealed ? post.uri : undefined)}
+          >
+            <Icon src={Info} size="20" class="shrink-0" />
+            <span>{$t('post.sensitive.label')}</span>
+            <span class="ms-auto shrink-0 text-slate-900 dark:text-zinc-100">
+              {$t(
+                concealed
+                  ? 'post.sensitive.showAction'
+                  : 'post.sensitive.hideAction',
+              )}
+            </span>
+          </Button>
+        {/if}
+        <LabelAttribution content={post} />
+      </div>
     {/if}
     <div id={sensitiveContentId} class="contents">
       {#if concealed && nativeImage}

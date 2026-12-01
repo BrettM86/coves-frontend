@@ -159,6 +159,17 @@
       case 'NothingToRetract':
       case 'DecisionChanged':
       case 'EditedSinceRemoval':
+        // An appeal's label that is no longer current: the appeal was decided
+        // elsewhere, so the retract settles with nothing sent.
+        if (
+          outcome.code === 'DecisionChanged' &&
+          action.mode === 'retract' &&
+          action.actionId !== undefined
+        ) {
+          if (open) open = false
+          action.onSettled(outcome)
+          return
+        }
         // The transport shows the banner only for the current expired session.
         if (outcome.code === 'SessionExpired' && profile.sessionExpired) {
           if (open) open = false
@@ -236,6 +247,7 @@
       } else if (action.mode === 'retract' && retractSubject) {
         const form = $state.snapshot({
           subject: retractSubject,
+          ...(action.actionId ? { actionId: action.actionId } : {}),
           ...(reason ? { reason } : {}),
           privateNote,
         })
@@ -298,11 +310,9 @@
   title={$t(
     action.mode === 'restore'
       ? 'moderation.adminAction.restore.title'
-      : action.mode === 'retract'
-        ? 'moderation.adminAction.retract.title'
-        : action.mode === 'label'
-          ? 'moderation.adminAction.label.title'
-          : 'moderation.adminAction.title',
+      : action.mode === 'retract' || action.mode === 'label'
+        ? `moderation.adminAction.${action.mode}.${action.subject.kind === 'comment' ? 'commentTitle' : 'title'}`
+        : 'moderation.adminAction.title',
   )}
   dismissable={!loading}
 >
@@ -311,11 +321,9 @@
       {$t(
         action.mode === 'restore'
           ? `moderation.adminAction.restore.scope.${action.subject.kind}`
-          : action.mode === 'retract'
-            ? 'moderation.adminAction.retract.scope.post'
-            : action.mode === 'label'
-              ? 'moderation.adminAction.label.scope.post'
-              : `moderation.adminAction.scope.${action.subject.kind}`,
+          : action.mode === 'retract' || action.mode === 'label'
+            ? `moderation.adminAction.${action.mode}.scope.${action.subject.kind}`
+            : `moderation.adminAction.scope.${action.subject.kind}`,
       )}
     </p>
     <fieldset class="flex flex-col gap-2">

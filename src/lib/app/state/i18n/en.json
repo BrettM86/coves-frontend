@@ -351,6 +351,24 @@
                 "moderatorDiscretion": "Moderator discretion",
                 "subjectMoved": "Moved between communities",
                 "other": "Other reason"
+            },
+            "appeals": {
+                "link": "Appeals",
+                "title": "Appeals",
+                "description": "Open appeals against this server's NSFW labels. Granting retracts the label; denying keeps it.",
+                "empty": "No open appeals.",
+                "awaitingLogin": "Sign in again to see the appeals.",
+                "noReason": "No reason given",
+                "unavailable": "This content cannot be shown.",
+                "grant": "Grant",
+                "deny": "Deny",
+                "denyQuestion": "Deny this appeal? The NSFW label stays.",
+                "denyConfirm": "Deny appeal",
+                "denied": "Appeal denied.",
+                "denyFailed": "The appeal could not be denied.",
+                "alreadyDecided": "This appeal was already decided.",
+                "loadMore": "Load more",
+                "loadMoreFailed": "More appeals could not load. Try again."
             }
         },
         "instances": "Linked servers",
@@ -472,6 +490,15 @@
                 "yourComment": " liked your comment",
                 "titlePost": "Liked your post",
                 "titleComment": "Liked your comment"
+            },
+            "moderation": {
+                "labeledPost": "Coves moderation labeled your post NSFW.",
+                "labeledComment": "Coves moderation labeled your comment NSFW.",
+                "grantedPost": "Your appeal was granted. The NSFW label was removed from your post.",
+                "grantedComment": "Your appeal was granted. The NSFW label was removed from your comment.",
+                "deniedPost": "Your appeal was denied. The NSFW label stays on your post.",
+                "deniedComment": "Your appeal was denied. The NSFW label stays on your comment.",
+                "appeal": "Appeal"
             },
             "linkName": {
                 "postReply": "{{name}} replied to your post",
@@ -1046,8 +1073,10 @@
             "label": {
                 "menu": "Mark NSFW",
                 "title": "Mark post NSFW",
+                "commentTitle": "Mark comment NSFW",
                 "scope": {
-                    "post": "This post will be marked NSFW on this server for everyone."
+                    "post": "This post will be marked NSFW on this server for everyone.",
+                    "comment": "This comment will be marked NSFW on this server for everyone."
                 },
                 "confirm": "Mark NSFW",
                 "noReason": "No reason",
@@ -1055,19 +1084,31 @@
                     "applied": "Post marked NSFW.",
                     "unchanged": "This post was already marked NSFW.",
                     "refreshFailed": "Post marked NSFW, but the view could not refresh."
+                },
+                "comment": {
+                    "applied": "Comment marked NSFW.",
+                    "unchanged": "This comment was already marked NSFW.",
+                    "refreshFailed": "Comment marked NSFW, but the view could not refresh."
                 }
             },
             "retract": {
                 "menu": "Retract NSFW label",
                 "title": "Retract post NSFW label",
+                "commentTitle": "Retract comment NSFW label",
                 "scope": {
-                    "post": "This server's NSFW label will be retracted from this post for everyone."
+                    "post": "This server's NSFW label will be retracted from this post for everyone.",
+                    "comment": "This server's NSFW label will be retracted from this comment for everyone."
                 },
                 "confirm": "Retract NSFW label",
                 "post": {
                     "applied": "Post NSFW label retracted.",
                     "unchanged": "This post's NSFW label was already retracted.",
                     "refreshFailed": "Post NSFW label retracted, but the view could not refresh."
+                },
+                "comment": {
+                    "applied": "Comment NSFW label retracted.",
+                    "unchanged": "This comment's NSFW label was already retracted.",
+                    "refreshFailed": "Comment NSFW label retracted, but the view could not refresh."
                 }
             },
             "errors": {
@@ -1136,6 +1177,39 @@
         "restore": "Restore",
         "label": "Moderation",
         "labelInstanceOnly": "Moderation (this server only)",
+        "labelAttribution": {
+            "author": "Labeled by the author.",
+            "instance": "Labeled by Coves moderation.",
+            "community": "Labeled by community moderators.",
+            "learnMore": "Learn more",
+            "title": "NSFW label",
+            "explanation": {
+                "author": "The author marked this NSFW. It is hidden behind a warning for anyone who blurs NSFW content.",
+                "instance": "Coves moderators marked this NSFW. It is hidden behind a warning for anyone who blurs NSFW content.",
+                "community": "This community's moderators marked this NSFW. It is hidden behind a warning for anyone who blurs NSFW content."
+            },
+            "appeal": {
+                "heading": "Appeal",
+                "description": "If you think this label is wrong, ask Coves moderators to review it.",
+                "reason": "Reason (optional)",
+                "submit": "Submit appeal",
+                "submitted": "Appeal sent. Coves moderators will review the label.",
+                "errors": {
+                    "AppealAlreadyOpen": "You already have an appeal open for this. Wait for moderators to decide it.",
+                    "AlreadyAppealed": "An appeal for this version was already decided.",
+                    "NoActiveLabel": "This no longer has a Coves NSFW label, so there is nothing to appeal.",
+                    "SubjectChanged": "This changed since the page loaded. Reload the page and try again.",
+                    "RateLimitExceeded": "Too many appeals. Wait a few minutes and try again.",
+                    "reasonTooLong": "The reason is too long. Use at most 2,000 characters.",
+                    "NotSubjectAuthor": "Only the author can appeal this label.",
+                    "InvalidRequest": "Coves cannot accept an appeal for this.",
+                    "sessionExpired": "Your session expired. Sign in again to send the appeal.",
+                    "subjectEdited": "This was edited after it was labeled.",
+                    "generic": "The appeal could not be sent. Try again."
+                },
+                "openCurrentVersion": "Open it to appeal the current version."
+            }
+        },
         "feature": "Feature",
         "unfeature": "Unfeature",
         "votes": "Votes",

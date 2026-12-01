@@ -5,9 +5,14 @@ import type { DID } from '$lib/types/atproto'
 import type {
   AtUri,
   CID,
+  CreateReportInput,
+  CreateReportOutput,
+  DenyAppealInput,
+  DenyAppealOutput,
   GetCommunityParams,
   GetSubjectStateOutput,
   LabelContentInput,
+  ListAppealsOutput,
   ModerationMutationResult,
   RemoveContentInput,
   RetractContentLabelInput,
@@ -560,6 +565,34 @@ describe('Moderation methods', () => {
 
     expect(procedureSpy).toHaveBeenCalledWith(NSID.submitReport, input)
   })
+
+  it('createReport() posts the literal atproto procedure NSID with the input body and returns the output unchanged', async () => {
+    const input: CreateReportInput = {
+      reasonType: 'com.atproto.moderation.defs#reasonAppeal',
+      subject: {
+        $type: 'com.atproto.repo.strongRef',
+        uri: 'at://did:plc:author/social.coves.community.postv2/p1' as AtUri,
+        cid: 'bafy-onscreen' as CID,
+      },
+      reason: 'This is a landscape photo.',
+    }
+    const output: CreateReportOutput = {
+      id: 12,
+      reasonType: 'com.atproto.moderation.defs#reasonAppeal',
+      subject: input.subject,
+      reportedBy: 'did:plc:author' as DID,
+      createdAt: '2026-11-30T12:00:00.000Z',
+    }
+    procedureSpy.mockResolvedValueOnce(output)
+
+    const returned = await client.createReport(input)
+
+    expect(procedureSpy).toHaveBeenCalledWith(
+      'com.atproto.moderation.createReport',
+      input,
+    )
+    expect(returned).toBe(output)
+  })
 })
 
 describe('Admin moderation methods', () => {
@@ -680,6 +713,83 @@ describe('Admin moderation methods', () => {
       retractInput,
     )
     expect(returned).toBe(mutation)
+  })
+
+  it.each([
+    { case: 'no params', params: undefined },
+    { case: 'limit and cursor', params: { limit: 25, cursor: 'c-2' } },
+  ])(
+    'D1: listAppeals queries the literal NSID with $case and returns the response unchanged',
+    async ({ params }) => {
+      const response: ListAppealsOutput = {
+        appeals: [
+          {
+            subject,
+            subjectType: 'comment',
+            reasons: ['appeal'],
+            reportCount: 1,
+            firstReportedAt: '2026-11-29T10:00:00.000Z',
+            lastReportedAt: '2026-11-29T10:00:00.000Z',
+            appealId: '9007199254740993',
+            appealedActionId: 'l1',
+            subjectCid: 'bafy...c1' as CID,
+            appellantDid: 'did:plc:author' as DID,
+          },
+        ],
+        cursor: 'c-3',
+      }
+      querySpy.mockResolvedValueOnce(response)
+
+      const returned = await client.listAppeals(params)
+
+      // No params may go out as undefined or as an empty object.
+      expect(querySpy.mock.calls[0]?.[0]).toBe(
+        'social.coves.moderation.listAppeals',
+      )
+      expect(querySpy.mock.calls[0]?.[1] ?? {}).toEqual(params ?? {})
+      expect(returned).toBe(response)
+      expect(returned.appeals[0]?.appealId).toBe('9007199254740993')
+    },
+  )
+
+  it('D1: listAppeals propagates a rejected sentinel', async () => {
+    const sentinel = new XrpcError(403, 'Forbidden', 'not an admin')
+    querySpy.mockRejectedValueOnce(sentinel)
+
+    await expect(client.listAppeals({ limit: 25 })).rejects.toBe(sentinel)
+  })
+
+  const denyInput: DenyAppealInput = {
+    appealId: '9007199254740993',
+    idempotencyKey: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  }
+
+  it('D1: denyAppeal posts the literal procedure NSID with the input and returns the result unchanged', async () => {
+    const result: DenyAppealOutput = {
+      appealId: '9007199254740993',
+      status: 'resolved',
+      outcome: 'denied',
+      resolvedAt: '2026-11-30T09:00:00.000Z',
+    }
+    procedureSpy.mockResolvedValueOnce(result)
+
+    const returned = await client.denyAppeal(denyInput)
+
+    expect(procedureSpy).toHaveBeenCalledWith(
+      'social.coves.moderation.denyAppeal',
+      {
+        appealId: '9007199254740993',
+        idempotencyKey: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      },
+    )
+    expect(returned).toBe(result)
+  })
+
+  it('D1: denyAppeal propagates a rejected sentinel', async () => {
+    const sentinel = new XrpcError(400, 'AppealAlreadyResolved', 'decided')
+    procedureSpy.mockRejectedValueOnce(sentinel)
+
+    await expect(client.denyAppeal(denyInput)).rejects.toBe(sentinel)
   })
 
   const restoreInput: RestoreContentInput = {

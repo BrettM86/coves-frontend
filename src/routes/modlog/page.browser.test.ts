@@ -383,6 +383,45 @@ describe('moderation log page', () => {
 
   it.each([
     {
+      name: 'an admin on the public view',
+      url: '/modlog',
+      pageData: { view: 'public' as const, adminViewAllowed: true },
+      linked: true,
+    },
+    {
+      name: 'an admin on the admin view',
+      url: '/modlog?view=admin',
+      pageData: {
+        view: 'admin' as const,
+        adminViewAllowed: true,
+        adminActions: [],
+        names: { actorHandles: {}, communityNames: {} },
+      },
+      linked: true,
+    },
+    {
+      name: 'a non-admin',
+      url: '/modlog',
+      pageData: { view: 'public' as const, adminViewAllowed: false },
+      linked: false,
+    },
+  ])('D7: $name sees an Appeals link: $linked', ({ url, pageData, linked }) => {
+    setPageUrl(url)
+    mountPage({ ...pageData, actions: [oneAction] })
+
+    const appealsLinks = [
+      ...target.querySelectorAll('a[href="/modlog/appeals"]'),
+    ]
+    if (linked) {
+      expect(appealsLinks).toHaveLength(1)
+      expect(collapsed(appealsLinks[0])).toBe('Appeals')
+    } else {
+      expect(appealsLinks).toHaveLength(0)
+    }
+  })
+
+  it.each([
+    {
       view: 'public' as const,
       pageData: { view: 'public' as const, actions: [restoreAction] },
     },

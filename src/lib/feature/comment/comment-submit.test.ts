@@ -138,6 +138,34 @@ describe('buildCommentCreate', () => {
 
     expect(Object.keys(input)).not.toContain('facets')
   })
+
+  it('self-labels the comment nsfw when asked', async () => {
+    const input = await buildCommentCreate({
+      source: 'a reply',
+      postRef: POST_REF,
+      resolver: fakeResolver(),
+      nsfw: true,
+    })
+
+    expect(input.labels).toEqual({
+      $type: 'com.atproto.label.defs#selfLabels',
+      values: [{ val: 'nsfw' }],
+    })
+  })
+
+  it.each([
+    { name: 'nsfw is false', nsfw: false },
+    { name: 'nsfw is omitted', nsfw: undefined },
+  ])('omits the labels key when $name', async ({ nsfw }) => {
+    const input = await buildCommentCreate({
+      source: 'a reply',
+      postRef: POST_REF,
+      resolver: fakeResolver(),
+      ...(nsfw === undefined ? {} : { nsfw }),
+    })
+
+    expect(Object.keys(input)).not.toContain('labels')
+  })
 })
 
 describe('buildCommentUpdate', () => {

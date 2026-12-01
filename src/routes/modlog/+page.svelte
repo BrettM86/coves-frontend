@@ -288,12 +288,17 @@
           </p>
         </div>
         {#if data.adminViewAllowed}
-          <ModlogViewSwitch
-            view={data.view}
-            publicHref={modlogHref(normalizeAdminToPublicFilters(query))}
-            adminHref={adminViewHref(query)}
-            onFollowLink={followLink}
-          />
+          <div class="flex flex-wrap items-center gap-2">
+            <a href="/modlog/appeals" class={linkButtonClass}>
+              {$t('routes.modlog.appeals.link')}
+            </a>
+            <ModlogViewSwitch
+              view={data.view}
+              publicHref={modlogHref(normalizeAdminToPublicFilters(query))}
+              adminHref={adminViewHref(query)}
+              onFollowLink={followLink}
+            />
+          </div>
         {/if}
       </div>
       <section

@@ -920,6 +920,80 @@ const updateSeenPosts = () =>
     (request) => request.method === 'POST' && updateSeenPath.test(request.path),
   )
 
+/** The instance labelled the viewer's post: no rootPost, author or record. */
+const contentLabeledPost = {
+  reason: 'contentLabeled',
+  sortAt: '2026-10-12T09:45:00.123456789Z',
+  isRead: false,
+  subject: {
+    uri: 'at://did:plc:viewer7f3kq2/social.coves.community.post/3kpostlb1',
+    cid: 'bafyreiblabeledlb1cid',
+    preview: 'Skinny dipping at dawn',
+  },
+}
+const contentLabeledPostHref =
+  '/c/did%3Aplc%3Aviewer7f3kq2/post/did%3Aplc%3Aviewer7f3kq2/3kpostlb1'
+
+/** The viewer's appeal on a comment under someone else's thread was granted. */
+const appealGrantedComment = {
+  reason: 'appealResolved',
+  appealOutcome: 'granted',
+  sortAt: '2026-10-12T09:42:00.123456789Z',
+  isRead: false,
+  rootPost: {
+    uri: 'at://did:plc:opag1/social.coves.community.post/3kthreadag1',
+    cid: 'bafyreibrootag1cid',
+    title: 'Garden statues',
+    community: gardening,
+  },
+  subject: {
+    uri: 'at://did:plc:viewer7f3kq2/social.coves.community.comment/3kcommentag1',
+    cid: 'bafyreibsubjectag1cid',
+    preview: 'A marble cherub by the pond',
+  },
+}
+const appealGrantedCommentHref =
+  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopag1/3kthreadag1/comment/did%3Aplc%3Aviewer7f3kq2/3kcommentag1'
+
+describe('notifications page moderation outcome rows', () => {
+  it('renders a contentLabeled and an appealResolved row beside a reply, and Show reveals the labelled row', async () => {
+    settings.nsfwBlur = true
+    signIn(alice)
+    answerWith({
+      notifications: [contentLabeledPost, appealGrantedComment, postReply],
+      seenAt,
+    })
+    await mountPage()
+    await settle(svelte)
+
+    const labeledLink = target.querySelector(
+      `a[href="${contentLabeledPostHref}"]`,
+    )
+    const grantedLink = target.querySelector(
+      `a[href="${appealGrantedCommentHref}"]`,
+    )
+    expect(labeledLink, 'the contentLabeled row link').not.toBeNull()
+    expect(grantedLink, 'the appealResolved row link').not.toBeNull()
+    expect(target.querySelector(`a[href="${postReplyHref}"]`)).not.toBeNull()
+    expect(text()).toContain('Coves moderation labeled your post NSFW.')
+    expect(text()).toContain(
+      'Your appeal was granted. The NSFW label was removed from your comment.',
+    )
+    expect(text()).toContain('A marble cherub by the pond')
+    expect(target.innerHTML).not.toContain('Skinny dipping at dawn')
+
+    const show = labeledLink
+      ?.closest('li')
+      ?.querySelector<HTMLButtonElement>('button[aria-controls]')
+    expect(show, 'the labelled row has a Show button').toBeTruthy()
+    show?.click()
+    await settle(svelte)
+
+    expect(text()).toContain('Skinny dipping at dawn')
+    expect(show?.getAttribute('aria-expanded')).toBe('true')
+  })
+})
+
 const fetchUrl = (input: RequestInfo | URL) =>
   input instanceof Request ? input.url : String(input)
 

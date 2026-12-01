@@ -11,6 +11,7 @@ import type {
 import { Attachments } from '$lib/feature/image-upload/attachments.svelte'
 import { checkAltText } from '$lib/feature/image-upload/image-file'
 import { buildFreshPostView } from '$lib/feature/post/fresh-post'
+import { NSFW_SELF_LABELS } from '$lib/feature/post/content-labels'
 import { composeRichText } from '$lib/feature/richtext/mentions'
 
 export type CommunityFormValue =
@@ -33,12 +34,6 @@ export type PostFormInit = {
   body?: string
   url?: string
   nsfw?: boolean
-}
-
-/** Self-label attached to a post the author marked NSFW. */
-const NSFW_SELF_LABELS = {
-  $type: 'com.atproto.label.defs#selfLabels',
-  values: [{ val: 'nsfw' }],
 }
 
 export class PostFormState {

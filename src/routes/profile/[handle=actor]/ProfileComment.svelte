@@ -2,6 +2,8 @@
   import type { CommentView, PostView } from '$lib/api/coves/types'
   import { communityLink } from '$lib/app/util/links'
   import { deletedContentPlaceholder } from '$lib/feature/comment/comments.svelte'
+  import SensitiveCommentContent from '$lib/feature/comment/SensitiveCommentContent.svelte'
+  import { isSensitivePost } from '$lib/feature/post/content-labels'
   import Markdown from '$lib/feature/markdown/Markdown.svelte'
   import RichText from '$lib/feature/richtext/RichText.svelte'
   import { hasFacets } from '$lib/feature/richtext/facets'
@@ -51,21 +53,23 @@
     </svelte:element>
   </p>
   {#if record}
-    {#if hasFacets(record.facets)}
-      <RichText
-        content={record.content}
-        facets={record.facets}
-        embed={comment.embed}
-        noStyle
-        class="text-[15px] text-slate-700 dark:text-zinc-300 break-words whitespace-pre-wrap"
-      />
-    {:else}
-      <Markdown
-        source={record.content}
-        noStyle
-        class="text-[15px] text-slate-700 dark:text-zinc-300 break-words"
-      />
-    {/if}
+    <SensitiveCommentContent {comment} sensitive={isSensitivePost(comment)}>
+      {#if hasFacets(record.facets)}
+        <RichText
+          content={record.content}
+          facets={record.facets}
+          embed={comment.embed}
+          noStyle
+          class="text-[15px] text-slate-700 dark:text-zinc-300 break-words whitespace-pre-wrap"
+        />
+      {:else}
+        <Markdown
+          source={record.content}
+          noStyle
+          class="text-[15px] text-slate-700 dark:text-zinc-300 break-words"
+        />
+      {/if}
+    </SensitiveCommentContent>
   {:else}
     <!-- The placeholder is Markdown (it arrives wrapped in *…*). -->
     <Markdown

@@ -1,0 +1,596 @@
+// @vitest-environment jsdom
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
+import type { CovesClient } from '$lib/api/coves/client'
+import type {
+  AtUri,
+  CID,
+  CommunityRef,
+  NotificationSubject,
+} from '$lib/api/coves/types'
+import type { DID, Handle } from '$lib/types/atproto'
+import english from '$lib/app/state/i18n/en.json'
+import { locale } from '$lib/app/state/i18n'
+import { settings } from '$lib/app/state/settings.svelte'
+import { XrpcError } from '$lib/api/coves/xrpc'
+import { accessibleName } from './notification-test-harness'
+import {
+  notificationIdentity,
+  type ModerationOutcomeNotificationRow,
+} from './rows'
+
+vi.mock('$app/environment', () => ({
+  browser: true,
+  building: false,
+  dev: true,
+  version: 'test',
+}))
+vi.mock('$env/dynamic/public', () => ({ env: {} }))
+const state = vi.hoisted(() => ({ openModals: [] as string[] }))
+vi.mock('$app/state', () => ({
+  page: {
+    state,
+    url: new URL('http://localhost/notifications'),
+    route: { id: '/notifications' },
+  },
+}))
+vi.mock('$app/navigation', () => ({
+  goto: vi.fn().mockResolvedValue(undefined),
+  invalidateAll: vi.fn().mockResolvedValue(undefined),
+  pushState: (_url: string, next: typeof state) => Object.assign(state, next),
+  replaceState: (_url: string, next: typeof state) =>
+    Object.assign(state, next),
+}))
+const createReport = vi.hoisted(() => vi.fn<CovesClient['createReport']>())
+vi.mock('$lib/api/client.svelte', () => ({
+  coves: () => ({ createReport }),
+}))
+const svelteClientEntry = async (subpath: string): Promise<unknown> => {
+  const { createRequire } = await import('node:module')
+  const require_ = createRequire(import.meta.url)
+  return await import(
+    /* @vite-ignore */ require_
+      .resolve('svelte/package.json')
+      .replace('package.json', subpath)
+  )
+}
+vi.mock('svelte', () => svelteClientEntry('src/index-client.js'))
+vi.mock('svelte/reactivity', () =>
+  svelteClientEntry('src/reactivity/index-client.js'),
+)
+vi.mock('svelte/transition', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('svelte/transition')>()),
+  slide: () => ({ duration: 0 }),
+  fly: () => ({ duration: 0 }),
+  fade: () => ({ duration: 0 }),
+  scale: () => ({ duration: 0 }),
+}))
+
+// ---------------------------------------------------------------------------
+// Copy: the row sentences are fixed by the plan; the appeal dialog wording is
+// read from the real en dictionary, as LabelAttribution's tests do.
+// ---------------------------------------------------------------------------
+
+const appealCopy = english.moderation.labelAttribution.appeal
+
+const LABELED_POST = 'Coves moderation labeled your post NSFW.'
+const LABELED_COMMENT = 'Coves moderation labeled your comment NSFW.'
+const GRANTED_POST =
+  'Your appeal was granted. The NSFW label was removed from your post.'
+const GRANTED_COMMENT =
+  'Your appeal was granted. The NSFW label was removed from your comment.'
+const DENIED_POST = 'Your appeal was denied. The NSFW label stays on your post.'
+const DENIED_COMMENT =
+  'Your appeal was denied. The NSFW label stays on your comment.'
+const APPEAL = 'Appeal'
+
+// ---------------------------------------------------------------------------
+// Fixtures: contract-shaped rows. A post subject has no rootPost, author or
+// record; a comment subject has its thread as rootPost, whose cid differs
+// from the subject's (the labelled) cid.
+// ---------------------------------------------------------------------------
+
+/** Pinned "now"; each row was sorted 3 h before. */
+const now = '2026-11-30T12:00:00.000Z'
+const threeHoursAgo = '2026-11-30T09:00:00.000Z'
+
+const viewerDid = 'did:plc:viewer7f3kq2' as DID
+
+const gardening: CommunityRef = {
+  did: 'did:plc:gardening' as DID,
+  handle: 'c-gardening.local.coves.dev' as Handle,
+  name: 'gardening',
+}
+
+const postSubjectUri =
+  `at://${viewerDid}/social.coves.community.post/3kpostbeach1` as AtUri
+const postSubjectCid = 'bafyreiblabeledpost1' as CID
+const postPreview = 'Beach day with friends'
+const postHref =
+  '/c/did%3Aplc%3Aviewer7f3kq2/post/did%3Aplc%3Aviewer7f3kq2/3kpostbeach1'
+
+const commentSubjectUri =
+  `at://${viewerDid}/social.coves.community.comment/3kcommentsun1` as AtUri
+const commentSubjectCid = 'bafyreiblabeledcomment1' as CID
+const commentPreview = 'Sunburn photo from the pier'
+const threadUri =
+  'at://did:plc:opsun1/social.coves.community.post/3kthreadsun1' as AtUri
+const threadCid = 'bafyreibthreadsun1' as CID
+const commentHref =
+  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopsun1/3kthreadsun1/comment/did%3Aplc%3Aviewer7f3kq2/3kcommentsun1'
+
+const thumbnailUrl = 'https://cdn.coves.social/thumb/beach.jpg'
+const thumbnailAlt = 'Three people on a beach'
+
+const nsfwSelfLabels = {
+  $type: 'com.atproto.label.defs#selfLabels',
+  values: [{ val: 'nsfw' }],
+}
+
+type Kind = 'post' | 'comment'
+type Outcome =
+  | { reason: 'contentLabeled' }
+  | { reason: 'appealResolved'; appealOutcome: 'granted' | 'denied' }
+
+const labeled: Outcome = { reason: 'contentLabeled' }
+const granted: Outcome = { reason: 'appealResolved', appealOutcome: 'granted' }
+const denied: Outcome = { reason: 'appealResolved', appealOutcome: 'denied' }
+
+function moderationRow(
+  kind: Kind,
+  outcome: Outcome,
+  subject: Partial<NotificationSubject> = {},
+  rootLabels?: unknown,
+): ModerationOutcomeNotificationRow {
+  const base = {
+    sortAt: threeHoursAgo,
+    isRead: false,
+    ...outcome,
+  }
+  if (kind === 'post') {
+    return {
+      ...base,
+      subject: {
+        uri: postSubjectUri,
+        cid: postSubjectCid,
+        preview: postPreview,
+        thumbnail: thumbnailUrl,
+        thumbnailAlt,
+        ...subject,
+      },
+    } as unknown as ModerationOutcomeNotificationRow
+  }
+  return {
+    ...base,
+    rootPost: {
+      uri: threadUri,
+      cid: threadCid,
+      title: 'Pier sunsets',
+      community: gardening,
+      ...(rootLabels === undefined ? {} : { labels: rootLabels }),
+    },
+    subject: {
+      uri: commentSubjectUri,
+      cid: commentSubjectCid,
+      preview: commentPreview,
+      thumbnail: thumbnailUrl,
+      thumbnailAlt,
+      ...subject,
+    },
+  } as unknown as ModerationOutcomeNotificationRow
+}
+
+// ---------------------------------------------------------------------------
+// Mounting
+// ---------------------------------------------------------------------------
+
+let target: HTMLDivElement
+let client: typeof import('svelte')
+let ModerationOutcomeRow: typeof import('./ModerationOutcomeRow.svelte').default
+let mounted: ReturnType<(typeof import('svelte'))['mount']> | undefined
+
+/** The setting's value at import (its default comes from env). */
+const initialNsfwBlur = settings.nsfwBlur
+
+beforeAll(async () => {
+  client = await import('svelte')
+  ModerationOutcomeRow = (await import('./ModerationOutcomeRow.svelte')).default
+}, 60_000)
+
+beforeEach(async () => {
+  localStorage.clear()
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(now))
+  locale.set('en')
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  vi.spyOn(window.history, 'back').mockImplementation(() => {})
+  state.openModals = []
+  createReport.mockReset().mockResolvedValue({
+    id: 1,
+    reasonType: 'com.atproto.moderation.defs#reasonAppeal',
+    subject: {
+      $type: 'com.atproto.repo.strongRef',
+      uri: postSubjectUri,
+      cid: postSubjectCid,
+    },
+    reportedBy: viewerDid,
+    createdAt: now,
+  })
+  const { shownModal } = await import('$lib/ui/kit/modal/modal')
+  shownModal.set(undefined)
+  target = document.createElement('div')
+  document.body.appendChild(target)
+})
+
+afterEach(async () => {
+  const component = mounted
+  mounted = undefined
+  if (component) await client.unmount(component, { outro: false })
+  target.remove()
+  document.body
+    .querySelectorAll('[role="dialog"]')
+    .forEach((dialog) => dialog.remove())
+  settings.nsfwBlur = initialNsfwBlur
+  locale.set('en')
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+function mountRow(
+  row: ModerationOutcomeNotificationRow,
+  revealed = false,
+  onreveal: (identity: string) => void = () => {},
+): void {
+  mounted = client.mount(ModerationOutcomeRow, {
+    target,
+    intro: false,
+    props: { row, revealed, onreveal },
+  })
+  client.flushSync()
+}
+
+const text = () => target.textContent?.replace(/\s+/g, ' ') ?? ''
+
+function rowLink(href: string): HTMLAnchorElement | null {
+  return target.querySelector<HTMLAnchorElement>(`a[href="${href}"]`)
+}
+
+function appealButton(): HTMLButtonElement | undefined {
+  return [...target.querySelectorAll('button')].find(
+    (button) => button.textContent?.trim() === APPEAL,
+  )
+}
+
+function showButton(): HTMLButtonElement | null {
+  return target.querySelector('button[aria-controls]')
+}
+
+function thumbnail(): HTMLImageElement | null {
+  return target.querySelector<HTMLImageElement>(`img[src="${thumbnailUrl}"]`)
+}
+
+function openAppealDialog(): HTMLElement {
+  const button = appealButton()
+  expect(button, 'Appeal button').toBeDefined()
+  button?.click()
+  client.flushSync()
+  const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')
+  expect(dialog, 'appeal dialog').not.toBeNull()
+  if (!dialog) throw new Error('Missing appeal dialog')
+  return dialog
+}
+
+function typeReason(dialog: HTMLElement, value: string) {
+  const field = dialog.querySelector('textarea')
+  expect(field, 'appeal reason textarea').not.toBeNull()
+  if (!field) throw new Error('Missing reason field')
+  field.value = value
+  field.dispatchEvent(new Event('input', { bubbles: true }))
+  client.flushSync()
+}
+
+function submitButton(dialog: HTMLElement): HTMLButtonElement {
+  const button = [...dialog.querySelectorAll('button')].find(
+    (candidate) => candidate.textContent?.trim() === appealCopy.submit,
+  )
+  expect(button, 'appeal submit button').toBeDefined()
+  if (!button) throw new Error('Missing submit button')
+  return button
+}
+
+async function settle() {
+  for (let round = 0; round < 5; round++) {
+    await Promise.resolve()
+    await client.tick()
+  }
+  client.flushSync()
+}
+
+// ---------------------------------------------------------------------------
+// C3: sentences, link, Appeal
+// ---------------------------------------------------------------------------
+
+describe('ModerationOutcomeRow sentence and link', () => {
+  it.each<[string, Kind, Outcome, string, string, string]>([
+    ['a labelled post', 'post', labeled, LABELED_POST, postHref, postPreview],
+    [
+      'a labelled comment',
+      'comment',
+      labeled,
+      LABELED_COMMENT,
+      commentHref,
+      commentPreview,
+    ],
+    [
+      'a granted appeal on a post',
+      'post',
+      granted,
+      GRANTED_POST,
+      postHref,
+      postPreview,
+    ],
+    [
+      'a granted appeal on a comment',
+      'comment',
+      granted,
+      GRANTED_COMMENT,
+      commentHref,
+      commentPreview,
+    ],
+    [
+      'a denied appeal on a post',
+      'post',
+      denied,
+      DENIED_POST,
+      postHref,
+      postPreview,
+    ],
+    [
+      'a denied appeal on a comment',
+      'comment',
+      denied,
+      DENIED_COMMENT,
+      commentHref,
+      commentPreview,
+    ],
+  ])(
+    'shows the sentence for %s with the subject preview, linked to the subject',
+    (_title, kind, outcome, sentence, href, preview) => {
+      settings.nsfwBlur = false
+      mountRow(moderationRow(kind, outcome))
+
+      expect(text()).toContain(sentence)
+      const link = rowLink(href)
+      expect(link, `link to ${href}`).not.toBeNull()
+      expect(link?.textContent).toContain(preview)
+    },
+  )
+
+  it('offers an Appeal button outside the row link on a labelled row', () => {
+    settings.nsfwBlur = false
+    mountRow(moderationRow('post', labeled))
+
+    const button = appealButton()
+    expect(button, 'Appeal button').toBeDefined()
+    expect(button?.closest('a')).toBeNull()
+  })
+
+  it.each<[string, Kind, Outcome]>([
+    ['a granted appeal on a post', 'post', granted],
+    ['a denied appeal on a post', 'post', denied],
+    ['a granted appeal on a comment', 'comment', granted],
+    ['a denied appeal on a comment', 'comment', denied],
+  ])('offers no Appeal button on %s', (_title, kind, outcome) => {
+    settings.nsfwBlur = false
+    mountRow(moderationRow(kind, outcome))
+
+    expect(
+      target.querySelector('a'),
+      'precondition: the row renders its link',
+    ).not.toBeNull()
+    expect(appealButton()).toBeUndefined()
+  })
+})
+
+describe('ModerationOutcomeRow Appeal', () => {
+  it.each<[string, Kind, AtUri, CID]>([
+    ['post', 'post', postSubjectUri, postSubjectCid],
+    ['comment', 'comment', commentSubjectUri, commentSubjectCid],
+  ])(
+    'opens the appeal dialog and appeals the labelled %s at the labelled cid',
+    async (_title, kind, uri, cid) => {
+      settings.nsfwBlur = false
+      mountRow(moderationRow(kind, labeled))
+
+      const dialog = openAppealDialog()
+      typeReason(dialog, '  It is a beach photo.  ')
+      submitButton(dialog).click()
+      await settle()
+
+      expect(createReport).toHaveBeenCalledWith({
+        reasonType: 'com.atproto.moderation.defs#reasonAppeal',
+        subject: { $type: 'com.atproto.repo.strongRef', uri, cid },
+        reason: 'It is a beach photo.',
+      })
+      expect(dialog.textContent).toContain(appealCopy.submitted)
+    },
+  )
+})
+
+describe('ModerationOutcomeRow Appeal after the subject was edited', () => {
+  const EDITED_SINCE_LABEL =
+    'This was edited after it was labeled. Open it to appeal the current version.'
+
+  it.each<[string, Kind, string]>([
+    ['post', 'post', postHref],
+    ['comment', 'comment', commentHref],
+  ])(
+    'answers SubjectChanged on a %s with the edited message and a link to it',
+    async (_title, kind, href) => {
+      settings.nsfwBlur = false
+      createReport
+        .mockReset()
+        .mockRejectedValue(new XrpcError(400, 'SubjectChanged', 'changed'))
+      mountRow(moderationRow(kind, labeled))
+
+      const dialog = openAppealDialog()
+      submitButton(dialog).click()
+      await settle()
+
+      expect(dialog.textContent?.replace(/\s+/g, ' ')).toContain(
+        EDITED_SINCE_LABEL,
+      )
+      expect(dialog.textContent).not.toContain(appealCopy.errors.SubjectChanged)
+      expect(
+        dialog.querySelector(`a[href="${href}"]`),
+        `link to ${href} inside the dialog`,
+      ).not.toBeNull()
+    },
+  )
+})
+
+// ---------------------------------------------------------------------------
+// C4: concealment and status placeholders
+// ---------------------------------------------------------------------------
+
+describe('ModerationOutcomeRow concealment', () => {
+  it.each<[string, Kind, Outcome, string, string]>([
+    ['a labelled post', 'post', labeled, postPreview, postHref],
+    ['a labelled comment', 'comment', labeled, commentPreview, commentHref],
+    ['a denied appeal on a post', 'post', denied, postPreview, postHref],
+    [
+      'a denied appeal on a comment',
+      'comment',
+      denied,
+      commentPreview,
+      commentHref,
+    ],
+  ])(
+    'conceals the preview and thumbnail of %s under the blur setting, though the subject has no self-label',
+    (_title, kind, outcome, preview, href) => {
+      settings.nsfwBlur = true
+      mountRow(moderationRow(kind, outcome))
+
+      expect(showButton(), 'Show button').not.toBeNull()
+      expect(showButton()?.getAttribute('aria-expanded')).toBe('false')
+      expect(target.innerHTML).not.toContain(preview)
+      expect(target.innerHTML).not.toContain(thumbnailUrl)
+      expect(target.innerHTML).not.toContain(thumbnailAlt)
+      const link = rowLink(href)
+      expect(link, `link to ${href}`).not.toBeNull()
+      if (link) expect(accessibleName(link)).not.toContain(preview)
+    },
+  )
+
+  it('asks the list to reveal the row by its identity and stays concealed until revealed', () => {
+    settings.nsfwBlur = true
+    const row = moderationRow('post', labeled)
+    const onreveal = vi.fn<(identity: string) => void>()
+    mountRow(row, false, onreveal)
+
+    showButton()?.click()
+    client.flushSync()
+
+    expect(onreveal).toHaveBeenCalledWith(notificationIdentity(row))
+    expect(target.innerHTML).not.toContain(postPreview)
+  })
+
+  it.each<[string, Outcome]>([
+    ['a labelled row', labeled],
+    ['a denied row', denied],
+  ])(
+    'shows the preview and thumbnail of %s once the list reveals it',
+    (_title, outcome) => {
+      settings.nsfwBlur = true
+      mountRow(moderationRow('post', outcome), true)
+
+      expect(text()).toContain(postPreview)
+      expect(thumbnail()?.getAttribute('alt')).toBe(thumbnailAlt)
+      expect(showButton()?.getAttribute('aria-expanded')).toBe('true')
+    },
+  )
+
+  it.each<[string, Outcome]>([
+    ['a labelled row', labeled],
+    ['a denied row', denied],
+  ])(
+    'shows the preview and thumbnail of %s and no Show button with the blur setting off',
+    (_title, outcome) => {
+      settings.nsfwBlur = false
+      mountRow(moderationRow('post', outcome))
+
+      expect(text()).toContain(postPreview)
+      expect(thumbnail()).not.toBeNull()
+      expect(showButton()).toBeNull()
+    },
+  )
+
+  it('shows a granted row whose subject has no nsfw self-label under the blur setting', () => {
+    settings.nsfwBlur = true
+    mountRow(moderationRow('post', granted))
+
+    expect(text()).toContain(postPreview)
+    expect(thumbnail()).not.toBeNull()
+    expect(showButton()).toBeNull()
+  })
+
+  it('conceals a granted row whose subject self-labels nsfw under the blur setting', () => {
+    settings.nsfwBlur = true
+    mountRow(moderationRow('post', granted, { labels: nsfwSelfLabels }))
+
+    expect(showButton(), 'Show button').not.toBeNull()
+    expect(target.innerHTML).not.toContain(postPreview)
+    expect(target.innerHTML).not.toContain(thumbnailUrl)
+  })
+
+  it('shows a granted comment whose thread post self-labels nsfw but the comment does not', () => {
+    settings.nsfwBlur = true
+    mountRow(moderationRow('comment', granted, {}, nsfwSelfLabels))
+
+    expect(text()).toContain(commentPreview)
+    expect(thumbnail()).not.toBeNull()
+    expect(showButton()).toBeNull()
+  })
+})
+
+describe('ModerationOutcomeRow subject status', () => {
+  it.each<[string, string, string]>([
+    ['deleted', 'deleted', '[Deleted by user]'],
+    [
+      'removed by a moderator',
+      'removedByModerator',
+      '[Removed by community moderator]',
+    ],
+    [
+      'removed by a server admin',
+      'removedByServerAdmin',
+      '[Removed by server admin]',
+    ],
+  ])(
+    'shows the placeholder and no Appeal button for a labelled subject %s',
+    (_title, status, placeholder) => {
+      settings.nsfwBlur = false
+      mountRow(moderationRow('post', labeled, { status }))
+
+      expect(text()).toContain(LABELED_POST)
+      expect(text()).toContain(placeholder)
+      expect(text()).not.toContain(postPreview)
+      expect(appealButton()).toBeUndefined()
+    },
+  )
+})

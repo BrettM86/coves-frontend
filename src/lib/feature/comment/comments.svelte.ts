@@ -288,7 +288,7 @@ export function insertCommentIntoTree(
  *
  * With `media`, the view shows the composer's `blob:` previews and the record
  * keeps the uploaded embed, so an edit before the indexed copy loads keeps the
- * images.
+ * images. `labels` are the self-labels the create request sent.
  */
 export function createOptimisticCommentView(
   output: { uri: AtUri; cid: CID },
@@ -305,6 +305,7 @@ export function createOptimisticCommentView(
       aspectRatio?: { width: number; height: number }
     }[]
   },
+  labels?: unknown,
 ): NormalizedCommentView {
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- one-shot timestamp, never held as reactive state
   const now = new Date().toISOString()
@@ -318,6 +319,7 @@ export function createOptimisticCommentView(
       content,
       facets,
       ...(media ? { embed: media.embed } : {}),
+      ...(labels === undefined ? {} : { labels }),
       reply: {
         root: postRef,
         parent: parentRef,

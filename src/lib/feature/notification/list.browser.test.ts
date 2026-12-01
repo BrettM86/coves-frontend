@@ -1114,13 +1114,7 @@ describe('notification list marking page one seen', () => {
     })
   })
 
-  it.each([
-    { page: 'no notifications', notifications: [] },
-    {
-      page: 'only invalid rows',
-      notifications: [invalidRow, invalidReplyRow],
-    },
-  ])(
+  it.each([{ page: 'no notifications', notifications: [] }])(
     'sends no updateSeen when page one has $page, even after the document becomes visible again',
     async ({ notifications: wireRows }) => {
       const notifications = await mountedList()
@@ -1162,6 +1156,77 @@ describe('notification list marking page one seen', () => {
     expect(notifications.rows.map(rowUri)).toEqual(alicePageOneUris)
     expect(notificationLog.logNotificationFailure).not.toHaveBeenCalled()
   })
+
+  // The server's unread count covers every row, so the watermark must too.
+  it.each([
+    {
+      page: 'a reply and a newer row of an unknown reason',
+      wireRows: [
+        {
+          reason: 'futureReason',
+          sortAt: '2026-12-01T04:00:00.123456789Z',
+          isRead: false,
+          subject: {
+            uri: 'at://did:plc:aaaaaaaaaaaaaaaaaaaaaaaa/social.coves.community.post/3kpostlabeled1',
+            cid: 'bafyreibsubjectlabeled1cid',
+          },
+          labels: ['spam'],
+        },
+        { ...replyRow, sortAt: '2026-12-01T03:00:00.000000001Z' },
+      ],
+      shownUris: [replyRow.record.uri],
+      expectedSeenAt: '2026-12-01T04:00:00.123456789Z',
+    },
+    {
+      page: 'only a row of an unknown reason',
+      wireRows: [
+        {
+          reason: 'anotherFutureReason',
+          sortAt: '2026-12-01T05:30:00.987654321Z',
+          isRead: false,
+          appealOutcome: 'denied',
+        },
+      ],
+      shownUris: [],
+      expectedSeenAt: '2026-12-01T05:30:00.987654321Z',
+    },
+    {
+      page: 'only rows the list cannot show',
+      wireRows: [invalidRow, invalidReplyRow],
+      shownUris: [],
+      expectedSeenAt: '2026-10-12T09:15:30.123456789Z',
+    },
+    {
+      page: 'malformed entries beside a reply',
+      wireRows: [
+        null,
+        42,
+        { reason: 'futureReason' },
+        { reason: 'futureReason', sortAt: 7 },
+        replyRow,
+      ],
+      shownUris: [replyRow.record.uri],
+      expectedSeenAt: '2026-10-12T09:15:30.123456789Z',
+    },
+  ])(
+    'sends updateSeen with the newest sortAt of every page-one row, including skipped unknown reasons, when page one has $page',
+    async ({ wireRows, shownUris, expectedSeenAt }) => {
+      const notifications = await mountedList()
+
+      listGets()[0].resolve(
+        json(200, {
+          notifications: wireRows,
+          seenAt: '2026-11-30T00:00:00Z',
+        }),
+      )
+      await settle(svelte)
+
+      expect(notifications.rows.map(rowUri)).toEqual(shownUris)
+      expect(updateSeenPosts().map((post) => post.body)).toEqual([
+        { seenAt: expectedSeenAt },
+      ])
+    },
+  )
 
   /** Alice's page one applied while displayed, its one updateSeen sent and answered 200. */
   async function alicePageOneMarked(generation = nextGeneration()) {

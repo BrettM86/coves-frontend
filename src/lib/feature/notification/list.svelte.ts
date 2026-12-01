@@ -112,18 +112,40 @@ interface PageOne {
   readonly rows: NotificationRow[]
   readonly cursor: string | undefined
   readonly seenAt: string | undefined
+  // The largest parseable sortAt over every row received, shown or not.
+  readonly watermark: string | undefined
+}
+
+/**
+ * The sortAt of every received row that is an object with a string sortAt,
+ * including rows the list cannot show, so marking seen covers them too.
+ */
+function receivedSortAts(
+  body: ListNotificationsResponse,
+): { sortAt: string }[] {
+  const received: unknown = body.notifications
+  if (!Array.isArray(received)) return []
+  const sortAts: { sortAt: string }[] = []
+  for (const entry of received as unknown[]) {
+    if (typeof entry !== 'object' || entry === null) continue
+    const sortAt: unknown = (entry as { sortAt?: unknown }).sortAt
+    if (typeof sortAt === 'string') sortAts.push({ sortAt })
+  }
+  return sortAts
 }
 
 /**
  * Reads page one from the unchecked response body: valid rows without
- * repeats, and the cursor and seenAt only when they are strings. Throws on a
- * body that is not an object.
+ * repeats, the cursor and seenAt only when they are strings, and the
+ * watermark over every received row, including ones the list skips. Throws on
+ * a body that is not an object.
  */
 function parsePageOne(body: ListNotificationsResponse): PageOne {
   return {
     rows: uniqueRows(parseNotificationRows(body)),
     cursor: responseCursor(body),
     seenAt: typeof body.seenAt === 'string' ? body.seenAt : undefined,
+    watermark: pageOneWatermark(receivedSortAts(body)),
   }
 }
 
@@ -165,7 +187,8 @@ export function createNotificationList(options?: {
   let destroyed = false
   let mounted = false
   // The updateSeen owed by the last accepted page-one load: the list
-  // generation it was requested under and page one's watermark.
+  // generation it was requested under and the watermark over every row page
+  // one received.
   let pendingMark:
     | { readonly snapshot: RequestSnapshot; readonly watermark: string }
     | undefined
@@ -313,7 +336,7 @@ export function createNotificationList(options?: {
           if (!generation.isCurrent(snapshot) || !signedIn()) return
           applyPageOne(page)
           if (kind !== 'recovery') recoveryArmed = true
-          const watermark = pageOneWatermark(page.rows)
+          const watermark = page.watermark
           pendingMark =
             watermark === undefined ? undefined : { snapshot, watermark }
           void markSeen()

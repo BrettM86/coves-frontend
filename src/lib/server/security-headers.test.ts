@@ -242,6 +242,32 @@ describe('buildContentSecurityPolicy', () => {
     expect(out).not.toMatch(/;\s*;/)
   })
 
+  it('adds Cloudflare Turnstile to script-src and frame-src when the page embeds it', () => {
+    const policy = directives(
+      buildContentSecurityPolicy("script-src 'self' 'nonce-abc' 'sha256-xyz'", {
+        ...prod,
+        turnstile: true,
+      }),
+    )
+    expect(policy['script-src']).toBe(
+      "'self' 'nonce-abc' 'sha256-xyz' https://challenges.cloudflare.com",
+    )
+    expect(policy['frame-src']).toBe(
+      'https://www.youtube-nocookie.com https://yewtu.be https://piped.video https://streamable.com https://challenges.cloudflare.com',
+    )
+  })
+
+  it('keeps Cloudflare out of script-src and frame-src without the Turnstile option', () => {
+    const policy = directives(
+      buildContentSecurityPolicy(
+        "script-src 'self' 'nonce-abc' 'sha256-xyz'",
+        prod,
+      ),
+    )
+    expect(policy['script-src']).not.toContain('challenges.cloudflare.com')
+    expect(policy['frame-src']).not.toContain('challenges.cloudflare.com')
+  })
+
   it('does not duplicate directives if applied twice', () => {
     const once = buildContentSecurityPolicy("script-src 'self' 'nonce-x'", prod)
     const twice = buildContentSecurityPolicy(once, prod)

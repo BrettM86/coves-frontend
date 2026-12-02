@@ -340,6 +340,35 @@ describe('Identity methods', () => {
 
     expect(result).toEqual({ did: 'did:plc:alice' })
   })
+
+  it('checkHandleAvailability() GETs the availability query and returns its body', async () => {
+    querySpy.mockRestore()
+    const requests: Array<{ url: string; method: string }> = []
+    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      requests.push({ url: request.url, method: request.method })
+      return new Response(
+        JSON.stringify({ available: false, reason: 'taken' }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      )
+    }) as typeof fetch
+    const availabilityClient = new CovesClient({
+      fetchFn,
+      baseUrl: 'https://api.coves.social',
+    })
+
+    const result = await availabilityClient.checkHandleAvailability({
+      handle: 'alice.coves.social',
+    })
+
+    expect(requests).toEqual([
+      {
+        url: 'https://api.coves.social/xrpc/social.coves.actor.checkHandleAvailability?handle=alice.coves.social',
+        method: 'GET',
+      },
+    ])
+    expect(result).toEqual({ available: false, reason: 'taken' })
+  })
 })
 
 describe('Community methods', () => {

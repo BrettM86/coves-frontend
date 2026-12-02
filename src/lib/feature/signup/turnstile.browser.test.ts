@@ -1,0 +1,138 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+vi.mock('$app/environment', () => ({
+  browser: true,
+  building: false,
+  dev: true,
+  version: 'test',
+}))
+const svelteClientEntry = async (subpath: string): Promise<unknown> => {
+  const { createRequire } = await import('node:module')
+  const require_ = createRequire(import.meta.url)
+  return await import(
+    /* @vite-ignore */
+    require_.resolve('svelte/package.json').replace('package.json', subpath)
+  )
+}
+vi.mock('svelte', () => svelteClientEntry('src/index-client.js'))
+
+const SCRIPT_SRC =
+  'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+
+interface RenderOptions {
+  sitekey: string
+  callback?: (token: string) => void
+  'expired-callback'?: () => void
+}
+
+function fakeTurnstile() {
+  return {
+    render: vi.fn<(element: HTMLElement, options: RenderOptions) => string>(
+      () => 'widget-1',
+    ),
+    reset: vi.fn<(id: string) => void>(),
+    remove: vi.fn<(id: string) => void>(),
+  }
+}
+
+type Exports = { reset: () => void }
+
+let target: HTMLDivElement
+let mounted: Exports | undefined
+let svelte: typeof import('svelte')
+
+beforeEach(async () => {
+  svelte = await import('svelte')
+  target = document.createElement('div')
+  document.body.appendChild(target)
+})
+afterEach(async () => {
+  if (mounted) await svelte.unmount(mounted, { outro: false })
+  mounted = undefined
+  target.remove()
+  document.querySelectorAll('script').forEach((script) => script.remove())
+  vi.unstubAllGlobals()
+})
+
+async function mountTurnstile(props: {
+  onToken?: (token: string) => void
+  onExpire?: () => void
+}): Promise<Exports> {
+  const Turnstile = (await import('./Turnstile.svelte')).default
+  const instance = svelte.mount(Turnstile, {
+    target,
+    intro: false,
+    props: {
+      siteKey: '1x00000000000000000000AA',
+      onToken: props.onToken ?? (() => {}),
+      onExpire: props.onExpire,
+    },
+  }) as Exports
+  mounted = instance
+  svelte.flushSync()
+  return instance
+}
+
+describe('Turnstile with the Cloudflare API already loaded', () => {
+  it('renders one widget with the site key into its own element', async () => {
+    const turnstile = fakeTurnstile()
+    vi.stubGlobal('turnstile', turnstile)
+
+    await mountTurnstile({})
+
+    await vi.waitFor(() => expect(turnstile.render).toHaveBeenCalledTimes(1))
+    const [element, options] = turnstile.render.mock.calls[0]
+    expect(target.contains(element)).toBe(true)
+    expect(options.sitekey).toBe('1x00000000000000000000AA')
+  })
+
+  it('hands the solved token to onToken and expiry to onExpire', async () => {
+    const turnstile = fakeTurnstile()
+    vi.stubGlobal('turnstile', turnstile)
+    const onToken = vi.fn<(token: string) => void>()
+    const onExpire = vi.fn<() => void>()
+
+    await mountTurnstile({ onToken, onExpire })
+    await vi.waitFor(() => expect(turnstile.render).toHaveBeenCalled())
+    const [, options] = turnstile.render.mock.calls[0]
+    options.callback?.('token-abc')
+    options['expired-callback']?.()
+
+    expect(onToken).toHaveBeenCalledWith('token-abc')
+    expect(onExpire).toHaveBeenCalled()
+  })
+
+  it('resets its widget through the exported reset()', async () => {
+    const turnstile = fakeTurnstile()
+    vi.stubGlobal('turnstile', turnstile)
+
+    const instance = await mountTurnstile({})
+    await vi.waitFor(() => expect(turnstile.render).toHaveBeenCalled())
+    instance.reset()
+
+    expect(turnstile.reset).toHaveBeenCalledWith('widget-1')
+  })
+
+  it('removes its widget on unmount', async () => {
+    const turnstile = fakeTurnstile()
+    vi.stubGlobal('turnstile', turnstile)
+
+    const instance = await mountTurnstile({})
+    await vi.waitFor(() => expect(turnstile.render).toHaveBeenCalled())
+    await svelte.unmount(instance, { outro: false })
+    mounted = undefined
+
+    expect(turnstile.remove).toHaveBeenCalledWith('widget-1')
+  })
+})
+
+it('loads the Cloudflare script in explicit-render mode when the API is absent', async () => {
+  await mountTurnstile({})
+
+  await vi.waitFor(() =>
+    expect(
+      document.querySelector(`script[src="${SCRIPT_SRC}"]`),
+    ).not.toBeNull(),
+  )
+})

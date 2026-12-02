@@ -52,6 +52,8 @@ import type {
   ProfileViewDetailed,
   ResolveHandleParams,
   ResolveHandleOutput,
+  CheckHandleAvailabilityParams,
+  CheckHandleAvailabilityOutput,
   SearchCommunitiesParams,
   SubmitReportInput,
   SubmitReportOutput,
@@ -173,6 +175,12 @@ export class CovesClient {
   // Identity
   resolveHandle(params: ResolveHandleParams): Promise<ResolveHandleOutput> {
     return this.xrpc.query(NSID.resolveHandle, params)
+  }
+
+  checkHandleAvailability(
+    _params: CheckHandleAvailabilityParams,
+  ): Promise<CheckHandleAvailabilityOutput> {
+    throw new Error('not implemented')
   }
 
   // Comments

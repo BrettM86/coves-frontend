@@ -38,6 +38,8 @@ export interface SecurityHeaderOptions {
   readonly instanceOrigin: string | null
   /** Origins `<video>`/`<audio>` may stream from (`CSP_VIDEO_ORIGINS`). */
   readonly videoOrigins: readonly string[]
+  /** Page embeds the Cloudflare Turnstile widget (`/signup`). */
+  readonly turnstile?: boolean
 }
 
 const HTTP_SCHEMES = new Set(['http:', 'https:'])

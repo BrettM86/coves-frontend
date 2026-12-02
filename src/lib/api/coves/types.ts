@@ -1011,6 +1011,17 @@ export interface ResolveHandleOutput {
   did: DID
 }
 
+/** Params for `social.coves.actor.checkHandleAvailability`. */
+export interface CheckHandleAvailabilityParams {
+  handle: string
+}
+
+export interface CheckHandleAvailabilityOutput {
+  available: boolean
+  reason?: string
+  message?: string
+}
+
 export interface CreatePostOutput {
   uri: AtUri
   cid: CID

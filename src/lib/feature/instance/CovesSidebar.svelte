@@ -130,7 +130,7 @@
     </a>
     <span aria-hidden="true" class="text-slate-400 dark:text-zinc-500">·</span>
     <a
-      href="/legal"
+      href="/terms"
       class="py-1 underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-4"
     >
       Terms

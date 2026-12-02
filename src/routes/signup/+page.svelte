@@ -1,1 +1,337 @@
-<main></main>
+<script lang="ts">
+  import { dev } from '$app/environment'
+  import { page } from '$app/state'
+  import { env } from '$env/dynamic/public'
+  import { coves } from '$lib/api/client.svelte'
+  import { t } from '$lib/app/state/i18n'
+  import {
+    DEFAULT_INSTANCE_URL,
+    LINKED_INSTANCE_URL,
+  } from '$lib/app/state/instance.svelte'
+  import { PUBLIC_INSTANCE_ORIGIN } from '$lib/app/state/instance/domain'
+  import {
+    signupHandleSuffix,
+    turnstileSiteKey,
+  } from '$lib/feature/signup/config'
+  import { SignupFlow, type SignupCard } from '$lib/feature/signup/flow.svelte'
+  import { navigateDocument } from '$lib/feature/signup/navigate'
+  import Turnstile from '$lib/feature/signup/Turnstile.svelte'
+  import { Header } from '$lib/ui/layout'
+  import { Button, TextInput } from '$lib/ui/kit'
+
+  /** `?redirect=` when it is a local path; anything else returns home. */
+  function localRedirect(value: string | null): string {
+    if (
+      !value?.startsWith('/') ||
+      value.startsWith('//') ||
+      value.startsWith('/\\')
+    )
+      return '/'
+    return value
+  }
+
+  const params = page.url.searchParams
+  const instance = LINKED_INSTANCE_URL ?? DEFAULT_INSTANCE_URL
+  const flow = new SignupFlow({
+    fetch: (input, init) => fetch(input, init),
+    checkAvailability: (handle) => coves().checkHandleAvailability({ handle }),
+    navigate: navigateDocument,
+    handleSuffix: signupHandleSuffix(env),
+    instance,
+    instanceOrigin: PUBLIC_INSTANCE_ORIGIN ?? instance,
+    redirect: localRedirect(params.get('redirect')),
+    mobileRedirectUri:
+      params.get('mobile') === '1' ? params.get('redirect_uri') : null,
+  })
+  const siteKey = turnstileSiteKey(env, dev)
+  $effect(() => () => flow.dispose())
+
+  /** A solved Turnstile token not yet sent; each one is used once. */
+  let token = $state<string | null>(null)
+  let emailWidget = $state<Turnstile>()
+  let resendWidget = $state<Turnstile>()
+
+  async function sendCode(widget: Turnstile | undefined): Promise<void> {
+    const solved = token
+    if (solved === null) return
+    token = null
+    widget?.reset()
+    await flow.requestCode(solved)
+  }
+
+  function submit(action: () => unknown) {
+    return (event: SubmitEvent) => {
+      event.preventDefault()
+      action()
+    }
+  }
+
+  const availabilityText: Record<string, string> = {
+    checking: 'signup.availability.checking',
+    available: 'signup.availability.available',
+    taken: 'signup.availability.taken',
+    unknown: 'signup.availability.unknown',
+  }
+
+  const cardClass = 'w-full shrink-0 flex flex-col gap-5 px-1'
+  const linkClass =
+    'font-medium underline underline-offset-4 text-primary-900 dark:text-primary-100'
+</script>
+
+<svelte:head>
+  <title>{$t('signup.title')}</title>
+</svelte:head>
+
+{#snippet alert(card: SignupCard)}
+  {#if flow.error?.card === card}
+    <div
+      role="alert"
+      data-error={flow.error.code}
+      class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+    >
+      {$t(`signup.error.${flow.error.code}`)}
+      {#if flow.error.message}
+        <span class="block mt-1">{flow.error.message}</span>
+      {/if}
+      {#if flow.error.code === 'alreadyRegistered' || flow.error.code === 'setupIncomplete'}
+        <a href="/login" data-sveltekit-reload class="block mt-1 {linkClass}">
+          {$t('signup.logIn')}
+        </a>
+      {/if}
+    </div>
+  {/if}
+{/snippet}
+
+<div class="max-w-sm w-full mx-auto h-max mt-6 sm:mt-10 flex flex-col gap-4">
+  <div class="flex flex-col gap-1">
+    <Header size="sm" class="font-semibold">{$t('signup.title')}</Header>
+    <p class="text-sm text-slate-600 dark:text-zinc-400">
+      {$t('signup.step', { step: flow.card })}
+    </p>
+  </div>
+
+  <div class="overflow-hidden">
+    <div
+      class="flex transition-transform duration-300 motion-reduce:transition-none"
+      style:transform="translateX(-{(flow.card - 1) * 100}%)"
+    >
+      <section
+        data-card="1"
+        data-active={flow.card === 1}
+        inert={flow.card !== 1}
+        class={cardClass}
+      >
+        <form
+          class="flex flex-col gap-5"
+          onsubmit={submit(() => flow.submitAccount())}
+        >
+          {@render alert(1)}
+          <div class="flex flex-col gap-1">
+            <TextInput
+              label={$t('signup.username')}
+              name="username"
+              value={flow.username}
+              oninput={(event) => flow.setUsername(event.currentTarget.value)}
+              autocomplete="username"
+              autocapitalize="off"
+              spellcheck="false"
+              required
+            />
+            <p class="text-sm text-slate-600 dark:text-zinc-400">
+              {$t('signup.yourHandle')}:
+              <span
+                data-handle-preview
+                class="font-medium text-slate-900 dark:text-zinc-100"
+              >
+                {flow.handle}
+              </span>
+            </p>
+            <p
+              data-availability
+              data-state={flow.availability.state}
+              aria-live="polite"
+              class={[
+                'text-sm',
+                flow.availability.state === 'available' &&
+                  'text-green-700 dark:text-green-400',
+                (flow.availability.state === 'taken' ||
+                  flow.availability.state === 'invalid') &&
+                  'text-red-700 dark:text-red-400',
+              ]}
+            >
+              {#if flow.availability.state === 'invalid'}
+                {flow.availability.message}
+              {:else if flow.availability.state !== 'idle'}
+                {$t(availabilityText[flow.availability.state])}
+              {/if}
+            </p>
+          </div>
+          <TextInput
+            label={$t('signup.password')}
+            name="password"
+            type="password"
+            bind:value={flow.password}
+            autocomplete="new-password"
+            minlength={8}
+            required
+          >
+            <p class="text-sm text-slate-600 dark:text-zinc-400">
+              {$t('signup.passwordHint')}
+            </p>
+          </TextInput>
+          <Button
+            submit
+            color="primary"
+            size="lg"
+            data-action="account-continue"
+            disabled={!flow.canContinueAccount}
+            loading={flow.busy}
+          >
+            {$t('signup.continue')}
+          </Button>
+        </form>
+      </section>
+
+      <section
+        data-card="2"
+        data-active={flow.card === 2}
+        inert={flow.card !== 2}
+        class={cardClass}
+      >
+        <form
+          class="flex flex-col gap-5"
+          onsubmit={submit(() => sendCode(emailWidget))}
+        >
+          {@render alert(2)}
+          <TextInput
+            label={$t('signup.email')}
+            name="email"
+            type="email"
+            bind:value={flow.email}
+            autocomplete="email"
+            required
+          >
+            <p class="text-sm text-slate-600 dark:text-zinc-400">
+              {$t('signup.emailHint')}
+            </p>
+          </TextInput>
+          <label class="flex items-start gap-3 text-sm">
+            <input
+              type="checkbox"
+              name="terms"
+              bind:checked={flow.acceptedTerms}
+              required
+              class="mt-0.5 size-5 shrink-0"
+            />
+            <span>
+              {$t('signup.terms.before')}
+              <a href="/terms" target="_blank" class={linkClass}>
+                {$t('signup.terms.termsOfService')}
+              </a>
+              {$t('signup.terms.and')}
+              <a href="/community-guidelines" target="_blank" class={linkClass}>
+                {$t('signup.terms.communityGuidelines')}
+              </a>
+              .
+            </span>
+          </label>
+          {#if flow.card === 2}
+            <Turnstile
+              bind:this={emailWidget}
+              {siteKey}
+              onToken={(value) => (token = value)}
+              onExpire={() => (token = null)}
+            />
+          {/if}
+          <Button
+            submit
+            color="primary"
+            size="lg"
+            data-action="email-continue"
+            disabled={token === null ||
+              !flow.acceptedTerms ||
+              flow.email.trim() === ''}
+            loading={flow.busy}
+          >
+            {$t('signup.continue')}
+          </Button>
+        </form>
+      </section>
+
+      <section
+        data-card="3"
+        data-active={flow.card === 3}
+        inert={flow.card !== 3}
+        class={cardClass}
+      >
+        <form
+          class="flex flex-col gap-5"
+          onsubmit={submit(() => flow.submitCode())}
+        >
+          <div class="flex flex-col gap-1">
+            <h2 class="font-semibold">{$t('signup.codeTitle')}</h2>
+            <p class="text-sm text-slate-600 dark:text-zinc-400">
+              {$t('signup.codeSentTo', { email: flow.email })}
+            </p>
+          </div>
+          {@render alert(3)}
+          <TextInput
+            label={$t('signup.code')}
+            name="code"
+            bind:value={flow.emailCode}
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength={6}
+            required
+          />
+          <Button
+            submit
+            color="primary"
+            size="lg"
+            data-action="code-submit"
+            disabled={flow.emailCode.trim().length !== 6}
+            loading={flow.busy}
+          >
+            {$t('signup.createButton')}
+          </Button>
+          <div
+            class="flex flex-col gap-3 border-t border-slate-200 dark:border-zinc-800 pt-4"
+          >
+            <p class="text-sm text-slate-600 dark:text-zinc-400">
+              {$t('signup.resendHint')}
+            </p>
+            {#if flow.card === 3}
+              <Turnstile
+                bind:this={resendWidget}
+                {siteKey}
+                onToken={(value) => (token = value)}
+                onExpire={() => (token = null)}
+              />
+            {/if}
+            <div class="flex flex-wrap gap-2">
+              <Button
+                data-action="resend"
+                disabled={token === null || flow.busy}
+                onclick={() => sendCode(resendWidget)}
+              >
+                {$t('signup.resend')}
+              </Button>
+              <Button
+                data-action="change-email"
+                disabled={flow.busy}
+                onclick={() => flow.changeEmail()}
+              >
+                {$t('signup.changeEmail')}
+              </Button>
+            </div>
+          </div>
+        </form>
+      </section>
+    </div>
+  </div>
+
+  <p class="text-sm text-center text-slate-600 dark:text-zinc-400">
+    {$t('signup.haveAccount')}
+    <a href="/login" class={linkClass}>{$t('signup.logIn')}</a>
+  </p>
+</div>

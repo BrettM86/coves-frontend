@@ -51,6 +51,12 @@
 
   let { children }: Props = $props()
   let returnTarget = $derived(page.url.searchParams.get('redirect') ?? '/')
+  let signupHref = $derived.by(() => {
+    const redirect = page.url.searchParams.get('redirect')
+    return redirect === null
+      ? '/signup'
+      : `/signup?redirect=${encodeURIComponent(redirect)}`
+  })
   let errorCode = $state<string | null>(null)
 
   afterNavigate(async () => {
@@ -230,4 +236,14 @@
       {/if}
     </Button>
   </form>
+  <p class="mt-6 text-sm text-center text-slate-600 dark:text-zinc-400">
+    {$t('signup.noAccount')}
+    <a
+      href={signupHref}
+      data-sveltekit-reload
+      class="font-medium text-primary-900 dark:text-primary-100 underline-offset-4 hover:underline"
+    >
+      {$t('signup.createAccount')}
+    </a>
+  </p>
 </div>

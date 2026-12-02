@@ -195,6 +195,12 @@ export class SignupFlow {
     await this.#run(() => this.#createAccount())
   }
 
+  /** Stops a pending availability check; call when the page goes away. */
+  dispose(): void {
+    clearTimeout(this.#availabilityTimer)
+    this.#availabilityRequest++
+  }
+
   changeEmail(): void {
     this.#ticket = null
     this.emailCode = ''

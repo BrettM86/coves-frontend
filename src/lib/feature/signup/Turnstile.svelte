@@ -21,7 +21,7 @@
 
   /**
    * Resolves once Cloudflare's script has defined `window.turnstile`. A script
-   * that fails to load is removed so a later mount appends a fresh one.
+   * that fails to load, or loads without the API, is removed so a later mount appends a fresh one.
    */
   function loadTurnstile(): Promise<TurnstileApi> {
     const loaded = turnstileApi()
@@ -39,8 +39,12 @@
     return new Promise((resolve, reject) => {
       element.addEventListener('load', () => {
         const api = turnstileApi()
-        if (api) resolve(api)
-        else reject(new Error('Turnstile script loaded without its API'))
+        if (api) {
+          resolve(api)
+          return
+        }
+        element.remove()
+        reject(new Error('Turnstile script loaded without its API'))
       })
       element.addEventListener('error', () => {
         element.remove()

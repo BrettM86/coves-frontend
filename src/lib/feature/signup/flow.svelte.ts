@@ -191,7 +191,12 @@ export class SignupFlow {
   async requestCode(turnstileToken: string): Promise<void> {
     if (this.busy || this.#finished || !this.acceptedTerms) return
     await this.#run(async () => {
-      const email = this.email
+      // A resend from card 3 goes to the address the code was sent to, not
+      // an edit made to the email field while the first request was pending.
+      const email =
+        this.card === 3 && this.#codeSentTo !== null
+          ? this.#codeSentTo
+          : this.email
       // Cleared as the request starts, so a code typed while it is pending
       // (the new email can land first) survives the reply.
       this.emailCode = ''
@@ -256,6 +261,7 @@ export class SignupFlow {
   }
 
   changeEmail(): void {
+    if (this.#finished) return
     this.#ticket = null
     this.#codeSentTo = null
     this.emailCode = ''

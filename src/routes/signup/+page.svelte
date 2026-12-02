@@ -350,7 +350,7 @@
               </Button>
               <Button
                 data-action="change-email"
-                disabled={flow.busy}
+                disabled={flow.busy || flow.finished}
                 onclick={() => flow.changeEmail()}
               >
                 {$t('signup.changeEmail')}

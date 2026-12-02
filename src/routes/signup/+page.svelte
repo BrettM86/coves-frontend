@@ -36,7 +36,7 @@
     fetch: (input, init) => fetch(input, init),
     checkAvailability: (handle) => coves().checkHandleAvailability({ handle }),
     navigate: navigateDocument,
-    handleSuffix: signupHandleSuffix(env),
+    handleSuffix: signupHandleSuffix(env, dev),
     instance,
     instanceOrigin: PUBLIC_INSTANCE_ORIGIN ?? instance,
     redirect: localRedirect(params.get('redirect')),
@@ -50,6 +50,21 @@
   let token = $state<string | null>(null)
   let emailWidget = $state<Turnstile>()
   let resendWidget = $state<Turnstile>()
+  /** The card whose Turnstile widget reported it cannot run. */
+  let captchaUnavailableCard = $state<SignupCard | null>(null)
+
+  // Each card mounts its own widget, so a token solved on one card is not
+  // carried to the next.
+  $effect.pre(() => {
+    void flow.card
+    token = null
+    captchaUnavailableCard = null
+  })
+
+  function solved(value: string): void {
+    token = value
+    captchaUnavailableCard = null
+  }
 
   async function sendCode(widget: Turnstile | undefined): Promise<void> {
     const solved = token
@@ -94,10 +109,24 @@
         <span class="block mt-1">{flow.error.message}</span>
       {/if}
       {#if flow.error.code === 'alreadyRegistered' || flow.error.code === 'setupIncomplete'}
-        <a href="/login" data-sveltekit-reload class="block mt-1 {linkClass}">
+        <a
+          href={(flow.error.code === 'setupIncomplete' && flow.signInUrl) ||
+            '/login'}
+          data-sveltekit-reload
+          class="block mt-1 {linkClass}"
+        >
           {$t('signup.logIn')}
         </a>
       {/if}
+    </div>
+  {/if}
+  {#if captchaUnavailableCard === card}
+    <div
+      role="alert"
+      data-error="captchaUnavailable"
+      class="rounded-xl border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200"
+    >
+      {$t('signup.error.captchaUnavailable')}
     </div>
   {/if}
 {/snippet}
@@ -160,7 +189,7 @@
               ]}
             >
               {#if flow.availability.state === 'invalid'}
-                {flow.availability.message}
+                {flow.availability.message || $t('signup.error.handleInvalid')}
               {:else if flow.availability.state !== 'idle'}
                 {$t(availabilityText[flow.availability.state])}
               {/if}
@@ -184,7 +213,7 @@
             color="primary"
             size="lg"
             data-action="account-continue"
-            disabled={!flow.canContinueAccount}
+            disabled={!flow.canContinueAccount || flow.finished}
             loading={flow.busy}
           >
             {$t('signup.continue')}
@@ -239,8 +268,9 @@
             <Turnstile
               bind:this={emailWidget}
               {siteKey}
-              onToken={(value) => (token = value)}
+              onToken={solved}
               onExpire={() => (token = null)}
+              onError={() => (captchaUnavailableCard = 2)}
             />
           {/if}
           <Button
@@ -250,7 +280,8 @@
             data-action="email-continue"
             disabled={token === null ||
               !flow.acceptedTerms ||
-              flow.email.trim() === ''}
+              flow.email.trim() === '' ||
+              flow.finished}
             loading={flow.busy}
           >
             {$t('signup.continue')}
@@ -271,7 +302,7 @@
           <div class="flex flex-col gap-1">
             <h2 class="font-semibold">{$t('signup.codeTitle')}</h2>
             <p class="text-sm text-slate-600 dark:text-zinc-400">
-              {$t('signup.codeSentTo', { email: flow.email })}
+              {$t('signup.codeSentTo', { email: flow.codeSentTo ?? '' })}
             </p>
           </div>
           {@render alert(3)}
@@ -289,7 +320,7 @@
             color="primary"
             size="lg"
             data-action="code-submit"
-            disabled={flow.emailCode.trim().length !== 6}
+            disabled={!flow.canSubmitCode || flow.emailCode.trim().length !== 6}
             loading={flow.busy}
           >
             {$t('signup.createButton')}
@@ -304,14 +335,15 @@
               <Turnstile
                 bind:this={resendWidget}
                 {siteKey}
-                onToken={(value) => (token = value)}
+                onToken={solved}
                 onExpire={() => (token = null)}
+                onError={() => (captchaUnavailableCard = 3)}
               />
             {/if}
             <div class="flex flex-wrap gap-2">
               <Button
                 data-action="resend"
-                disabled={token === null || flow.busy}
+                disabled={token === null || flow.busy || flow.finished}
                 onclick={() => sendCode(resendWidget)}
               >
                 {$t('signup.resend')}
@@ -332,6 +364,8 @@
 
   <p class="text-sm text-center text-slate-600 dark:text-zinc-400">
     {$t('signup.haveAccount')}
-    <a href="/login" class={linkClass}>{$t('signup.logIn')}</a>
+    <a href="/login" data-sveltekit-reload class={linkClass}>
+      {$t('signup.logIn')}
+    </a>
   </p>
 </div>

@@ -16,6 +16,7 @@ export type SignupErrorCode =
   | 'captcha'
   | 'invalidCode'
   | 'expiredCode'
+  | 'expiredTicket'
   | 'rateLimited'
   | 'alreadyRegistered'
   | 'setupIncomplete'
@@ -47,6 +48,8 @@ export interface SignupDeps {
 interface SignupTicket {
   value: string
   verification: 'codeSent' | 'skipped'
+  /** The address the ticket was issued for; createAccount sends this one. */
+  email: string
 }
 
 interface ErrorBody {
@@ -72,7 +75,9 @@ function messageOf(body: ErrorBody): string | undefined {
  * The three-card signup flow: account (handle + password), email with terms
  * and Turnstile, then the emailed code. The account is created only once a
  * ticket is held; a refusal of the handle or password keeps the ticket so
- * fixing card 1 resubmits without a new code.
+ * fixing card 1 resubmits without a new code. A ticket that can never succeed
+ * again (expired, invalid, spent or refused email) is dropped. Once the
+ * account exists the flow is finished and every submit does nothing.
  */
 export class SignupFlow {
   card = $state<SignupCard>(1)
@@ -86,7 +91,12 @@ export class SignupFlow {
   busy = $state(false)
 
   readonly #deps: SignupDeps
-  #ticket: SignupTicket | null = null
+  #ticket = $state<SignupTicket | null>(null)
+  #finished = $state(false)
+  #codeSentTo = $state<string | null>(null)
+  /** The handle the account was created with, once it exists. */
+  #createdHandle: string | null = null
+  #disposed = false
   #availabilityTimer: ReturnType<typeof setTimeout> | undefined
   #availabilityRequest = 0
 
@@ -96,6 +106,36 @@ export class SignupFlow {
 
   get handle(): string {
     return this.username.trim().toLowerCase() + this.#deps.handleSuffix
+  }
+
+  /** True once the account exists; nothing more is submitted. */
+  get finished(): boolean {
+    return this.#finished
+  }
+
+  /** Whether card 3 can submit: a code was sent and nothing is pending. */
+  get canSubmitCode(): boolean {
+    return (
+      this.#ticket?.verification === 'codeSent' && !this.#finished && !this.busy
+    )
+  }
+
+  /**
+   * The address the last code was sent to, which is the one createAccount
+   * sends; kept after the ticket is spent so card 3 still names it.
+   */
+  get codeSentTo(): string | null {
+    return this.#codeSentTo
+  }
+
+  /**
+   * Where the "Log in" link goes after the account exists without a session:
+   * the mobile OAuth start for the created handle in mobile mode, null on web.
+   */
+  get signInUrl(): string | null {
+    const { mobileRedirectUri } = this.#deps
+    if (mobileRedirectUri === null || this.#createdHandle === null) return null
+    return this.#mobileSignInUrl(this.#createdHandle, mobileRedirectUri)
   }
 
   get canContinueAccount(): boolean {
@@ -139,7 +179,7 @@ export class SignupFlow {
   }
 
   async submitAccount(): Promise<void> {
-    if (this.busy || !this.canContinueAccount) return
+    if (this.busy || this.#finished || !this.canContinueAccount) return
     if (this.#ticket === null) {
       this.error = null
       this.card = 2
@@ -149,28 +189,37 @@ export class SignupFlow {
   }
 
   async requestCode(turnstileToken: string): Promise<void> {
-    if (this.busy || !this.acceptedTerms) return
+    if (this.busy || this.#finished || !this.acceptedTerms) return
     await this.#run(async () => {
+      const email = this.email
+      // Cleared as the request starts, so a code typed while it is pending
+      // (the new email can land first) survives the reply.
+      this.emailCode = ''
       let response: Response
       try {
         response = await this.#post('/api/signup/email-code', {
-          email: this.email,
+          email,
           turnstileToken,
         })
       } catch {
+        if (this.#disposed) return true
         this.#fail(this.card, 'generic')
         return false
       }
+      if (this.#disposed) return true
       if (!response.ok) {
         const body = await readError(response)
         if (response.status === 429) this.#fail(this.card, 'rateLimited')
         else if (body.error === 'InvalidEmail') this.#fail(2, 'invalidEmail')
-        else if (body.error === 'InvalidCaptcha') this.#fail(2, 'captcha')
+        else if (body.error === 'InvalidCaptcha')
+          // A failed resend keeps card 3: the code already sent still works.
+          this.#fail(this.card === 3 ? 3 : 2, 'captcha')
         else this.#fail(this.card, 'generic')
         return false
       }
       const body: { signupTicket?: unknown; verification?: unknown } =
         await response.json().catch(() => ({}))
+      if (this.#disposed) return true
       if (
         typeof body.signupTicket !== 'string' ||
         (body.verification !== 'codeSent' && body.verification !== 'skipped')
@@ -181,8 +230,9 @@ export class SignupFlow {
       this.#ticket = {
         value: body.signupTicket,
         verification: body.verification,
+        email,
       }
-      this.emailCode = ''
+      this.#codeSentTo = body.verification === 'codeSent' ? email : null
       this.error = null
       if (body.verification === 'skipped') return this.#createAccount()
       this.card = 3
@@ -191,18 +241,23 @@ export class SignupFlow {
   }
 
   async submitCode(): Promise<void> {
-    if (this.busy || this.#ticket?.verification !== 'codeSent') return
+    if (!this.canSubmitCode) return
     await this.#run(() => this.#createAccount())
   }
 
-  /** Stops a pending availability check; call when the page goes away. */
+  /**
+   * Stops a pending availability check and any continuation of a pending
+   * request; call when the page goes away.
+   */
   dispose(): void {
+    this.#disposed = true
     clearTimeout(this.#availabilityTimer)
     this.#availabilityRequest++
   }
 
   changeEmail(): void {
     this.#ticket = null
+    this.#codeSentTo = null
     this.emailCode = ''
     this.error = null
     this.card = 2
@@ -242,7 +297,7 @@ export class SignupFlow {
     try {
       response = await this.#post('/api/signup/account', {
         handle,
-        email: this.email,
+        email: ticket.email,
         password: this.password,
         acceptedTermsVersion: SIGNUP_TERMS_VERSION,
         signupTicket: ticket.value,
@@ -251,19 +306,27 @@ export class SignupFlow {
           : {}),
       })
     } catch {
+      if (this.#disposed) return true
       this.#fail(this.card, 'generic')
       return false
     }
+    if (this.#disposed) return true
     if (!response.ok) {
-      this.#routeAccountError(
-        response.status,
-        await readError(response),
-        ticket,
-      )
+      const body = await readError(response)
+      if (body.error === 'AccountSetupIncomplete') this.#finish(handle)
+      this.#routeAccountError(response.status, body, ticket)
       return false
     }
+    this.#finish(handle)
     this.error = null
     return this.#signIn(handle)
+  }
+
+  /** The account exists: the ticket is spent and nothing more is sent. */
+  #finish(handle: string): void {
+    this.#finished = true
+    this.#createdHandle = handle
+    this.#ticket = null
   }
 
   #routeAccountError(
@@ -274,22 +337,26 @@ export class SignupFlow {
     if (status === 429) return this.#fail(this.card, 'rateLimited')
     switch (body.error) {
       case 'HandleNotAvailable':
+        this.availability = { state: 'taken' }
         return this.#fail(1, 'handleTaken')
       case 'InvalidHandle':
         return this.#fail(1, 'handleInvalid', messageOf(body))
       case 'WeakPassword':
         return this.#fail(1, 'weakPassword', messageOf(body))
       case 'InvalidEmail':
+        this.#ticket = null
         return this.#fail(2, 'invalidEmail')
       case 'InvalidEmailCode':
         return this.#fail(3, 'invalidCode')
       case 'ExpiredSignupTicket':
       case 'InvalidSignupTicket':
+        // Retrying can never succeed: a new code or a new check is needed.
+        this.#ticket = null
         if (ticket.verification === 'codeSent')
           return this.#fail(3, 'expiredCode')
-        this.#ticket = null
-        return this.#fail(2, 'expiredCode')
+        return this.#fail(2, 'expiredTicket')
       case 'EmailAlreadyRegistered':
+        this.#ticket = null
         return this.#fail(this.card, 'alreadyRegistered')
       case 'AccountSetupIncomplete':
         return this.#fail(this.card, 'setupIncomplete')
@@ -300,11 +367,9 @@ export class SignupFlow {
 
   /** Starts OAuth for the new account; true once navigating away. */
   async #signIn(handle: string): Promise<boolean> {
-    const { mobileRedirectUri, instanceOrigin, instance, redirect } = this.#deps
+    const { mobileRedirectUri, instance, redirect } = this.#deps
     if (mobileRedirectUri !== null) {
-      this.#deps.navigate(
-        `${instanceOrigin}/oauth/mobile/login?handle=${encodeURIComponent(handle)}&redirect_uri=${encodeURIComponent(mobileRedirectUri)}`,
-      )
+      this.#deps.navigate(this.#mobileSignInUrl(handle, mobileRedirectUri))
       return true
     }
     try {
@@ -316,6 +381,7 @@ export class SignupFlow {
       const body: { redirectUrl?: unknown } = response.ok
         ? await response.json()
         : {}
+      if (this.#disposed) return true
       if (typeof body.redirectUrl === 'string') {
         this.#deps.navigate(body.redirectUrl)
         return true
@@ -323,7 +389,12 @@ export class SignupFlow {
     } catch {
       // Falls through: the account exists but sign-in could not start.
     }
+    if (this.#disposed) return true
     this.#fail(this.card, 'setupIncomplete')
     return false
+  }
+
+  #mobileSignInUrl(handle: string, mobileRedirectUri: string): string {
+    return `${this.#deps.instanceOrigin}/oauth/mobile/login?handle=${encodeURIComponent(handle)}&redirect_uri=${encodeURIComponent(mobileRedirectUri)}`
   }
 }

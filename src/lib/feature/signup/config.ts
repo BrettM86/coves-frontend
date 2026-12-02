@@ -1,12 +1,17 @@
 /** Cloudflare's always-pass Turnstile test site key, used only in dev. */
 const TURNSTILE_TEST_SITE_KEY = '1x00000000000000000000AA'
 
-/** The suffix appended to a signup username, always with a leading dot. */
+/**
+ * The suffix appended to a signup username, always with a leading dot. Unset
+ * in dev falls back to the local PDS's handle domain, since a `.coves.social`
+ * handle resolves against production DNS and breaks local identity.
+ */
 export function signupHandleSuffix(
   env: Record<string, string | undefined>,
+  dev: boolean,
 ): string {
   const suffix = env.PUBLIC_HANDLE_SUFFIX?.trim()
-  if (!suffix) return '.coves.social'
+  if (!suffix) return dev ? '.local.coves.dev' : '.coves.social'
   return suffix.startsWith('.') ? suffix : `.${suffix}`
 }
 

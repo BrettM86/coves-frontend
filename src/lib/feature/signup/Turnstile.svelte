@@ -3,6 +3,7 @@
     sitekey: string
     callback: (token: string) => void
     'expired-callback': () => void
+    'error-callback': () => void
   }
 
   interface TurnstileApi {
@@ -18,7 +19,10 @@
     return (window as Window & { turnstile?: TurnstileApi }).turnstile
   }
 
-  /** Resolves once Cloudflare's script has defined `window.turnstile`. */
+  /**
+   * Resolves once Cloudflare's script has defined `window.turnstile`. A script
+   * that fails to load is removed so a later mount appends a fresh one.
+   */
   function loadTurnstile(): Promise<TurnstileApi> {
     const loaded = turnstileApi()
     if (loaded) return Promise.resolve(loaded)
@@ -38,9 +42,10 @@
         if (api) resolve(api)
         else reject(new Error('Turnstile script loaded without its API'))
       })
-      element.addEventListener('error', () =>
-        reject(new Error('Turnstile script failed to load')),
-      )
+      element.addEventListener('error', () => {
+        element.remove()
+        reject(new Error('Turnstile script failed to load'))
+      })
     })
   }
 </script>
@@ -52,9 +57,11 @@
     siteKey: string
     onToken: (token: string) => void
     onExpire?: () => void
+    /** The widget cannot run: blocked script, bad site key or a Cloudflare error. */
+    onError?: () => void
   }
 
-  let { siteKey, onToken, onExpire }: Props = $props()
+  let { siteKey, onToken, onExpire, onError }: Props = $props()
 
   let container: HTMLDivElement
   let api: TurnstileApi | undefined
@@ -66,6 +73,10 @@
 
   onMount(() => {
     let destroyed = false
+    if (siteKey === '') {
+      onError?.()
+      return
+    }
     loadTurnstile()
       .then((loaded) => {
         if (destroyed) return
@@ -74,10 +85,13 @@
           sitekey: siteKey,
           callback: (token) => onToken(token),
           'expired-callback': () => onExpire?.(),
+          'error-callback': () => onError?.(),
         })
       })
       .catch(() => {
-        // Blocked or failed script: no widget renders and onToken never fires.
+        // Blocked script, missing API or a refused render: no widget renders
+        // and onToken never fires, so the page says the check cannot load.
+        if (!destroyed) onError?.()
       })
     return () => {
       destroyed = true

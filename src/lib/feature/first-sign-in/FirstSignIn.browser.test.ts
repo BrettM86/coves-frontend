@@ -354,3 +354,395 @@ describe('FirstSignIn', () => {
     )
   })
 })
+
+function signInWithVerifiedMethods(
+  verifiedMethods: string[] | undefined,
+  viewerDid: string = did,
+): void {
+  mocks.reactive.write('viewer', {
+    type: 'authenticated',
+    did: viewerDid,
+    handle: 'mari.coves.social',
+    ...(verifiedMethods === undefined ? {} : { verifiedMethods }),
+  })
+}
+
+function byTestId<T extends HTMLElement = HTMLElement>(id: string): T | null {
+  return document.querySelector<T>(`[data-testid="${id}"]`)
+}
+
+function required<T extends HTMLElement = HTMLElement>(id: string): T {
+  const element = byTestId<T>(id)
+  if (!element) throw new Error(`Missing [data-testid="${id}"]`)
+  return element
+}
+
+async function click(id: string): Promise<void> {
+  required(id).click()
+  await settle()
+}
+
+async function typeInto(id: string, value: string): Promise<void> {
+  const input = required<HTMLInputElement>(id)
+  input.value = value
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+  await settle()
+}
+
+/** Mounts the flow for the viewer and waits for the given step element. */
+async function openAt(
+  verifiedMethods: string[] | undefined,
+  stepTestId: string,
+): Promise<void> {
+  signInWithVerifiedMethods(verifiedMethods)
+  await mountFirstSignIn()
+  await vi.waitFor(() => expect(byTestId(stepTestId)).not.toBeNull())
+}
+
+/** The kit Modal's corner close button around the first-sign-in dialog. */
+function firstSignInCloseButton(): HTMLButtonElement {
+  const modal = firstSignInDialog()?.closest('[role="dialog"]')
+  const button = modal?.querySelector<HTMLButtonElement>(
+    ':scope > div > button[aria-label]',
+  )
+  if (!button) throw new Error('Missing the first-sign-in modal close button')
+  return button
+}
+
+describe('FirstSignIn email step', () => {
+  it('starts on the email step for an unverified viewer and moves to the profile step after confirming the code', async () => {
+    await openAt([], 'verify-email-send')
+    expect(byTestId('first-sign-in-profile')).toBeNull()
+
+    await click('verify-email-send')
+    await vi.waitFor(() =>
+      expect(mocks.api.requestEmailVerification).toHaveBeenCalled(),
+    )
+    await vi.waitFor(() => expect(byTestId('verify-email-code')).not.toBeNull())
+    await typeInto('verify-email-code', '123456')
+    await click('verify-email-confirm')
+
+    await vi.waitFor(() =>
+      expect(mocks.api.confirmEmailVerification).toHaveBeenCalledWith('123456'),
+    )
+    await vi.waitFor(() =>
+      expect(byTestId('first-sign-in-profile')).not.toBeNull(),
+    )
+  })
+
+  it.each([
+    { label: 'verified email', verifiedMethods: ['email'] },
+    { label: 'no verified-methods list', verifiedMethods: undefined },
+  ])(
+    'starts on the profile step for a viewer with $label',
+    async ({ verifiedMethods }) => {
+      await openAt(verifiedMethods, 'first-sign-in-profile')
+
+      expect(byTestId('verify-email-send')).toBeNull()
+    },
+  )
+
+  it('sends another code from the code step', async () => {
+    await openAt([], 'verify-email-send')
+    await click('verify-email-send')
+    await vi.waitFor(() =>
+      expect(byTestId('verify-email-resend')).not.toBeNull(),
+    )
+
+    await click('verify-email-resend')
+
+    await vi.waitFor(() =>
+      expect(mocks.api.requestEmailVerification).toHaveBeenCalledTimes(2),
+    )
+  })
+
+  it('stays on the email step and shows the error when the code is wrong', async () => {
+    mocks.api.confirmEmailVerification.mockRejectedValue(
+      new XrpcError(400, 'InvalidEmailCode', 'wrong code'),
+    )
+    await openAt([], 'verify-email-send')
+    await click('verify-email-send')
+    await vi.waitFor(() => expect(byTestId('verify-email-code')).not.toBeNull())
+    await typeInto('verify-email-code', '123456')
+
+    await click('verify-email-confirm')
+
+    await vi.waitFor(() =>
+      expect(byTestId('verify-email-error')).not.toBeNull(),
+    )
+    expect(byTestId('first-sign-in-profile')).toBeNull()
+    expect(mocks.api.dismissFirstSignIn).not.toHaveBeenCalled()
+  })
+
+  it('moves to the profile step without recording a dismissal when the email step is skipped', async () => {
+    await openAt([], 'first-sign-in-email-skip')
+
+    await click('first-sign-in-email-skip')
+
+    await vi.waitFor(() =>
+      expect(byTestId('first-sign-in-profile')).not.toBeNull(),
+    )
+    expect(mocks.api.dismissFirstSignIn).not.toHaveBeenCalled()
+  })
+
+  it('refreshes the session after the flow finishes with a verified email', async () => {
+    await openAt([], 'verify-email-send')
+    await click('verify-email-send')
+    await vi.waitFor(() => expect(byTestId('verify-email-code')).not.toBeNull())
+    await typeInto('verify-email-code', '123456')
+    await click('verify-email-confirm')
+    await vi.waitFor(() =>
+      expect(byTestId('first-sign-in-profile')).not.toBeNull(),
+    )
+
+    await click('first-sign-in-skip')
+
+    await vi.waitFor(() =>
+      expect(mocks.invalidate).toHaveBeenCalledWith('app:session'),
+    )
+  })
+})
+
+describe('FirstSignIn profile step', () => {
+  it('saves the entered display name, records the dismissal and closes', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+    await typeInto('first-sign-in-display-name', 'Mari')
+
+    await click('first-sign-in-save')
+
+    await vi.waitFor(() =>
+      expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
+    )
+    expect(mocks.api.updateProfile.mock.calls[0]?.[0]).toStrictEqual({
+      displayName: 'Mari',
+    })
+    await vi.waitFor(() =>
+      expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
+    )
+    await vi.waitFor(() => expect(firstSignInDialog()).toBeNull())
+  })
+
+  it('finishes without a profile update when Save is pressed with nothing entered', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+
+    await click('first-sign-in-save')
+
+    await vi.waitFor(() =>
+      expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
+    )
+    await vi.waitFor(() => expect(firstSignInDialog()).toBeNull())
+    expect(mocks.api.updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('records the dismissal and closes without a profile update when skipped', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+
+    await click('first-sign-in-skip')
+
+    await vi.waitFor(() =>
+      expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
+    )
+    await vi.waitFor(() => expect(firstSignInDialog()).toBeNull())
+    expect(mocks.api.updateProfile).not.toHaveBeenCalled()
+  })
+
+  it('shows the error and stays open without a dismissal when the profile update fails', async () => {
+    mocks.api.updateProfile.mockRejectedValue(
+      new XrpcError(500, 'InternalServerError', 'boom'),
+    )
+    await openAt(['email'], 'first-sign-in-profile')
+    await typeInto('first-sign-in-display-name', 'Mari')
+
+    await click('first-sign-in-save')
+
+    await vi.waitFor(() =>
+      expect(byTestId('first-sign-in-error')).not.toBeNull(),
+    )
+    expect(firstSignInDialog()).not.toBeNull()
+    expect(mocks.api.dismissFirstSignIn).not.toHaveBeenCalled()
+  })
+
+  it('records the dismissal when closed from the modal close button', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+
+    firstSignInCloseButton().click()
+    await settle()
+
+    await vi.waitFor(() =>
+      expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
+    )
+    await vi.waitFor(() => expect(firstSignInDialog()).toBeNull())
+  })
+
+  it('still closes when recording the dismissal fails', async () => {
+    mocks.api.dismissFirstSignIn.mockRejectedValue(
+      new XrpcError(500, 'InternalServerError', 'boom'),
+    )
+    await openAt(['email'], 'first-sign-in-profile')
+
+    await click('first-sign-in-skip')
+
+    await vi.waitFor(() =>
+      expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
+    )
+    await vi.waitFor(() => expect(firstSignInDialog()).toBeNull())
+  })
+
+  it('records no dismissal for the old account when a save finishes after switching accounts', async () => {
+    const save = deferred<object>()
+    mocks.api.getFirstSignIn
+      .mockResolvedValueOnce({ show: true })
+      .mockResolvedValue({ show: false })
+    mocks.api.updateProfile.mockReturnValueOnce(save.promise)
+    await openAt(['email'], 'first-sign-in-profile')
+    await typeInto('first-sign-in-display-name', 'Mari')
+    await click('first-sign-in-save')
+    await vi.waitFor(() =>
+      expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
+    )
+
+    signInWithVerifiedMethods(['email'], `${did}other`)
+    await settle()
+    save.resolve({})
+    await settle()
+
+    expect(mocks.api.dismissFirstSignIn).not.toHaveBeenCalled()
+  })
+
+  describe('avatar', () => {
+    beforeEach(() => {
+      const BrowserURL = URL
+      let objectUrl = 0
+      vi.stubGlobal(
+        'URL',
+        class extends BrowserURL {
+          static createObjectURL = vi.fn(
+            () => `blob:first-sign-in-${++objectUrl}`,
+          )
+          static revokeObjectURL = vi.fn()
+        },
+      )
+      vi.stubGlobal(
+        'ResizeObserver',
+        class {
+          observe() {}
+          unobserve() {}
+          disconnect() {}
+        },
+      )
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    /** Chooses an avatar file and returns the cropper dialog it opens. */
+    async function chooseAvatar(file: File): Promise<HTMLElement> {
+      const input = required<HTMLInputElement>('first-sign-in-avatar-input')
+      Object.defineProperty(input, 'files', {
+        value: [file],
+        configurable: true,
+      })
+      input.dispatchEvent(new Event('change', { bubbles: true }))
+      await settle()
+
+      return await vi.waitFor(() => {
+        const cropDialog = [
+          ...document.querySelectorAll<HTMLElement>('[role="dialog"]'),
+        ].find((dialog) =>
+          dialog
+            .querySelector('h1')
+            ?.textContent?.includes('form.profile.cropAvatar'),
+        )
+        if (!cropDialog) throw new Error('Missing avatar crop dialog')
+        return cropDialog
+      })
+    }
+
+    function cropDialogButton(
+      cropDialog: HTMLElement,
+      label: string,
+    ): HTMLButtonElement {
+      const element = [...cropDialog.querySelectorAll('button')].find(
+        (candidate) => candidate.textContent?.trim() === label,
+      )
+      if (!element) throw new Error(`Missing button: ${label}`)
+      return element
+    }
+
+    /** Applies the crop with the canvas producing the given bytes. */
+    async function applyCrop(
+      cropDialog: HTMLElement,
+      cropped: Blob,
+    ): Promise<void> {
+      const cropSource = cropDialog.querySelector<HTMLImageElement>(
+        'img[alt="form.profile.cropSource"]',
+      )
+      if (!cropSource) throw new Error('Missing crop source image')
+      cropSource.dispatchEvent(new Event('load'))
+
+      const selection = await vi.waitFor(() => {
+        const element = cropDialog.querySelector<
+          HTMLElement & {
+            $toCanvas: () => Promise<{
+              toBlob: (callback: (blob: Blob | null) => void) => void
+            }>
+          }
+        >('cropper-selection')
+        if (!element) throw new Error('Missing crop selection')
+        return element
+      })
+      selection.$toCanvas = vi.fn(async () => ({
+        toBlob: (callback: (blob: Blob | null) => void) => callback(cropped),
+      }))
+
+      cropDialogButton(cropDialog, 'form.profile.applyCrop').click()
+      await vi.waitFor(() => expect(cropDialog.isConnected).toBe(false))
+      await settle()
+    }
+
+    it('saves the cropped avatar, not the chosen file', async () => {
+      await openAt(['email'], 'first-sign-in-profile')
+      const cropDialog = await chooseAvatar(
+        new File(['source-avatar'], 'portrait.png', { type: 'image/png' }),
+      )
+      await applyCrop(
+        cropDialog,
+        new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], {
+          type: 'image/webp',
+        }),
+      )
+
+      await click('first-sign-in-save')
+
+      await vi.waitFor(() =>
+        expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
+      )
+      expect(mocks.api.updateProfile.mock.calls[0]?.[0]).toStrictEqual({
+        avatarBlob: 'UklGRg==',
+        avatarMimeType: 'image/webp',
+      })
+    })
+
+    it('keeps the flow open and drops the avatar when cropping is cancelled', async () => {
+      await openAt(['email'], 'first-sign-in-profile')
+      const cropDialog = await chooseAvatar(
+        new File(['source-avatar'], 'portrait.png', { type: 'image/png' }),
+      )
+
+      cropDialogButton(cropDialog, 'common.cancel').click()
+      await vi.waitFor(() => expect(cropDialog.isConnected).toBe(false))
+      await settle()
+
+      expect(firstSignInDialog()).not.toBeNull()
+      expect(mocks.api.dismissFirstSignIn).not.toHaveBeenCalled()
+
+      await click('first-sign-in-save')
+
+      await vi.waitFor(() =>
+        expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
+      )
+      expect(mocks.api.updateProfile).not.toHaveBeenCalled()
+    })
+  })
+})

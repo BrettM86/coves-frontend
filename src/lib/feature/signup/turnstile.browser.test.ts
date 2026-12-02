@@ -282,3 +282,41 @@ describe('T1 Turnstile script-load path', () => {
     }
   })
 })
+
+describe('R3 a script that loads without window.turnstile', () => {
+  it('R3 calls onError and removes the script', async () => {
+    const onError = vi.fn<() => void>()
+
+    await mountTurnstile({ onError })
+    await vi.waitFor(() => expect(turnstileScripts()).toHaveLength(1))
+    const [failed] = turnstileScripts()
+    failed.dispatchEvent(new Event('load'))
+
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+    expect(failed.isConnected).toBe(false)
+    expect(turnstileScripts()).toEqual([])
+  })
+
+  it('R3 a mount after it appends a fresh script that renders once it loads', async () => {
+    const onError = vi.fn<() => void>()
+    const instance = await mountTurnstile({ onError })
+    await vi.waitFor(() => expect(turnstileScripts()).toHaveLength(1))
+    const [failed] = turnstileScripts()
+    failed.dispatchEvent(new Event('load'))
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+    await svelte.unmount(instance, { outro: false })
+    mounted = undefined
+
+    await mountTurnstile({ siteKey: 'site-key-fresh' })
+
+    await vi.waitFor(() => expect(turnstileScripts()).toHaveLength(1))
+    const [fresh] = turnstileScripts()
+    expect(fresh).not.toBe(failed)
+    const turnstile = fakeTurnstile()
+    vi.stubGlobal('turnstile', turnstile)
+    fresh.dispatchEvent(new Event('load'))
+
+    await vi.waitFor(() => expect(turnstile.render).toHaveBeenCalledOnce())
+    expect(turnstile.render.mock.calls[0][1].sitekey).toBe('site-key-fresh')
+  })
+})

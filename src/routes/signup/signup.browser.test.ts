@@ -694,3 +694,40 @@ describe('signup page test-only gaps', () => {
     expect(action('email-continue')?.disabled).toBe(true)
   })
 })
+
+describe('signup page second review fixes', () => {
+  it.each([
+    [
+      '500 AccountSetupIncomplete',
+      [refusal(500, 'AccountSetupIncomplete')],
+      [],
+    ],
+    [
+      'a failed sign-in after a 200',
+      [created],
+      [refusal(503, 'handle_resolution_failed')],
+    ],
+  ])(
+    'R1 after %s, change-email is disabled and setupIncomplete stays shown',
+    async (_name, accountReplies, loginReplies) => {
+      reply(EMAIL_CODE, codeSent('ticket-1'))
+      reply(LOGIN, ...loginReplies)
+      await mountSignup('http://127.0.0.1:8090/signup')
+      await fillAccountCard('alice')
+      await requestCode()
+      await submitCodeWith(...accountReplies)
+      await vi.waitFor(() =>
+        expect(alertOn('3')?.getAttribute('data-error')).toBe(
+          'setupIncomplete',
+        ),
+      )
+
+      expect(action('change-email')?.disabled).toBe(true)
+      action('change-email')?.click()
+      svelte.flushSync()
+
+      expect(activeCard()).toBe('3')
+      expect(alertOn('3')?.getAttribute('data-error')).toBe('setupIncomplete')
+    },
+  )
+})

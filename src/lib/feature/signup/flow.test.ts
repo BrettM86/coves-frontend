@@ -1273,3 +1273,105 @@ describe('T8 unknown availability reason', () => {
     expect(flow.availability).toEqual({ state: 'unknown' })
   })
 })
+
+describe('R1 a finished flow keeps its recovery state', () => {
+  it.each([
+    [
+      '500 AccountSetupIncomplete',
+      [json(500, { error: 'AccountSetupIncomplete' })],
+    ],
+    [
+      'a failed sign-in after a 200',
+      [created(), json(503, { error: 'handle_resolution_failed' })],
+    ],
+  ] as const)(
+    'R1 after %s, changeEmail does nothing',
+    async (_name, replies) => {
+      const h = setup()
+      await reachCodeCard(h)
+      h.flow.emailCode = '123456'
+      h.net.reply(ACCOUNT, replies[0])
+      if (replies[1]) h.net.reply(LOGIN, replies[1])
+      await h.flow.submitCode()
+      expect(h.flow.error).toEqual({ card: 3, code: 'setupIncomplete' })
+
+      h.flow.changeEmail()
+
+      expect({
+        card: h.flow.card,
+        error: h.flow.error,
+        codeSentTo: h.flow.codeSentTo,
+      }).toEqual({
+        card: 3,
+        error: { card: 3, code: 'setupIncomplete' },
+        codeSentTo: 'alice@example.com',
+      })
+    },
+  )
+})
+
+describe('R2 a resend goes to the address the code was sent to', () => {
+  const emailCodeBodies = (h: Harness) =>
+    h.net.requests
+      .filter((request) => request.url === '/api/signup/email-code')
+      .map((request) => request.body)
+
+  /** Card 3 for alice, with flow.email edited to bob while the code request was pending. */
+  async function reachCodeCardThenEditEmail(h: Harness) {
+    await reachEmailCard(h)
+    const pending = deferred()
+    h.net.reply(EMAIL_CODE, pending.promise)
+    const requesting = h.flow.requestCode('token-1')
+    h.flow.email = 'bob@example.com'
+    pending.answer(codeSent('ticket-1'))
+    await requesting
+    expect(h.flow.card).toBe(3)
+    expect(h.flow.codeSentTo).toBe('alice@example.com')
+  }
+
+  it('R2 a resend from card 3 posts the address the code was sent to', async () => {
+    const h = setup()
+    await reachCodeCardThenEditEmail(h)
+    h.net.reply(EMAIL_CODE, codeSent('ticket-2'))
+
+    await h.flow.requestCode('token-2')
+
+    expect(emailCodeBodies(h)[1]).toEqual({
+      email: 'alice@example.com',
+      turnstileToken: 'token-2',
+    })
+  })
+
+  it('R2 a resend after a dead ticket on card 3 still posts the address the code was sent to', async () => {
+    const h = setup()
+    await reachCodeCardThenEditEmail(h)
+    h.flow.emailCode = '123456'
+    h.net.reply(ACCOUNT, json(400, { error: 'ExpiredSignupTicket' }))
+    await h.flow.submitCode()
+    expect(h.flow.error).toMatchObject({ card: 3, code: 'expiredCode' })
+    h.net.reply(EMAIL_CODE, codeSent('ticket-2'))
+
+    await h.flow.requestCode('token-2')
+
+    expect(emailCodeBodies(h)[1]).toEqual({
+      email: 'alice@example.com',
+      turnstileToken: 'token-2',
+    })
+  })
+
+  it('R2 on card 2, the first request and the one after changeEmail use flow.email', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    h.net.reply(EMAIL_CODE, codeSent('ticket-1'), codeSent('ticket-2'))
+    await h.flow.requestCode('token-1')
+
+    h.flow.changeEmail()
+    h.flow.email = 'bob@example.com'
+    await h.flow.requestCode('token-2')
+
+    expect(emailCodeBodies(h)).toEqual([
+      { email: 'alice@example.com', turnstileToken: 'token-1' },
+      { email: 'bob@example.com', turnstileToken: 'token-2' },
+    ])
+  })
+})

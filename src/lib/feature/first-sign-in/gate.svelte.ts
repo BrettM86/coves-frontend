@@ -28,3 +28,7 @@ export function releaseAfterFirstSignIn(did: string): void {
 export function isHeldForFirstSignIn(did: string): boolean {
   return held.has(did)
 }
+
+export function firstSignInSettled(_did: string): boolean {
+  return false
+}

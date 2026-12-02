@@ -85,6 +85,14 @@ vi.mock('$lib/feature/bluesky-import/dismiss', () => ({
 vi.mock('$lib/feature/feeds/feed.svelte', () => ({
   feeds: { clear: vi.fn() },
 }))
+// The offer alone: the account's first-sign-in check has already settled.
+vi.mock('$lib/feature/first-sign-in/gate.svelte', async (importOriginal) => ({
+  ...(await importOriginal<
+    typeof import('$lib/feature/first-sign-in/gate.svelte')
+  >()),
+  firstSignInSettled: () => true,
+  isHeldForFirstSignIn: () => false,
+}))
 
 const translate = (key: string) => key
 vi.mock('$lib/app/state/i18n', () => ({

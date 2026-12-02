@@ -524,6 +524,7 @@ describe('FirstSignIn profile step', () => {
       expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
     )
     await vi.waitFor(() => expect(firstSignInDialog()).toBeNull())
+    expect(mocks.invalidate).toHaveBeenCalledWith('app:session')
   })
 
   it('finishes without a profile update when Save is pressed with nothing entered', async () => {
@@ -611,6 +612,28 @@ describe('FirstSignIn profile step', () => {
     await settle()
 
     expect(mocks.api.dismissFirstSignIn).not.toHaveBeenCalled()
+  })
+
+  it('ends only the new account flow when the old account dismissal finishes after switching', async () => {
+    const dismiss = deferred<undefined>()
+    mocks.api.dismissFirstSignIn.mockReturnValueOnce(dismiss.promise)
+    await openAt(['email'], 'first-sign-in-profile')
+    await click('first-sign-in-skip')
+    await vi.waitFor(() =>
+      expect(mocks.api.dismissFirstSignIn).toHaveBeenCalledOnce(),
+    )
+
+    signInWithVerifiedMethods(['email'], `${did}other`)
+    await settle()
+    await vi.waitFor(() =>
+      expect(mocks.api.getFirstSignIn).toHaveBeenCalledTimes(2),
+    )
+    await vi.waitFor(() => expect(firstSignInDialog()).not.toBeNull())
+
+    dismiss.resolve(undefined)
+    await settle()
+
+    expect(firstSignInDialog()).not.toBeNull()
   })
 
   describe('avatar', () => {
@@ -748,5 +771,47 @@ describe('FirstSignIn profile step', () => {
       )
       expect(mocks.api.updateProfile).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('FirstSignIn closed with Back while a request is in flight', () => {
+  it('refreshes the session once a confirm still in flight succeeds', async () => {
+    const confirm = deferred<undefined>()
+    mocks.api.confirmEmailVerification.mockReturnValueOnce(confirm.promise)
+    await openAt([], 'verify-email-send')
+    await click('verify-email-send')
+    await vi.waitFor(() => expect(byTestId('verify-email-code')).not.toBeNull())
+    await typeInto('verify-email-code', '123456')
+    await click('verify-email-confirm')
+    await vi.waitFor(() =>
+      expect(mocks.api.confirmEmailVerification).toHaveBeenCalledWith('123456'),
+    )
+
+    window.history.back()
+    await settle()
+    confirm.resolve(undefined)
+
+    await vi.waitFor(() =>
+      expect(mocks.invalidate).toHaveBeenCalledWith('app:session'),
+    )
+  })
+
+  it('refreshes the session once a profile save still in flight succeeds', async () => {
+    const save = deferred<object>()
+    mocks.api.updateProfile.mockReturnValueOnce(save.promise)
+    await openAt(['email'], 'first-sign-in-profile')
+    await typeInto('first-sign-in-display-name', 'Mari')
+    await click('first-sign-in-save')
+    await vi.waitFor(() =>
+      expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
+    )
+
+    window.history.back()
+    await settle()
+    save.resolve({})
+
+    await vi.waitFor(() =>
+      expect(mocks.invalidate).toHaveBeenCalledWith('app:session'),
+    )
   })
 })

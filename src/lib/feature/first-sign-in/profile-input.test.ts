@@ -31,6 +31,25 @@ describe('firstSignInProfileInput', () => {
     })
   })
 
+  it('sends the trimmed display name with the encoded avatar', async () => {
+    const avatarFile = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
+      'avatar.png',
+      { type: 'image/png' },
+    )
+
+    const input = await firstSignInProfileInput({
+      displayName: ' Mari ',
+      avatarFile,
+    })
+
+    expect(input).toStrictEqual({
+      displayName: 'Mari',
+      avatarBlob: 'iVBORw==',
+      avatarMimeType: 'image/png',
+    })
+  })
+
   it('rejects an avatar over 1,000,000 bytes', async () => {
     const avatarFile = new File([new Uint8Array(1_000_001)], 'avatar.png', {
       type: 'image/png',

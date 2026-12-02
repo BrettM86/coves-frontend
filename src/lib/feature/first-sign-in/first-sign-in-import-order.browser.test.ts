@@ -235,8 +235,20 @@ function signIn(verifiedMethods: string[] = ['email']): void {
   })
 }
 
+function navigate(pathname: string): void {
+  mocks.reactive.write('url', new URL(pathname, 'http://localhost'))
+}
+
 async function mountBoth(): Promise<void> {
   const Harness = (await import('./FirstSignInWithImport.test.svelte')).default
+  mounted = client.mount(Harness, { target, intro: false })
+  await settle()
+}
+
+/** Both flows with the import offer mounted before the first-sign-in flow. */
+async function mountImportFirst(): Promise<void> {
+  const Harness = (await import('./ImportBeforeFirstSignIn.test.svelte'))
+    .default
   mounted = client.mount(Harness, { target, intro: false })
   await settle()
 }
@@ -384,5 +396,76 @@ describe('first sign-in before the Bluesky import offer', () => {
     await expectImportOffered()
     await settle()
     expect(importDialog()).not.toBeNull()
+  })
+
+  it('does not check the import offer on /signup before the first-sign-in check has run', async () => {
+    navigate('/signup')
+    signIn()
+    await mountBoth()
+    await settle()
+
+    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
+
+    navigate('/')
+    await settle()
+    await vi.waitFor(() =>
+      expect(byTestId('first-sign-in-dialog')).not.toBeNull(),
+    )
+    await settle()
+    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
+
+    await skipFirstSignIn()
+
+    await expectImportOffered()
+  })
+
+  it('does not check the import offer while the first-sign-in check is pending when the offer is mounted first', async () => {
+    const check = deferred<{ show: boolean }>()
+    mocks.api.getFirstSignIn.mockReturnValueOnce(check.promise)
+    signIn()
+    await mountImportFirst()
+    await settle()
+
+    expect(mocks.api.getFirstSignIn).toHaveBeenCalledOnce()
+    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
+  })
+
+  it('waits for a confirm still in flight when the dialog is closed with Back, then for the session refresh', async () => {
+    const confirm = deferred<undefined>()
+    mocks.api.confirmEmailVerification.mockReturnValueOnce(confirm.promise)
+    const refresh = deferred<undefined>()
+    mocks.invalidate.mockImplementation(async (dependency: string) => {
+      await refresh.promise
+      await sveltekitInvalidate(dependency)
+      if (dependency === 'app:session') signIn(['email'])
+    })
+    signIn([])
+    await mountBoth()
+
+    await vi.waitFor(() => expect(byTestId('verify-email-send')).not.toBeNull())
+    await click('verify-email-send')
+    await vi.waitFor(() => expect(byTestId('verify-email-code')).not.toBeNull())
+    await typeCode('123456')
+    await click('verify-email-confirm')
+    await vi.waitFor(() =>
+      expect(mocks.api.confirmEmailVerification).toHaveBeenCalledWith('123456'),
+    )
+
+    window.history.back()
+    await settle()
+    expect(byTestId('first-sign-in-dialog')).toBeNull()
+    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
+
+    confirm.resolve(undefined)
+    await vi.waitFor(() =>
+      expect(mocks.invalidate).toHaveBeenCalledWith('app:session'),
+    )
+    await settle()
+    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
+
+    refresh.resolve(undefined)
+    await settle()
+
+    await expectImportOffered()
   })
 })

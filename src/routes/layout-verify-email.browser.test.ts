@@ -73,6 +73,9 @@ vi.mock('$lib/feature/shell/SessionRecovery.svelte', () => ({
 vi.mock('$lib/feature/bluesky-import/BlueskyImportOffer.svelte', () => ({
   default: () => {},
 }))
+vi.mock('$lib/feature/first-sign-in/FirstSignIn.svelte', () => ({
+  default: () => {},
+}))
 vi.mock('$lib/feature/shell/SidebarCommunities.svelte', () => ({
   default: () => {},
 }))

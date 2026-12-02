@@ -384,3 +384,16 @@ describe('profile settings acceptance', () => {
     expect(target.textContent).toContain('toast.sessionExpired')
   })
 })
+
+describe('profile settings account deletion link', () => {
+  it('links to the backend-owned /delete-account page with a full document request', async () => {
+    await mountPage({ ...parentData, profile: existingProfile } as PageData)
+
+    const link = target.querySelector<HTMLAnchorElement>(
+      'a[href="/delete-account"]',
+    )
+    expect(link).not.toBeNull()
+    expect(link?.hasAttribute('data-sveltekit-reload')).toBe(true)
+    expect(link?.getAttribute('data-sveltekit-reload')).not.toBe('false')
+  })
+})

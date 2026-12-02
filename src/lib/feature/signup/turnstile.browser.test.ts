@@ -226,3 +226,59 @@ describe('Turnstile failures call onError', () => {
     expect(turnstile.render).not.toHaveBeenCalled()
   })
 })
+
+describe('T1 Turnstile script-load path', () => {
+  it('T1 renders with the site key once the appended script loads', async () => {
+    await mountTurnstile({ siteKey: 'site-key-load' })
+    await vi.waitFor(() => expect(turnstileScripts()).toHaveLength(1))
+    const turnstile = fakeTurnstile()
+    vi.stubGlobal('turnstile', turnstile)
+    expect(turnstile.render).not.toHaveBeenCalled()
+
+    turnstileScripts()[0].dispatchEvent(new Event('load'))
+
+    await vi.waitFor(() => expect(turnstile.render).toHaveBeenCalledOnce())
+    const [element, options] = turnstile.render.mock.calls[0]
+    expect(target.contains(element)).toBe(true)
+    expect(options.sitekey).toBe('site-key-load')
+  })
+
+  it('T1 does not render when unmounted before the script loads', async () => {
+    const instance = await mountTurnstile({})
+    await vi.waitFor(() => expect(turnstileScripts()).toHaveLength(1))
+    await svelte.unmount(instance, { outro: false })
+    mounted = undefined
+    const turnstile = fakeTurnstile()
+    vi.stubGlobal('turnstile', turnstile)
+
+    turnstileScripts()[0].dispatchEvent(new Event('load'))
+    await new Promise((resolve) => setTimeout(resolve, 0))
+
+    expect(turnstile.render).not.toHaveBeenCalled()
+  })
+
+  it('T1 two mounts share one script tag and both render on load', async () => {
+    const Turnstile = (await import('./Turnstile.svelte')).default
+    await mountTurnstile({})
+    const secondTarget = document.createElement('div')
+    document.body.appendChild(secondTarget)
+    const second = svelte.mount(Turnstile, {
+      target: secondTarget,
+      intro: false,
+      props: { siteKey: '1x00000000000000000000AA', onToken: () => {} },
+    })
+    svelte.flushSync()
+    try {
+      await vi.waitFor(() => expect(turnstileScripts()).toHaveLength(1))
+      const turnstile = fakeTurnstile()
+      vi.stubGlobal('turnstile', turnstile)
+      turnstileScripts()[0].dispatchEvent(new Event('load'))
+
+      await vi.waitFor(() => expect(turnstile.render).toHaveBeenCalledTimes(2))
+      expect(turnstileScripts()).toHaveLength(1)
+    } finally {
+      await svelte.unmount(second, { outro: false })
+      secondTarget.remove()
+    }
+  })
+})

@@ -1164,3 +1164,112 @@ describe('F15 InvalidCaptcha on a resend', () => {
     ])
   })
 })
+
+describe('T2 requestCode network failure', () => {
+  it('T2 a rejected email-code request keeps card 2 with generic', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    h.net.reply(EMAIL_CODE, 'reject')
+
+    await h.flow.requestCode('token-1')
+
+    expect(h.flow.card).toBe(2)
+    expect(h.flow.error).toEqual({ card: 2, code: 'generic' })
+    expect(h.flow.busy).toBe(false)
+  })
+})
+
+describe('T3 busy and the in-flight guard', () => {
+  it.each([
+    ['web', null, [created(), loginRedirect()]],
+    ['mobile', 'social.coves:/callback', [created()]],
+  ] as const)(
+    'T3 %s: busy stays true after a successful submit',
+    async (_name, mobileRedirectUri, replies) => {
+      const h = setup({ mobileRedirectUri })
+      await reachCodeCard(h)
+      h.flow.emailCode = '123456'
+      h.net.reply(ACCOUNT, replies[0])
+      if (replies[1]) h.net.reply(LOGIN, replies[1])
+
+      await h.flow.submitCode()
+
+      expect(h.navigate).toHaveBeenCalledOnce()
+      expect(h.flow.busy).toBe(true)
+    },
+  )
+
+  it('T3 busy is false again after a failed submit', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.flow.emailCode = '123456'
+    h.net.reply(ACCOUNT, json(400, { error: 'InvalidEmailCode' }))
+
+    await h.flow.submitCode()
+
+    expect(h.flow.busy).toBe(false)
+  })
+
+  it('T3 a second submitCode while the account reply is held sends one account request', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.flow.emailCode = '123456'
+    const pending = deferred()
+    h.net.reply(ACCOUNT, pending.promise, created())
+    h.net.reply(LOGIN, loginRedirect(), loginRedirect())
+
+    const first = h.flow.submitCode()
+    const second = h.flow.submitCode()
+    pending.answer(created())
+    await Promise.all([first, second])
+
+    expect(accountRequests(h)).toHaveLength(1)
+    expect(h.navigate).toHaveBeenCalledOnce()
+  })
+
+  it('T3 a second requestCode while the email-code reply is held sends one email-code request', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    const pending = deferred()
+    h.net.reply(EMAIL_CODE, pending.promise, codeSent('ticket-2'))
+
+    const first = h.flow.requestCode('token-1')
+    const second = h.flow.requestCode('token-2')
+    pending.answer(codeSent('ticket-1'))
+    await Promise.all([first, second])
+
+    expect(
+      h.net.requests.filter((r) => r.url === '/api/signup/email-code'),
+    ).toHaveLength(1)
+  })
+})
+
+describe('T7 malformed email-code reply', () => {
+  it('T7 a codeSent 200 without a ticket keeps card 2 with generic', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    h.net.reply(EMAIL_CODE, json(200, { verification: 'codeSent' }))
+
+    await h.flow.requestCode('token-1')
+
+    expect(h.flow.card).toBe(2)
+    expect(h.flow.error).toEqual({ card: 2, code: 'generic' })
+    expect(h.flow.canSubmitCode).toBe(false)
+  })
+})
+
+describe('T8 unknown availability reason', () => {
+  it('T8 maps reason reserved to unknown', async () => {
+    const { flow, checkAvailability } = setup()
+    checkAvailability.mockResolvedValue({
+      available: false,
+      reason: 'reserved',
+      message: 'Reserved handle',
+    })
+
+    flow.setUsername('alice')
+    await vi.advanceTimersByTimeAsync(400)
+
+    expect(flow.availability).toEqual({ state: 'unknown' })
+  })
+})

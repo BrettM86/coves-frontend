@@ -656,3 +656,41 @@ describe('signup page review fixes', () => {
     expect(links[0].hasAttribute('data-sveltekit-reload')).toBe(true)
   })
 })
+
+describe('signup page test-only gaps', () => {
+  it.each([
+    ['protocol-relative //evil.example', '%2F%2Fevil.example'],
+    ['absolute https://evil.example', 'https%3A%2F%2Fevil.example'],
+    ['backslash /\\evil.example', '%2F%5Cevil.example'],
+  ])('T4 a %s redirect signs in to / instead', async (_name, redirect) => {
+    reply(EMAIL_CODE, codeSent('ticket-1'))
+    reply(ACCOUNT, created)
+    reply(LOGIN, loginRedirect)
+    await mountSignup(`http://127.0.0.1:8090/signup?redirect=${redirect}`)
+    await fillAccountCard('alice')
+    await requestCode()
+    type('code', '123456')
+    press('code-submit')
+
+    await vi.waitFor(() => expect(navigateDocument).toHaveBeenCalled())
+    expect(requests.find((r) => r.path === '/api/auth/login')?.body).toEqual({
+      handle: 'alice.local.coves.dev',
+      instance: 'http://127.0.0.1:8090',
+      redirect: '/',
+    })
+  })
+
+  it('T5 an expired Turnstile solve disables email-continue', async () => {
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    type('email', 'alice@example.com')
+    field('terms').click()
+    svelte.flushSync()
+    solveTurnstile()
+    expect(action('email-continue')?.disabled).toBe(false)
+
+    turnstileControl('data-turnstile-mock-expire')
+
+    expect(action('email-continue')?.disabled).toBe(true)
+  })
+})

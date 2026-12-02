@@ -296,4 +296,19 @@ describe.each(routes)('POST $path', (route) => {
 
     expect(requests.map((request) => request.url)).toEqual([route.upstreamUrl])
   })
+
+  it.each([
+    { status: 200, kind: 'success' as const },
+    { status: 400, kind: 'error' as const },
+  ])(
+    'T6 answers an upstream $status with Cache-Control: private, no-store',
+    async ({ status, kind }) => {
+      const body = kind === 'success' ? route.successBody : route.errorBody
+      upstream(() => jsonResponse(status, body))
+
+      const response = await route.handler(eventFor(route.path, route.rawBody))
+
+      expect(response.headers.get('cache-control')).toBe('private, no-store')
+    },
+  )
 })

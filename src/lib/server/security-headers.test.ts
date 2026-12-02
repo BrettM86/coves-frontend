@@ -273,6 +273,23 @@ describe('buildContentSecurityPolicy', () => {
     const twice = buildContentSecurityPolicy(once, prod)
     expect(twice).toBe(once)
   })
+
+  it('T9 applied twice with Turnstile lists challenges.cloudflare.com once per directive', () => {
+    const options = { ...prod, turnstile: true }
+    const once = buildContentSecurityPolicy(
+      "script-src 'self' 'nonce-x'",
+      options,
+    )
+    const twice = buildContentSecurityPolicy(once, options)
+    expect(twice).toBe(once)
+    const policy = directives(twice)
+    for (const directive of ['script-src', 'frame-src'])
+      expect(
+        policy[directive]
+          .split(' ')
+          .filter((source) => source === 'https://challenges.cloudflare.com'),
+      ).toHaveLength(1)
+  })
 })
 
 describe('applySecurityHeaders', () => {

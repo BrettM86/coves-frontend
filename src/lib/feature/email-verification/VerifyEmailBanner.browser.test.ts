@@ -518,6 +518,43 @@ describe('VerifyEmailBanner', () => {
       expect(byTestId('verify-email-banner')).toBeNull()
     })
 
+    // Closing while the confirm request is in flight: the dialog is already
+    // closed when the success lands, so the refresh must still run then.
+    it('refreshes the session once when the confirm succeeds after the dialog was closed mid-request, then hides the banner', async () => {
+      refreshMarksVerified(alice)
+      let resolveConfirm: () => void = () => {}
+      mocks.api.confirmEmailVerification.mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          resolveConfirm = resolve
+        }),
+      )
+      signIn(alice, [])
+      await mountBanner()
+      await openAndSend()
+      await typeCode('123456')
+      await click('verify-email-confirm')
+      await vi.waitFor(() =>
+        expect(mocks.api.confirmEmailVerification).toHaveBeenCalledWith(
+          '123456',
+        ),
+      )
+
+      await press(modalCloseButton())
+      expect(dialogShown()).toBe(false)
+      expect(mocks.invalidate).not.toHaveBeenCalled()
+
+      resolveConfirm()
+      await settle()
+
+      await vi.waitFor(() =>
+        expect(mocks.invalidate).toHaveBeenCalledWith('app:session'),
+      )
+      await settle()
+      expect(mocks.invalidate).toHaveBeenCalledTimes(1)
+      expect(dialogShown()).toBe(false)
+      expect(byTestId('verify-email-banner')).toBeNull()
+    })
+
     it('logs a warning when the refresh after closing fails, without an unhandled rejection', async () => {
       const unhandled: unknown[] = []
       const onUnhandled = (reason: unknown) => unhandled.push(reason)

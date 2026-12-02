@@ -11,7 +11,7 @@
   // The session refresh waits until the dialog closes: invalidate resets
   // page.state, which removes the Modal's history entry and closes it before
   // the user sees the done step.
-  let verified = false
+  let verified = $state(false)
 
   const flow = new EmailVerificationFlow({
     request: () => coves().requestEmailVerification(),

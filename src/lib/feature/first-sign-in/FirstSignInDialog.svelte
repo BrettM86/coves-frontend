@@ -12,18 +12,21 @@
   import { ProfileFormError } from '$lib/feature/profile-edit/profile-form'
   import { Button, Modal, TextInput } from '$lib/ui/kit'
   import { Upload } from '$lib/ui/kit/icon'
-  import { onDestroy } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { firstSignInProfileInput } from './profile-input'
 
   interface Props {
     /** The account this flow belongs to. */
     did: string
     open?: boolean
-    /** Called once the flow is over, after any session refresh. */
-    onfinished: () => void
+    /** Called with `did` once the flow is over, after any session refresh. */
+    onfinished: (did: string) => void
   }
 
   let { did, open = $bindable(false), onfinished }: Props = $props()
+  // The parent's prop moves on to the next account once this dialog is torn
+  // down; requests still finishing here belong to the account it opened for.
+  const accountDid = untrack(() => did)
 
   let step = $state<'email' | 'profile'>(
     needsEmailVerification(profile.current) ? 'email' : 'profile',
@@ -39,10 +42,19 @@
   // page.state, which would close the Modal under the user.
   let refreshSession = false
   let finishing = false
+  /** The email confirm or profile save in flight, which finish() waits for. */
+  let pendingRequest: Promise<unknown> | undefined
+
+  function track<T>(request: Promise<T>): Promise<T> {
+    pendingRequest = request
+    return request
+  }
 
   const flow = new EmailVerificationFlow({
     request: () => coves().requestEmailVerification(),
-    confirm: (code) => coves().confirmEmailVerification(code),
+    // onVerified runs before finish() resumes: the flow awaits this promise
+    // before finish() does.
+    confirm: (code) => track(coves().confirmEmailVerification(code)),
     onVerified: () => {
       refreshSession = true
       step = 'profile'
@@ -51,7 +63,7 @@
 
   function belongsToViewer(): boolean {
     const viewer = profile.current
-    return viewer.type === 'authenticated' && viewer.did === did
+    return viewer.type === 'authenticated' && viewer.did === accountDid
   }
 
   onDestroy(() => {
@@ -70,6 +82,7 @@
     if (finishing) return
     finishing = true
     open = false
+    await pendingRequest?.catch(() => {})
     if (!belongsToViewer()) return
     try {
       await coves().dismissFirstSignIn()
@@ -83,7 +96,15 @@
         log.warn('[firstSignIn] session refresh failed', error)
       }
     }
-    onfinished()
+    onfinished(accountDid)
+  }
+
+  async function sendProfile(): Promise<void> {
+    const input = await firstSignInProfileInput({ displayName, avatarFile })
+    // Preparing the avatar is async; the viewer may have switched accounts.
+    if (!input || !belongsToViewer()) return
+    await coves().updateProfile(input)
+    refreshSession = true
   }
 
   async function save(): Promise<void> {
@@ -91,11 +112,7 @@
     saving = true
     saveError = undefined
     try {
-      const input = await firstSignInProfileInput({ displayName, avatarFile })
-      if (input) {
-        await coves().updateProfile(input)
-        refreshSession = true
-      }
+      await track(sendProfile())
     } catch (error) {
       if (!belongsToViewer()) return
       saveError =
@@ -117,7 +134,7 @@
 <Modal
   bind:open
   title={$t('firstSignIn.title')}
-  dismissable={!saving}
+  dismissable={!saving && !flow.busy}
   ondismissed={() => void finish()}
 >
   <div data-testid="first-sign-in-dialog" class="flex flex-col gap-4">

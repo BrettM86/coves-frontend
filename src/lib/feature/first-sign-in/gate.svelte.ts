@@ -2,12 +2,14 @@ import { SvelteSet } from 'svelte/reactivity'
 
 /**
  * Per-account ordering between the first-sign-in flow and the Bluesky import
- * offer. The flow holds an account while its check is pending and until the
- * flow has fully finished; the import offer waits while it is held.
+ * offer. An account is settled once its first-sign-in check has answered
+ * without showing the flow, or the flow has fully finished; the import offer
+ * waits until then.
  */
-const held = new SvelteSet<string>()
+const settled = new SvelteSet<string>()
 /** Accounts already checked in this page lifetime; a reload asks again. */
-const checked = new SvelteSet<string>()
+// eslint-disable-next-line svelte/prefer-svelte-reactivity -- read only inside claimFirstSignInCheck, never reactively
+const checked = new Set<string>()
 
 /** True the first time `did` is claimed in this page lifetime, false after. */
 export function claimFirstSignInCheck(did: string): boolean {
@@ -16,19 +18,11 @@ export function claimFirstSignInCheck(did: string): boolean {
   return true
 }
 
-export function holdForFirstSignIn(did: string): void {
-  held.add(did)
-}
-
 export function releaseAfterFirstSignIn(did: string): void {
-  held.delete(did)
+  settled.add(did)
 }
 
-/** Whether the first-sign-in flow for `did` is still pending or open (reactive). */
-export function isHeldForFirstSignIn(did: string): boolean {
-  return held.has(did)
-}
-
-export function firstSignInSettled(_did: string): boolean {
-  return false
+/** Whether the first-sign-in check for `did` has settled (reactive). */
+export function firstSignInSettled(did: string): boolean {
+  return settled.has(did)
 }

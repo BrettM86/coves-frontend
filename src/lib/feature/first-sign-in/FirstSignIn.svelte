@@ -5,11 +5,7 @@
   import { profile } from '$lib/app/state/auth.svelte'
   import { log } from '$lib/app/util/log'
   import FirstSignInDialog from './FirstSignInDialog.svelte'
-  import {
-    claimFirstSignInCheck,
-    holdForFirstSignIn,
-    releaseAfterFirstSignIn,
-  } from './gate.svelte'
+  import { claimFirstSignInCheck, releaseAfterFirstSignIn } from './gate.svelte'
   import { shouldRunFirstSignInOnPath } from './route'
 
   /** The account the server said to show the flow to, until it finishes. */
@@ -38,7 +34,6 @@
     if (!shouldRunFirstSignInOnPath(page.url.pathname)) return
     const did = viewer.did
     if (!claimFirstSignInCheck(did)) return
-    holdForFirstSignIn(did)
     coves()
       .getFirstSignIn()
       .then(
@@ -76,9 +71,7 @@
     <FirstSignInDialog
       did={flowDid}
       bind:open
-      onfinished={() => {
-        if (flowDid) end(flowDid)
-      }}
+      onfinished={end}
     />
   {/key}
 {/if}

@@ -3,7 +3,7 @@
   import { coves } from '$lib/api/client.svelte'
   import type { BlueskyProfileImportField } from '$lib/api/coves/types'
   import { profile } from '$lib/app/state/auth.svelte'
-  import { isHeldForFirstSignIn } from '$lib/feature/first-sign-in/gate.svelte'
+  import { firstSignInSettled } from '$lib/feature/first-sign-in/gate.svelte'
   import BlueskyImportDialog from './BlueskyImportDialog.svelte'
   import { warnImportFailure } from './failure-log'
   import { shouldOfferOnPath } from './offer-route'
@@ -29,8 +29,8 @@
     if (viewer.type !== 'authenticated') return
     if (!shouldOfferOnPath(page.url.pathname)) return
     const did = viewer.did
-    // The offer waits until the account's first-sign-in flow has finished.
-    if (isHeldForFirstSignIn(did)) return
+    // The offer waits until the account's first-sign-in check has settled.
+    if (!firstSignInSettled(did)) return
     if (!claimAutomaticCheck(did)) return
     coves()
       .getBlueskyProfileImport()

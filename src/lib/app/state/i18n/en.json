@@ -222,7 +222,9 @@
             },
             "deleteAccount": {
                 "deleteContent": "Delete content",
-                "warning": "This will delete ALL of your submissions."
+                "warning": "This will delete ALL of your submissions.",
+                "link": "Delete account",
+                "heading": "Account"
             },
             "languages": {
                 "title": "Languages",
@@ -1625,7 +1627,8 @@
             "handleResolutionFailed": "Couldn’t check your account. Please try again.",
             "invalidHandle": "Enter a valid handle, like jerry.bsky.social.",
             "remoteLogoutFailed": "You were logged out locally, but the server could not revoke your session. For security, you may want to revoke access from your account settings."
-        }
+        },
+        "forgotPasswordHelp": "Forgot your password? Enter your handle, then use “Forgot password” on the sign-in page that opens."
     },
     "signup": {
         "title": "Create account",
@@ -1673,6 +1676,29 @@
             "rateLimited": "Too many attempts. Wait a minute and try again.",
             "alreadyRegistered": "An account already uses this email. Log in instead, or use Forgot password on the sign-in page.",
             "setupIncomplete": "Your account was created, but signing in didn’t finish. Log in to continue.",
+            "generic": "Something went wrong. Try again."
+        }
+    },
+    "emailVerification": {
+        "banner": "Verify your email so you can recover your account if you lose your password.",
+        "verify": "Verify email",
+        "dismiss": "Not now",
+        "title": "Verify your email",
+        "startDescription": "We’ll send a 6-digit code to the email address on your account. The code lasts 15 minutes.",
+        "send": "Send code",
+        "codeLabel": "Code from the email",
+        "confirm": "Confirm",
+        "resend": "Send a new code",
+        "done": "Your email is verified.",
+        "close": "Close",
+        "errors": {
+            "budgetExhausted": "We can’t send more emails right now. Try again tomorrow.",
+            "rateLimited": "Too many attempts. Wait a few minutes and try again.",
+            "invalidCode": "That code isn’t right. Check the email and try again.",
+            "expiredCode": "That code has expired or had too many wrong tries — send a new code.",
+            "notHosted": "Your account isn’t hosted on Coves, so its email can’t be verified here.",
+            "signInAgain": "Your session has ended.",
+            "signInLink": "Log in again",
             "generic": "Something went wrong. Try again."
         }
     }

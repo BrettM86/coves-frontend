@@ -1,3 +1,5 @@
+import { XrpcError } from '$lib/api/coves'
+import { emailVerificationErrorCode } from './errors'
 import type { EmailVerificationErrorCode } from './errors'
 
 export interface EmailVerificationDeps {
@@ -8,6 +10,8 @@ export interface EmailVerificationDeps {
 
 export type EmailVerificationStep = 'start' | 'code' | 'done'
 
+const CODE_PATTERN = /^\d{6}$/
+
 /** Drives the verify-email dialog: send a code, enter it, confirm. */
 export class EmailVerificationFlow {
   step = $state<EmailVerificationStep>('start')
@@ -15,15 +19,56 @@ export class EmailVerificationFlow {
   busy = $state(false)
   error = $state<EmailVerificationErrorCode | null>(null)
 
-  constructor(_deps: EmailVerificationDeps) {}
+  #deps: EmailVerificationDeps
 
-  get canConfirm(): boolean {
-    return false
+  constructor(deps: EmailVerificationDeps) {
+    this.#deps = deps
   }
 
-  async requestCode(): Promise<void> {}
+  get #normalizedCode(): string {
+    return this.code.replace(/\s/g, '')
+  }
 
-  async confirmCode(): Promise<void> {}
+  get canConfirm(): boolean {
+    return CODE_PATTERN.test(this.#normalizedCode)
+  }
 
-  async resend(): Promise<void> {}
+  async requestCode(): Promise<void> {
+    await this.#run(() => this.#deps.request(), 'code')
+  }
+
+  async confirmCode(): Promise<void> {
+    if (!this.canConfirm) return
+    const code = this.#normalizedCode
+    await this.#run(() => this.#deps.confirm(code), 'done')
+  }
+
+  /** Sends a new code from the code step, keeping the user on it. */
+  async resend(): Promise<void> {
+    await this.requestCode()
+  }
+
+  async #run(
+    send: () => Promise<void>,
+    next: EmailVerificationStep,
+  ): Promise<void> {
+    if (this.busy) return
+    this.busy = true
+    this.error = null
+    try {
+      await send()
+      this.#advance(next)
+    } catch (err) {
+      if (err instanceof XrpcError && err.errorName === 'EmailAlreadyVerified')
+        this.#advance('done')
+      else this.error = emailVerificationErrorCode(err)
+    } finally {
+      this.busy = false
+    }
+  }
+
+  #advance(next: EmailVerificationStep): void {
+    this.step = next
+    if (next === 'done') this.#deps.onVerified()
+  }
 }

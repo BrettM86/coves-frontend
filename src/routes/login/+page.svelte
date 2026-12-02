@@ -236,6 +236,12 @@
       {/if}
     </Button>
   </form>
+  <p
+    data-testid="login-forgot-password"
+    class="mt-4 text-sm text-slate-600 dark:text-zinc-400"
+  >
+    {$t('oauth.forgotPasswordHelp')}
+  </p>
   <p class="mt-6 text-sm text-center text-slate-600 dark:text-zinc-400">
     {$t('signup.noAccount')}
     <a

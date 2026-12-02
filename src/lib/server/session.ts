@@ -142,6 +142,7 @@ export function toClientAccount(account: AccountSession): ClientAccount {
     handle: account.handle,
     instance: account.instance,
     avatar: account.avatar,
+    verifiedMethods: account.verifiedMethods,
   }
 }
 
@@ -230,11 +231,24 @@ export function parseApiMeResponse(
     }
   }
 
+  let verifiedMethods: string[] | undefined
+  if (obj.verifiedMethods !== undefined) {
+    if (
+      Array.isArray(obj.verifiedMethods) &&
+      obj.verifiedMethods.every((method) => typeof method === 'string')
+    ) {
+      verifiedMethods = obj.verifiedMethods
+    } else {
+      log.warn('[parseApiMeResponse] Malformed "verifiedMethods" dropped', ctx)
+    }
+  }
+
   return {
     did: obj.did as DID,
     handle: obj.handle as Handle,
     instance,
     sealedToken,
     avatar,
+    verifiedMethods,
   }
 }

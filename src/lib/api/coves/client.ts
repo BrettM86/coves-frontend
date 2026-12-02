@@ -97,6 +97,8 @@ export const NSID = {
   updateProfile: 'social.coves.actor.updateProfile',
   getBlueskyProfileImport: 'social.coves.actor.getBlueskyProfileImport',
   importBlueskyProfile: 'social.coves.actor.importBlueskyProfile',
+  requestEmailVerification: 'social.coves.actor.requestEmailVerification',
+  confirmEmailVerification: 'social.coves.actor.confirmEmailVerification',
   dismissBlueskyProfileImport: 'social.coves.actor.dismissBlueskyProfileImport',
   getActorPosts: 'social.coves.actor.getPosts',
   getActorComments: 'social.coves.actor.getComments',
@@ -229,12 +231,12 @@ export class CovesClient {
     return this.xrpc.procedure(NSID.importBlueskyProfile, input)
   }
 
-  requestEmailVerification(): Promise<void> {
-    return Promise.resolve()
+  async requestEmailVerification(): Promise<void> {
+    await this.xrpc.procedure(NSID.requestEmailVerification)
   }
 
-  confirmEmailVerification(_code: string): Promise<void> {
-    return Promise.resolve()
+  async confirmEmailVerification(code: string): Promise<void> {
+    await this.xrpc.procedure(NSID.confirmEmailVerification, { code })
   }
 
   updateProfile(input: UpdateProfileInput): Promise<UpdateProfileOutput> {

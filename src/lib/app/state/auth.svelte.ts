@@ -673,6 +673,7 @@ export function profileFromSession(
     did: session.account.did,
     handle: session.account.handle,
     avatar: session.account.avatar,
+    verifiedMethods: session.account.verifiedMethods,
   }
 }
 
@@ -700,6 +701,7 @@ export function sessionFromLocals(
       handle: account.handle,
       instance: account.instance,
       avatar: account.avatar,
+      verifiedMethods: account.verifiedMethods,
     },
   }
 }
@@ -735,5 +737,6 @@ function serializeProfile(profileInfo: ProfileInfo): ProfileInfo {
     did: profileInfo.did,
     handle: profileInfo.handle,
     avatar: profileInfo.avatar,
+    verifiedMethods: profileInfo.verifiedMethods,
   }
 }

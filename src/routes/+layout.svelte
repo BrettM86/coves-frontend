@@ -28,6 +28,7 @@
   import Navbar from '$lib/feature/shell/navbar/Navbar.svelte'
   import Sidebar from '$lib/feature/shell/Sidebar.svelte'
   import SessionRecovery from '$lib/feature/shell/SessionRecovery.svelte'
+  import VerifyEmailBanner from '$lib/feature/email-verification/VerifyEmailBanner.svelte'
   import { Button, ModalContainer, toast, ToastContainer } from '$lib/ui/kit'
   import nProgress from 'nprogress'
   import 'nprogress/nprogress.css'
@@ -214,6 +215,7 @@
       id="main"
     >
       <SessionRecovery />
+      <VerifyEmailBanner />
       {@render children?.()}
     </main>
   {/snippet}

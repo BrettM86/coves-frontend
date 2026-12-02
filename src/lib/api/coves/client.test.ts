@@ -1093,39 +1093,41 @@ describe('Bluesky profile import methods', () => {
 // Email verification
 // ---------------------------------------------------------------------------
 
-describe('Email verification methods', () => {
-  interface RecordedRequest {
-    url: string
-    method: string
-    body: string
-  }
+interface RecordedRequest {
+  url: string
+  method: string
+  body: string
+}
 
-  function recordingClient(status: number, responseBody: unknown) {
-    procedureSpy.mockRestore()
-    const requests: RecordedRequest[] = []
-    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const request = new Request(input, init)
-      requests.push({
-        url: request.url,
-        method: request.method,
-        body: await request.text(),
-      })
-      return new Response(JSON.stringify(responseBody), {
-        status,
-        headers: { 'Content-Type': 'application/json' },
-      })
-    }) as typeof fetch
-    const verificationClient = new CovesClient({
-      fetchFn,
-      baseUrl: 'https://api.coves.social',
+/** A client on the real XRPC transport that records each request it sends. */
+function recordingClient(status: number, responseBody: unknown) {
+  querySpy.mockRestore()
+  procedureSpy.mockRestore()
+  const requests: RecordedRequest[] = []
+  const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const request = new Request(input, init)
+    requests.push({
+      url: request.url,
+      method: request.method,
+      body: await request.text(),
     })
-    return { verificationClient, requests }
-  }
+    return new Response(JSON.stringify(responseBody), {
+      status,
+      headers: { 'Content-Type': 'application/json' },
+    })
+  }) as typeof fetch
+  const recordedClient = new CovesClient({
+    fetchFn,
+    baseUrl: 'https://api.coves.social',
+  })
+  return { recordedClient, requests }
+}
 
+describe('Email verification methods', () => {
   it('requestEmailVerification() POSTs social.coves.actor.requestEmailVerification', async () => {
-    const { verificationClient, requests } = recordingClient(200, {})
+    const { recordedClient, requests } = recordingClient(200, {})
 
-    await verificationClient.requestEmailVerification()
+    await recordedClient.requestEmailVerification()
 
     expect(requests.map(({ url, method }) => ({ url, method }))).toEqual([
       {
@@ -1136,9 +1138,9 @@ describe('Email verification methods', () => {
   })
 
   it('confirmEmailVerification() POSTs the code as JSON to social.coves.actor.confirmEmailVerification', async () => {
-    const { verificationClient, requests } = recordingClient(200, {})
+    const { recordedClient, requests } = recordingClient(200, {})
 
-    await verificationClient.confirmEmailVerification('123456')
+    await recordedClient.confirmEmailVerification('123456')
 
     expect(requests).toHaveLength(1)
     expect(requests[0]?.url).toBe(
@@ -1149,13 +1151,62 @@ describe('Email verification methods', () => {
   })
 
   it('confirmEmailVerification() rejects with the XRPC error name from the response', async () => {
-    const { verificationClient } = recordingClient(400, {
+    const { recordedClient } = recordingClient(400, {
       error: 'InvalidEmailCode',
       message: 'The code is not correct',
     })
 
     await expect(
-      verificationClient.confirmEmailVerification('123456'),
+      recordedClient.confirmEmailVerification('123456'),
     ).rejects.toMatchObject({ status: 400, errorName: 'InvalidEmailCode' })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// First sign-in
+// ---------------------------------------------------------------------------
+
+describe('First sign-in methods', () => {
+  it('getFirstSignIn() GETs social.coves.actor.getFirstSignIn and returns the answer', async () => {
+    const { recordedClient, requests } = recordingClient(200, {
+      show: true,
+    })
+
+    const result = await recordedClient.getFirstSignIn()
+
+    expect(requests.map(({ url, method }) => ({ url, method }))).toEqual([
+      {
+        url: 'https://api.coves.social/xrpc/social.coves.actor.getFirstSignIn',
+        method: 'GET',
+      },
+    ])
+    expect(result).toEqual({ show: true })
+  })
+
+  it('dismissFirstSignIn() POSTs social.coves.actor.dismissFirstSignIn', async () => {
+    const { recordedClient, requests } = recordingClient(200, {})
+
+    await recordedClient.dismissFirstSignIn()
+
+    expect(requests.map(({ url, method }) => ({ url, method }))).toEqual([
+      {
+        url: 'https://api.coves.social/xrpc/social.coves.actor.dismissFirstSignIn',
+        method: 'POST',
+      },
+    ])
+  })
+
+  it('getFirstSignIn() rejects with AccountNotFound when the account has no Coves row', async () => {
+    const { recordedClient } = recordingClient(404, {
+      error: 'AccountNotFound',
+    })
+
+    const error = await recordedClient.getFirstSignIn().then(
+      () => undefined,
+      (rejection: unknown) => rejection,
+    )
+
+    expect(error).toBeInstanceOf(XrpcError)
+    expect(error).toMatchObject({ status: 404, errorName: 'AccountNotFound' })
   })
 })

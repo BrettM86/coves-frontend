@@ -239,6 +239,14 @@ export class CovesClient {
     await this.xrpc.procedure(NSID.confirmEmailVerification, { code })
   }
 
+  getFirstSignIn(): Promise<{ show: boolean }> {
+    return Promise.resolve({ show: false })
+  }
+
+  dismissFirstSignIn(): Promise<void> {
+    return Promise.resolve()
+  }
+
   updateProfile(input: UpdateProfileInput): Promise<UpdateProfileOutput> {
     return this.xrpc.procedure(NSID.updateProfile, input)
   }

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import en from '$lib/app/state/i18n/en.json'
 
 const pageState = vi.hoisted(() => ({
   url: new URL('http://127.0.0.1:8090/signup'),
@@ -20,12 +21,8 @@ vi.mock('$app/environment', () => ({
   dev: true,
   version: 'test',
 }))
-vi.mock('$env/dynamic/public', () => ({
-  env: {
-    PUBLIC_INSTANCE_URL: 'http://127.0.0.1:8090',
-    PUBLIC_HANDLE_SUFFIX: '.local.coves.dev',
-  },
-}))
+const publicEnv = vi.hoisted((): Record<string, string | undefined> => ({}))
+vi.mock('$env/dynamic/public', () => ({ env: publicEnv }))
 vi.mock('$app/state', () => ({
   page: {
     get url() {
@@ -153,6 +150,8 @@ beforeEach(async () => {
   )
   availability.check = async () => ({ available: true })
   pageState.url = new URL('http://127.0.0.1:8090/signup')
+  publicEnv.PUBLIC_INSTANCE_URL = 'http://127.0.0.1:8090'
+  publicEnv.PUBLIC_HANDLE_SUFFIX = '.local.coves.dev'
   ;(await import('./turnstile-mock.test.svelte')).resetIssuedTokens()
   navigateDocument = vi.mocked(
     (await import('$lib/feature/signup/navigate')).navigateDocument,
@@ -435,5 +434,225 @@ describe('signup page', () => {
       ).toBe('taken'),
     )
     expect(checked).toEqual(['alice.local.coves.dev'])
+  })
+})
+
+const skipped: Reply = () =>
+  json(200, { signupTicket: 'ticket-1', verification: 'skipped' })
+
+/** The button for an action wherever it is, active card or not. */
+function anyAction(name: string): HTMLButtonElement {
+  const button = target.querySelector<HTMLButtonElement>(
+    `[data-action="${name}"]`,
+  )
+  if (!button) throw new Error(`no [data-action="${name}"]`)
+  return button
+}
+
+function alertOn(card: string): HTMLElement | null {
+  return target.querySelector<HTMLElement>(
+    `section[data-card="${card}"] [role="alert"][data-error]`,
+  )
+}
+
+/** Press a control of the mocked Turnstile widget on the active card. */
+function turnstileControl(attribute: string): void {
+  const control = target.querySelector<HTMLButtonElement>(
+    `section[data-active="true"] [${attribute}]`,
+  )
+  if (!control) throw new Error(`no [${attribute}] on the active card`)
+  control.click()
+  svelte.flushSync()
+}
+
+async function submitCodeWith(...replies: Reply[]): Promise<void> {
+  reply(ACCOUNT, ...replies)
+  type('code', '123456')
+  press('code-submit')
+  await vi.waitFor(() =>
+    expect(
+      requests.filter((r) => r.path === '/api/signup/account').length,
+    ).toBeGreaterThan(0),
+  )
+}
+
+describe('signup page review fixes', () => {
+  it('F1: a dead ticket disables Create with the code typed until a resend', async () => {
+    reply(EMAIL_CODE, codeSent('ticket-1'), codeSent('ticket-2'))
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    await requestCode()
+    await submitCodeWith(refusal(400, 'ExpiredSignupTicket'))
+
+    await vi.waitFor(() =>
+      expect(alertOn('3')?.getAttribute('data-error')).toBe('expiredCode'),
+    )
+    expect(field('code').value).toBe('123456')
+    expect(action('code-submit')?.disabled).toBe(true)
+    expect(alertOn('3')?.textContent).toContain('can no longer be used')
+
+    solveTurnstile()
+    press('resend')
+    await vi.waitFor(() =>
+      expect(
+        requests.filter((r) => r.path === '/api/signup/email-code'),
+      ).toHaveLength(2),
+    )
+    type('code', '654321')
+    await vi.waitFor(() => expect(action('code-submit')?.disabled).toBe(false))
+  })
+
+  it('F2: a dead skipped ticket returns to card 2 with expiredTicket', async () => {
+    reply(EMAIL_CODE, skipped)
+    reply(ACCOUNT, refusal(400, 'ExpiredSignupTicket'))
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    type('email', 'alice@example.com')
+    field('terms').click()
+    svelte.flushSync()
+    solveTurnstile()
+    press('email-continue')
+
+    await vi.waitFor(() =>
+      expect(alertOn('2')?.getAttribute('data-error')).toBe('expiredTicket'),
+    )
+    expect(activeCard()).toBe('2')
+    expect(alertOn('2')?.textContent).toContain('timed out')
+  })
+
+  it('F5: once the account exists every submit button is disabled', async () => {
+    reply(EMAIL_CODE, codeSent('ticket-1'))
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    await requestCode()
+    await submitCodeWith(refusal(500, 'AccountSetupIncomplete'))
+    await vi.waitFor(() =>
+      expect(alertOn('3')?.getAttribute('data-error')).toBe('setupIncomplete'),
+    )
+
+    solveTurnstile()
+
+    expect({
+      account: anyAction('account-continue').disabled,
+      email: anyAction('email-continue').disabled,
+      code: anyAction('code-submit').disabled,
+      resend: anyAction('resend').disabled,
+    }).toEqual({ account: true, email: true, code: true, resend: true })
+  })
+
+  it('F6: card 3 names the email the code was sent to, not a later edit', async () => {
+    reply(EMAIL_CODE, codeSent('ticket-1'))
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    await requestCode()
+
+    const email = target.querySelector<HTMLInputElement>(
+      'section[data-card="2"] input[name="email"]',
+    )
+    if (!email) throw new Error('no email input')
+    email.value = 'mallory@example.com'
+    email.dispatchEvent(new Event('input', { bubbles: true }))
+    svelte.flushSync()
+
+    const card = target.querySelector('section[data-card="3"]')?.textContent
+    expect(card).toContain('alice@example.com')
+    expect(card).not.toContain('mallory@example.com')
+  })
+
+  it('F9: an invalid handle without a server message shows the handleInvalid text', async () => {
+    availability.check = async () => ({ available: false, reason: 'invalid' })
+    await mountSignup('http://127.0.0.1:8090/signup')
+
+    type('username', 'al')
+
+    await vi.waitFor(() =>
+      expect(
+        target.querySelector('[data-availability]')?.getAttribute('data-state'),
+      ).toBe('invalid'),
+    )
+    expect(
+      target.querySelector('[data-availability]')?.textContent?.trim(),
+    ).toBe(en.signup.error.handleInvalid)
+  })
+
+  it('F10: with no PUBLIC_HANDLE_SUFFIX in dev the handle uses the local PDS domain', async () => {
+    delete publicEnv.PUBLIC_HANDLE_SUFFIX
+    await mountSignup('http://127.0.0.1:8090/signup')
+
+    type('username', 'alice')
+
+    expect(
+      target.querySelector('[data-handle-preview]')?.textContent?.trim(),
+    ).toBe('alice.local.coves.dev')
+  })
+
+  it('F11: a Turnstile error on card 2 shows captchaUnavailable', async () => {
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+
+    turnstileControl('data-turnstile-mock-error')
+
+    const alert = alertOn('2')
+    expect(alert?.getAttribute('data-error')).toBe('captchaUnavailable')
+    expect(alert?.textContent).toContain('challenges.cloudflare.com')
+  })
+
+  it('F11: a Turnstile error on the resend widget shows captchaUnavailable on card 3', async () => {
+    reply(EMAIL_CODE, codeSent('ticket-1'))
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    await requestCode()
+
+    turnstileControl('data-turnstile-mock-error')
+
+    const alert = alertOn('3')
+    expect(alert?.getAttribute('data-error')).toBe('captchaUnavailable')
+    expect(alert?.textContent).toContain('challenges.cloudflare.com')
+  })
+
+  it('F13: in mobile mode the setupIncomplete Log in link starts mobile OAuth', async () => {
+    reply(EMAIL_CODE, codeSent('ticket-1'))
+    await mountSignup(
+      'http://127.0.0.1:8090/signup?mobile=1&redirect_uri=social.coves%3A%2Fcallback',
+    )
+    await fillAccountCard('alice')
+    await requestCode()
+    await submitCodeWith(refusal(500, 'AccountSetupIncomplete'))
+
+    await vi.waitFor(() =>
+      expect(alertOn('3')?.getAttribute('data-error')).toBe('setupIncomplete'),
+    )
+    expect(alertOn('3')?.querySelector('a')?.getAttribute('href')).toBe(
+      'http://127.0.0.1:8090/oauth/mobile/login?handle=alice.local.coves.dev&redirect_uri=social.coves%3A%2Fcallback',
+    )
+  })
+  it('F14: changing the card clears a solved Turnstile token', async () => {
+    reply(EMAIL_CODE, codeSent('ticket-1'))
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    await requestCode()
+
+    solveTurnstile()
+    expect(action('resend')?.disabled).toBe(false)
+    press('change-email')
+    await waitForCard('2')
+
+    expect(field('email').value).toBe('alice@example.com')
+    expect(field<HTMLInputElement>('terms').checked).toBe(true)
+    expect(action('email-continue')?.disabled).toBe(true)
+
+    solveTurnstile()
+    expect(action('email-continue')?.disabled).toBe(false)
+  })
+
+  it('F16: the footer Log in link reloads the document', async () => {
+    await mountSignup('http://127.0.0.1:8090/signup')
+
+    const links = [
+      ...target.querySelectorAll<HTMLAnchorElement>('a[href="/login"]'),
+    ].filter((link) => link.closest('section[data-card]') === null)
+
+    expect(links).toHaveLength(1)
+    expect(links[0].hasAttribute('data-sveltekit-reload')).toBe(true)
   })
 })

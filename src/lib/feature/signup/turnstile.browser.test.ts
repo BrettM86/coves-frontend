@@ -24,6 +24,7 @@ interface RenderOptions {
   sitekey: string
   callback?: (token: string) => void
   'expired-callback'?: () => void
+  'error-callback'?: () => void
 }
 
 function fakeTurnstile() {
@@ -56,17 +57,20 @@ afterEach(async () => {
 })
 
 async function mountTurnstile(props: {
+  siteKey?: string
   onToken?: (token: string) => void
   onExpire?: () => void
+  onError?: () => void
 }): Promise<Exports> {
   const Turnstile = (await import('./Turnstile.svelte')).default
   const instance = svelte.mount(Turnstile, {
     target,
     intro: false,
     props: {
-      siteKey: '1x00000000000000000000AA',
+      siteKey: props.siteKey ?? '1x00000000000000000000AA',
       onToken: props.onToken ?? (() => {}),
       onExpire: props.onExpire,
+      onError: props.onError,
     },
   }) as Exports
   mounted = instance
@@ -135,4 +139,90 @@ it('loads the Cloudflare script in explicit-render mode when the API is absent',
       document.querySelector(`script[src="${SCRIPT_SRC}"]`),
     ).not.toBeNull(),
   )
+})
+
+function turnstileScripts(): HTMLScriptElement[] {
+  return [
+    ...document.querySelectorAll<HTMLScriptElement>(
+      `script[src="${SCRIPT_SRC}"]`,
+    ),
+  ]
+}
+
+describe('Turnstile failures call onError', () => {
+  it('when the Cloudflare script fails to load, and removes the failed script', async () => {
+    const onError = vi.fn<() => void>()
+
+    await mountTurnstile({ onError })
+    await vi.waitFor(() => expect(turnstileScripts()).toHaveLength(1))
+    const [failed] = turnstileScripts()
+    failed.dispatchEvent(new Event('error'))
+
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+    expect(failed.isConnected).toBe(false)
+    expect(turnstileScripts()).toEqual([])
+  })
+
+  it('a mount after a failed load appends a fresh script', async () => {
+    const instance = await mountTurnstile({})
+    await vi.waitFor(() => expect(turnstileScripts()).toHaveLength(1))
+    const [failed] = turnstileScripts()
+    failed.dispatchEvent(new Event('error'))
+    await vi.waitFor(() => expect(failed.isConnected).toBe(false))
+    await svelte.unmount(instance, { outro: false })
+    mounted = undefined
+
+    await mountTurnstile({})
+
+    await vi.waitFor(() => expect(turnstileScripts()).toHaveLength(1))
+    expect(turnstileScripts()[0]).not.toBe(failed)
+  })
+
+  it('when the script loads without window.turnstile', async () => {
+    const onError = vi.fn<() => void>()
+
+    await mountTurnstile({ onError })
+    await vi.waitFor(() => expect(turnstileScripts()).toHaveLength(1))
+    turnstileScripts()[0].dispatchEvent(new Event('load'))
+
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+  })
+
+  it('when render throws', async () => {
+    const turnstile = fakeTurnstile()
+    turnstile.render.mockImplementation(() => {
+      throw new Error('invalid sitekey')
+    })
+    vi.stubGlobal('turnstile', turnstile)
+    const onError = vi.fn<() => void>()
+
+    await mountTurnstile({ onError })
+
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+  })
+
+  it("when Cloudflare calls the widget's error-callback", async () => {
+    const turnstile = fakeTurnstile()
+    vi.stubGlobal('turnstile', turnstile)
+    const onError = vi.fn<() => void>()
+
+    await mountTurnstile({ onError })
+    await vi.waitFor(() => expect(turnstile.render).toHaveBeenCalled())
+    const [, options] = turnstile.render.mock.calls[0]
+    expect(onError).not.toHaveBeenCalled()
+    options['error-callback']?.()
+
+    expect(onError).toHaveBeenCalledOnce()
+  })
+
+  it('when the site key is empty, without rendering', async () => {
+    const turnstile = fakeTurnstile()
+    vi.stubGlobal('turnstile', turnstile)
+    const onError = vi.fn<() => void>()
+
+    await mountTurnstile({ siteKey: '', onError })
+
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledOnce())
+    expect(turnstile.render).not.toHaveBeenCalled()
+  })
 })

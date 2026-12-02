@@ -13,12 +13,26 @@ describe('signupHandleSuffix', () => {
       { PUBLIC_HANDLE_SUFFIX: 'example.test' },
       '.example.test',
     ],
-    ['unset', {}, '.coves.social'],
-    ['empty', { PUBLIC_HANDLE_SUFFIX: '' }, '.coves.social'],
-    ['blank', { PUBLIC_HANDLE_SUFFIX: '   ' }, '.coves.social'],
-  ])('%s', (_name, env, expected) => {
-    expect(signupHandleSuffix(env)).toBe(expected)
+  ])('%s wins in dev and production', (_name, env, expected) => {
+    expect([
+      signupHandleSuffix(env, true),
+      signupHandleSuffix(env, false),
+    ]).toEqual([expected, expected])
   })
+
+  it.each([
+    ['unset', {}],
+    ['empty', { PUBLIC_HANDLE_SUFFIX: '' }],
+    ['blank', { PUBLIC_HANDLE_SUFFIX: '   ' }],
+  ])(
+    '%s falls back to the local PDS domain in dev and .coves.social in production',
+    (_name, env) => {
+      expect([
+        signupHandleSuffix(env, true),
+        signupHandleSuffix(env, false),
+      ]).toEqual(['.local.coves.dev', '.coves.social'])
+    },
+  )
 })
 
 describe('turnstileSiteKey', () => {

@@ -11,7 +11,7 @@ interface RecordedRequest {
   body: unknown
 }
 
-type Reply = Response | 'reject'
+type Reply = Response | 'reject' | Promise<Response>
 
 const EMAIL_CODE = 'POST /api/signup/email-code'
 const ACCOUNT = 'POST /api/signup/account'
@@ -63,7 +63,7 @@ function fakeFetch() {
     if (reply === undefined)
       throw new Error(`unexpected request ${method} ${url}`)
     if (reply === 'reject') throw new TypeError('Failed to fetch')
-    return reply
+    return await reply
   })
   const reply = (route: string, ...replies: Reply[]) => {
     queues.set(route, [...(queues.get(route) ?? []), ...replies])
@@ -107,6 +107,23 @@ async function reachCodeCard(h: Harness) {
   h.flow.acceptedTerms = true
   h.net.reply(EMAIL_CODE, codeSent('ticket-1'))
   await h.flow.requestCode('token-1')
+}
+
+/** A reply held back until the test answers it. */
+function deferred() {
+  let answer: (response: Response) => void = () => {}
+  const promise = new Promise<Response>((resolve) => (answer = resolve))
+  return { promise, answer }
+}
+
+const accountRequests = (h: Harness) =>
+  h.net.requests.filter((request) => request.url === '/api/signup/account')
+
+/** Through card 2 with terms accepted; the email-code reply is still queued. */
+async function reachEmailCard(h: Harness) {
+  await fillAccount(h)
+  h.flow.email = 'alice@example.com'
+  h.flow.acceptedTerms = true
 }
 
 beforeEach(() => {
@@ -508,12 +525,12 @@ describe('B4 createAccount error routing', () => {
     [
       '400 ExpiredSignupTicket',
       () => json(400, { error: 'ExpiredSignupTicket' }),
-      'expiredCode',
+      'expiredTicket',
     ],
     [
       '400 InvalidSignupTicket',
       () => json(400, { error: 'InvalidSignupTicket' }),
-      'expiredCode',
+      'expiredTicket',
     ],
     [
       '409 EmailAlreadyRegistered',
@@ -753,5 +770,397 @@ describe('B7 success', () => {
     ])
     expect(h.flow.error).toMatchObject({ card: 3, code: 'setupIncomplete' })
     expect(h.navigate).not.toHaveBeenCalled()
+  })
+})
+
+describe('F1 dead ticket after a code', () => {
+  it('canSubmitCode is true only while a codeSent ticket is held and no request is pending', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    expect(h.flow.canSubmitCode).toBe(false)
+
+    h.net.reply(EMAIL_CODE, codeSent('ticket-1'))
+    await h.flow.requestCode('token-1')
+    expect(h.flow.canSubmitCode).toBe(true)
+
+    const pending = deferred()
+    h.net.reply(ACCOUNT, pending.promise)
+    h.flow.emailCode = '123456'
+    const submitting = h.flow.submitCode()
+    expect(h.flow.busy).toBe(true)
+    expect(h.flow.canSubmitCode).toBe(false)
+
+    pending.answer(json(400, { error: 'InvalidEmailCode' }))
+    await submitting
+    expect(h.flow.canSubmitCode).toBe(true)
+  })
+
+  it('canSubmitCode is false with a skipped ticket', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    const pending = deferred()
+    h.net.reply(EMAIL_CODE, skipped('ticket-1'))
+    h.net.reply(ACCOUNT, pending.promise)
+
+    const requesting = h.flow.requestCode('token-1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(h.flow.canSubmitCode).toBe(false)
+
+    pending.answer(json(400, { error: 'HandleNotAvailable' }))
+    await requesting
+    expect(h.flow.canSubmitCode).toBe(false)
+  })
+
+  it.each(['ExpiredSignupTicket', 'InvalidSignupTicket'])(
+    '%s drops the ticket, stays on card 3 and sends nothing on a second submit',
+    async (error) => {
+      const h = setup()
+      await reachCodeCard(h)
+      h.flow.emailCode = '123456'
+      h.net.reply(ACCOUNT, json(400, { error }))
+
+      await h.flow.submitCode()
+
+      expect(h.flow.card).toBe(3)
+      expect(h.flow.error).toMatchObject({ card: 3, code: 'expiredCode' })
+
+      await h.flow.submitCode()
+
+      expect(accountRequests(h)).toHaveLength(1)
+      expect(h.flow.canSubmitCode).toBe(false)
+    },
+  )
+
+  it('a resend after a dead ticket makes submitCode work with the new ticket', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.flow.emailCode = '123456'
+    h.net.reply(ACCOUNT, json(400, { error: 'ExpiredSignupTicket' }), created())
+    h.net.reply(EMAIL_CODE, codeSent('ticket-2'))
+    h.net.reply(LOGIN, loginRedirect())
+    await h.flow.submitCode()
+
+    await h.flow.requestCode('token-2')
+    expect(h.flow.canSubmitCode).toBe(true)
+    h.flow.emailCode = '654321'
+    await h.flow.submitCode()
+
+    expect(accountRequests(h).map((request) => request.body)).toEqual([
+      expect.objectContaining({
+        signupTicket: 'ticket-1',
+        emailCode: '123456',
+      }),
+      expect.objectContaining({
+        signupTicket: 'ticket-2',
+        emailCode: '654321',
+      }),
+    ])
+    expect(h.navigate).toHaveBeenCalledOnce()
+  })
+})
+
+describe('F3 EmailAlreadyRegistered spends the ticket', () => {
+  it('after a code, a second submitCode or submitAccount sends no account request', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.flow.emailCode = '123456'
+    h.net.reply(ACCOUNT, json(409, { error: 'EmailAlreadyRegistered' }))
+
+    await h.flow.submitCode()
+    expect(h.flow.error).toMatchObject({ card: 3, code: 'alreadyRegistered' })
+
+    await h.flow.submitCode()
+    await h.flow.submitAccount()
+
+    expect(accountRequests(h)).toHaveLength(1)
+    expect(h.flow.card).toBe(2)
+  })
+
+  it('with verification skipped, a following submitAccount goes to card 2 without a request', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    h.net.reply(EMAIL_CODE, skipped('ticket-1'))
+    h.net.reply(ACCOUNT, json(409, { error: 'EmailAlreadyRegistered' }))
+    await h.flow.requestCode('token-1')
+    expect(h.flow.error).toMatchObject({ card: 2, code: 'alreadyRegistered' })
+
+    await h.flow.submitAccount()
+
+    expect(accountRequests(h)).toHaveLength(1)
+    expect(h.flow.card).toBe(2)
+    expect(h.flow.error).toBeNull()
+  })
+})
+
+describe('F4 InvalidEmail from createAccount', () => {
+  it('returns to card 2 and drops the ticket', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.flow.emailCode = '123456'
+    h.net.reply(ACCOUNT, json(400, { error: 'InvalidEmail' }))
+
+    await h.flow.submitCode()
+    expect(h.flow.card).toBe(2)
+    expect(h.flow.error).toMatchObject({ card: 2, code: 'invalidEmail' })
+
+    await h.flow.submitCode()
+    await h.flow.submitAccount()
+
+    expect(accountRequests(h)).toHaveLength(1)
+    expect(h.flow.card).toBe(2)
+    expect(h.flow.canSubmitCode).toBe(false)
+  })
+})
+
+describe('F5 finished', () => {
+  /** Calls every submit with valid input; a finished flow must send nothing. */
+  async function submitEverything(h: Harness) {
+    h.flow.emailCode = '123456'
+    h.flow.acceptedTerms = true
+    await h.flow.submitCode()
+    await h.flow.submitAccount()
+    await h.flow.requestCode('token-9')
+  }
+
+  it('is not finished before the account exists', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+
+    expect(h.flow.finished).toBe(false)
+  })
+
+  it.each([
+    ['web', null, [created(), loginRedirect()]],
+    ['mobile', 'social.coves:/callback', [created()]],
+  ] as const)(
+    '%s: is finished after the account is created',
+    async (_name, mobileRedirectUri, replies) => {
+      const h = setup({ mobileRedirectUri })
+      await reachCodeCard(h)
+      h.flow.emailCode = '123456'
+      h.net.reply(ACCOUNT, replies[0])
+      if (replies[1]) h.net.reply(LOGIN, replies[1])
+
+      await h.flow.submitCode()
+
+      expect(h.flow.finished).toBe(true)
+      expect(h.flow.canSubmitCode).toBe(false)
+    },
+  )
+
+  it('500 AccountSetupIncomplete finishes the flow and later submits send nothing', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.flow.emailCode = '123456'
+    h.net.reply(ACCOUNT, json(500, { error: 'AccountSetupIncomplete' }))
+
+    await h.flow.submitCode()
+    expect(h.flow.error).toMatchObject({ card: 3, code: 'setupIncomplete' })
+    const sent = h.net.requests.length
+
+    await submitEverything(h)
+
+    expect(h.net.requests).toHaveLength(sent)
+    expect(h.flow.finished).toBe(true)
+    expect(h.flow.canSubmitCode).toBe(false)
+  })
+
+  it('a failed sign-in after creation finishes the flow and a retry sends nothing', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.flow.emailCode = '123456'
+    h.net.reply(ACCOUNT, created())
+    h.net.reply(LOGIN, json(503, { error: 'handle_resolution_failed' }))
+
+    await h.flow.submitCode()
+    expect(h.flow.error).toMatchObject({ card: 3, code: 'setupIncomplete' })
+    const sent = h.net.requests.length
+
+    await submitEverything(h)
+
+    expect(h.net.requests).toHaveLength(sent)
+    expect(h.flow.finished).toBe(true)
+  })
+})
+
+describe('F6 the ticket is bound to its email', () => {
+  it('codeSentTo is null until a code is sent, then the requested email', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    expect(h.flow.codeSentTo).toBeNull()
+
+    h.net.reply(EMAIL_CODE, codeSent('ticket-1'))
+    await h.flow.requestCode('token-1')
+    expect(h.flow.codeSentTo).toBe('alice@example.com')
+
+    h.flow.changeEmail()
+    expect(h.flow.codeSentTo).toBeNull()
+  })
+
+  it('an email edited while the code request is pending does not reach createAccount', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    const pending = deferred()
+    h.net.reply(EMAIL_CODE, pending.promise)
+    h.net.reply(ACCOUNT, created())
+    h.net.reply(LOGIN, loginRedirect())
+
+    const requesting = h.flow.requestCode('token-1')
+    h.flow.email = 'mallory@example.com'
+    pending.answer(
+      json(200, { signupTicket: 'ticket-1', verification: 'codeSent' }),
+    )
+    await requesting
+    h.flow.emailCode = '123456'
+    await h.flow.submitCode()
+
+    expect(accountRequests(h).map((request) => request.body)).toEqual([
+      expect.objectContaining({ email: 'alice@example.com' }),
+    ])
+    expect(h.flow.codeSentTo).toBe('alice@example.com')
+  })
+
+  it('with verification skipped, an email edited mid-request does not reach createAccount', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    const pending = deferred()
+    h.net.reply(EMAIL_CODE, pending.promise)
+    h.net.reply(ACCOUNT, created())
+    h.net.reply(LOGIN, loginRedirect())
+
+    const requesting = h.flow.requestCode('token-1')
+    h.flow.email = 'mallory@example.com'
+    pending.answer(
+      json(200, { signupTicket: 'ticket-1', verification: 'skipped' }),
+    )
+    await requesting
+
+    expect(accountRequests(h).map((request) => request.body)).toEqual([
+      expect.objectContaining({ email: 'alice@example.com' }),
+    ])
+  })
+
+  it('an email edited after the code was sent does not reach createAccount', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.net.reply(ACCOUNT, created())
+    h.net.reply(LOGIN, loginRedirect())
+
+    h.flow.email = 'mallory@example.com'
+    h.flow.emailCode = '123456'
+    await h.flow.submitCode()
+
+    expect(accountRequests(h).map((request) => request.body)).toEqual([
+      expect.objectContaining({ email: 'alice@example.com' }),
+    ])
+  })
+})
+
+describe('F7 dispose stops pending continuations', () => {
+  it('while a skipped email-code request is pending, no account request follows', async () => {
+    const h = setup()
+    await reachEmailCard(h)
+    const pending = deferred()
+    h.net.reply(EMAIL_CODE, pending.promise)
+    h.net.reply(ACCOUNT, created())
+    h.net.reply(LOGIN, loginRedirect())
+
+    const requesting = h.flow.requestCode('token-1')
+    h.flow.dispose()
+    pending.answer(skipped('ticket-1'))
+    await requesting
+
+    expect(accountRequests(h)).toEqual([])
+    expect(h.navigate).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['web', null],
+    ['mobile', 'social.coves:/callback'],
+  ] as const)(
+    '%s: while the account request is pending, nothing navigates',
+    async (_name, mobileRedirectUri) => {
+      const h = setup({ mobileRedirectUri })
+      await reachCodeCard(h)
+      const pending = deferred()
+      h.net.reply(ACCOUNT, pending.promise)
+      h.net.reply(LOGIN, loginRedirect())
+      h.flow.emailCode = '123456'
+
+      const submitting = h.flow.submitCode()
+      h.flow.dispose()
+      pending.answer(created())
+      await submitting
+
+      expect(h.net.requests.map((request) => request.url)).not.toContain(
+        '/api/auth/login',
+      )
+      expect(h.navigate).not.toHaveBeenCalled()
+    },
+  )
+})
+
+describe('F8 HandleNotAvailable from createAccount', () => {
+  it('marks the handle taken', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.flow.emailCode = '123456'
+    h.net.reply(ACCOUNT, json(400, { error: 'HandleNotAvailable' }))
+
+    await h.flow.submitCode()
+
+    expect(h.flow.availability).toEqual({ state: 'taken' })
+  })
+})
+
+describe('F13 sign-in link after setupIncomplete', () => {
+  it('web: signInUrl is null', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.flow.emailCode = '123456'
+    h.net.reply(ACCOUNT, json(500, { error: 'AccountSetupIncomplete' }))
+
+    await h.flow.submitCode()
+
+    expect(h.flow.signInUrl).toBeNull()
+  })
+
+  it('mobile: signInUrl is the mobile OAuth start for the created handle', async () => {
+    const h = setup({ mobileRedirectUri: 'social.coves:/callback' })
+    await reachCodeCard(h)
+    h.flow.emailCode = '123456'
+    h.net.reply(ACCOUNT, json(500, { error: 'AccountSetupIncomplete' }))
+
+    await h.flow.submitCode()
+
+    expect(h.flow.error).toMatchObject({ code: 'setupIncomplete' })
+    expect(h.flow.signInUrl).toBe(
+      'https://coves.example/oauth/mobile/login?handle=alice.coves.social&redirect_uri=social.coves%3A%2Fcallback',
+    )
+  })
+})
+
+describe('F15 InvalidCaptcha on a resend', () => {
+  it('keeps card 3 with captcha and the held ticket still works', async () => {
+    const h = setup()
+    await reachCodeCard(h)
+    h.net.reply(EMAIL_CODE, json(403, { error: 'InvalidCaptcha' }))
+    h.net.reply(ACCOUNT, created())
+    h.net.reply(LOGIN, loginRedirect())
+
+    await h.flow.requestCode('token-2')
+
+    expect(h.flow.card).toBe(3)
+    expect(h.flow.error).toMatchObject({ card: 3, code: 'captcha' })
+
+    h.flow.emailCode = '123456'
+    await h.flow.submitCode()
+
+    expect(accountRequests(h).map((request) => request.body)).toEqual([
+      expect.objectContaining({
+        signupTicket: 'ticket-1',
+        emailCode: '123456',
+      }),
+    ])
   })
 })

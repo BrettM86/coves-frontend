@@ -3,6 +3,7 @@ import {
   createMockEvent,
   type MockRequestEvent,
 } from '$lib/test-utils/request-event'
+import { log } from '$lib/server/log'
 import { POST as postEmailCode } from './email-code/+server'
 import { POST as postAccount } from './account/+server'
 
@@ -91,8 +92,31 @@ function eventFor(path: string, rawBody: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
   delete publicEnv.PUBLIC_INTERNAL_INSTANCE
+  publicEnv.PUBLIC_INSTANCE_URL = 'http://appview.test'
 })
+
+/** Every argument of every call, as text, to search for leaked values. */
+function loggedText(spy: { mock: { calls: unknown[][] } }): string {
+  return spy.mock.calls
+    .flat()
+    .map((argument) =>
+      argument instanceof Error
+        ? `${argument.name}: ${argument.message} ${argument.stack ?? ''}`
+        : JSON.stringify(argument),
+    )
+    .join('\n')
+}
+
+/** Values from the signup bodies that must never reach a log line. */
+const SECRETS = [
+  'alice@example.test',
+  'hunter22',
+  'ticket-1',
+  '123456',
+  'tok-1',
+]
 
 describe.each(routes)('POST $path', (route) => {
   it('posts the raw body to the AppView with JSON content type and the client address', async () => {
@@ -163,5 +187,113 @@ describe.each(routes)('POST $path', (route) => {
 
     expect(response.status).toBe(502)
     expect(await response.json()).toEqual({ error: 'UpstreamFailure' })
+  })
+  it('in production refuses a plaintext upstream without contacting it, logging once', async () => {
+    vi.stubEnv('PROD', true)
+    const requests = upstream(() => jsonResponse(200, route.successBody))
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    const response = await route.handler(eventFor(route.path, route.rawBody))
+
+    expect(requests).toEqual([])
+    expect(response.status).toBe(502)
+    expect(await response.json()).toEqual({ error: 'UpstreamFailure' })
+    expect(error).toHaveBeenCalledOnce()
+    for (const secret of SECRETS)
+      expect(loggedText(error)).not.toContain(secret)
+  })
+
+  it('answers 500 InternalServerError and logs when no upstream is configured', async () => {
+    delete publicEnv.PUBLIC_INSTANCE_URL
+    const requests = upstream(() => jsonResponse(200, route.successBody))
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    const response = await route.handler(eventFor(route.path, route.rawBody))
+
+    expect(requests).toEqual([])
+    expect(response.status).toBe(500)
+    expect(await response.json()).toEqual({ error: 'InternalServerError' })
+    expect(error).toHaveBeenCalled()
+  })
+
+  it('gives the upstream fetch a 30 s timeout', async () => {
+    const signals = new Map<number, AbortSignal>()
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((milliseconds) => {
+      const signal = new AbortController().signal
+      signals.set(milliseconds, signal)
+      return signal
+    })
+    const init = vi.fn<(init?: RequestInit) => void>()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, options?: RequestInit) => {
+        init(options)
+        return jsonResponse(200, route.successBody)
+      }),
+    )
+
+    await route.handler(eventFor(route.path, route.rawBody))
+
+    expect(signals.get(30_000)).toBeInstanceOf(AbortSignal)
+    expect(init.mock.calls[0]?.[0]?.signal).toBe(signals.get(30_000))
+  })
+
+  it('answers 504 UpstreamTimeout when the AppView times out', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() =>
+        Promise.reject(
+          new DOMException('The operation timed out.', 'TimeoutError'),
+        ),
+      ),
+    )
+    vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    const response = await route.handler(eventFor(route.path, route.rawBody))
+
+    expect(response.status).toBe(504)
+    expect(await response.json()).toEqual({ error: 'UpstreamTimeout' })
+  })
+
+  it('logs a network failure with the procedure name and none of the body', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => Promise.reject(new TypeError('fetch failed'))),
+    )
+    const error = vi.spyOn(log, 'error').mockImplementation(() => {})
+
+    const response = await route.handler(eventFor(route.path, route.rawBody))
+
+    expect(response.status).toBe(502)
+    expect(error).toHaveBeenCalledOnce()
+    const procedure = route.upstreamUrl.slice(
+      route.upstreamUrl.lastIndexOf('/') + 1,
+    )
+    expect(loggedText(error)).toContain(procedure)
+    for (const secret of SECRETS)
+      expect(loggedText(error)).not.toContain(secret)
+  })
+  it('refuses upstream redirects', async () => {
+    const init = vi.fn<(init?: RequestInit) => void>()
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_input: RequestInfo | URL, options?: RequestInit) => {
+        init(options)
+        return jsonResponse(200, route.successBody)
+      }),
+    )
+
+    await route.handler(eventFor(route.path, route.rawBody))
+
+    expect(init.mock.calls[0]?.[0]?.redirect).toBe('error')
+  })
+
+  it('calls a trailing-slash upstream without a double slash', async () => {
+    publicEnv.PUBLIC_INSTANCE_URL = 'http://appview.test/'
+    const requests = upstream(() => jsonResponse(200, route.successBody))
+
+    await route.handler(eventFor(route.path, route.rawBody))
+
+    expect(requests.map((request) => request.url)).toEqual([route.upstreamUrl])
   })
 })

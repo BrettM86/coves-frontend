@@ -8,14 +8,16 @@
 </script>
 
 <script lang="ts">
-  // Stand-in for $lib/feature/signup/Turnstile.svelte in page tests: a button
-  // that hands the page the next token, token-1, token-2, ...
-  // Only onToken is used; the page's siteKey and onExpire are ignored.
+  // Stand-in for $lib/feature/signup/Turnstile.svelte in page tests: a solve
+  // button that hands the page the next token, token-1, token-2, ..., plus
+  // buttons that fire the widget's onExpire and onError. siteKey is ignored.
   interface Props {
     onToken: (token: string) => void
+    onExpire?: () => void
+    onError?: () => void
   }
 
-  let { onToken }: Props = $props()
+  let { onToken, onExpire, onError }: Props = $props()
 
   export function reset(): void {}
 </script>
@@ -29,4 +31,10 @@
   }}
 >
   solve
+</button>
+<button type="button" data-turnstile-mock-expire onclick={() => onExpire?.()}>
+  expire
+</button>
+<button type="button" data-turnstile-mock-error onclick={() => onError?.()}>
+  error
 </button>

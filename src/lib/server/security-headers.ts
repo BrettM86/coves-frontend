@@ -42,6 +42,9 @@ export interface SecurityHeaderOptions {
   readonly turnstile?: boolean
 }
 
+/** Cloudflare Turnstile's script and iframe origin. */
+const TURNSTILE_ORIGIN = 'https://challenges.cloudflare.com'
+
 const HTTP_SCHEMES = new Set(['http:', 'https:'])
 
 /**
@@ -119,7 +122,7 @@ export function buildContentSecurityPolicy(
   options: SecurityHeaderOptions,
 ): string {
   const policy = parsePolicy(existing)
-  const { dev, secure, instanceOrigin, videoOrigins } = options
+  const { dev, secure, instanceOrigin, videoOrigins, turnstile } = options
 
   const set = (name: string, sources: readonly string[]): void => {
     policy.set(name, sources.join(' '))
@@ -163,7 +166,15 @@ export function buildContentSecurityPolicy(
     'connect-src',
     unique(["'self'", instanceOrigin, ...(dev ? ['ws:', 'wss:'] : [])]),
   )
-  set('frame-src', [...EMBED_FRAME_ORIGINS])
+  set('frame-src', [
+    ...EMBED_FRAME_ORIGINS,
+    ...(turnstile ? [TURNSTILE_ORIGIN] : []),
+  ])
+  // script-src is Kit's (nonce); only append, never replace.
+  const scriptSources = policy.get('script-src')
+  if (turnstile && scriptSources !== undefined) {
+    set('script-src', unique([...scriptSources.split(' '), TURNSTILE_ORIGIN]))
+  }
   if (secure) policy.set('upgrade-insecure-requests', '')
   else policy.delete('upgrade-insecure-requests')
 

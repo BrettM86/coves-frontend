@@ -1,4 +1,4 @@
-/** Full-page navigation used by the signup flow. RED compile stub. */
+/** Full-page navigation used by the signup flow. */
 export function navigateDocument(url: string): void {
-  void url
+  window.location.assign(url)
 }

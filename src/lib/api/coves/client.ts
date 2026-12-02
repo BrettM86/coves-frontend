@@ -92,6 +92,7 @@ export const NSID = {
   createVote: 'social.coves.feed.vote.create',
   deleteVote: 'social.coves.feed.vote.delete',
   getProfile: 'social.coves.actor.getProfile',
+  checkHandleAvailability: 'social.coves.actor.checkHandleAvailability',
   getViewerAuthority: 'social.coves.actor.getViewerAuthority',
   updateProfile: 'social.coves.actor.updateProfile',
   getBlueskyProfileImport: 'social.coves.actor.getBlueskyProfileImport',
@@ -178,9 +179,9 @@ export class CovesClient {
   }
 
   checkHandleAvailability(
-    _params: CheckHandleAvailabilityParams,
+    params: CheckHandleAvailabilityParams,
   ): Promise<CheckHandleAvailabilityOutput> {
-    throw new Error('not implemented')
+    return this.xrpc.query(NSID.checkHandleAvailability, params)
   }
 
   // Comments

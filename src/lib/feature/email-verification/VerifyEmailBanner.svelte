@@ -30,6 +30,13 @@
       !storedDismissal(did),
   )
 
+  // The dialog belongs to the account that opened it; switching accounts
+  // closes it so the next account never sees it pop open.
+  $effect.pre(() => {
+    void did
+    open = false
+  })
+
   function dismiss(): void {
     if (!did) return
     dismissedHere = [...dismissedHere, did]
@@ -69,8 +76,9 @@
   </div>
 {/if}
 
-<!-- Outside the banner so the done step stays on screen after the refreshed
-     session hides the banner; keyed so a flow never carries across accounts. -->
+<!-- Outside the banner so the done step stays on screen if another session
+     refresh hides the banner while it is open; keyed so a flow never carries
+     across accounts. -->
 {#key did}
   {#if did}
     <VerifyEmailDialog bind:open />

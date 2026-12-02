@@ -22,8 +22,8 @@ export function emailVerificationErrorCode(
   err: unknown,
 ): EmailVerificationErrorCode {
   if (!(err instanceof XrpcError)) return 'generic'
-  const named = BY_ERROR_NAME[err.errorName]
-  if (named) return named
+  if (Object.hasOwn(BY_ERROR_NAME, err.errorName))
+    return BY_ERROR_NAME[err.errorName]
   if (err.status === 401) return 'signInAgain'
   // The rate limiter can answer 429 without an XRPC error body.
   if (err.status === 429) return 'rateLimited'

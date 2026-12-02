@@ -1,6 +1,18 @@
-import { describe, expect, it, vi } from 'vitest'
+import { inspect } from 'node:util'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { XrpcError } from '$lib/api/coves'
 import { EmailVerificationFlow } from './flow.svelte'
+
+const logError = vi.hoisted(() => vi.fn())
+const logWarn = vi.hoisted(() => vi.fn())
+vi.mock('$lib/app/util/log', () => ({
+  log: { error: logError, warn: logWarn },
+}))
+
+beforeEach(() => {
+  logError.mockReset()
+  logWarn.mockReset()
+})
 
 function setup() {
   const request = vi.fn<() => Promise<void>>(async () => {})
@@ -189,5 +201,94 @@ describe('EmailVerificationFlow — resending', () => {
     expect(request).toHaveBeenCalledTimes(2)
     expect(flow.error).toBeNull()
     expect(flow.step).toBe('code')
+  })
+})
+
+describe('EmailVerificationFlow — logging unexpected failures', () => {
+  const TYPED_CODE = '482913'
+
+  /** Everything handed to log.warn, rendered so nested values are searchable. */
+  function loggedText(): string {
+    return inspect(logWarn.mock.calls, { depth: 10 })
+  }
+
+  it('warns once when sending a code fails with a network error', async () => {
+    const { flow, request } = setup()
+    request.mockRejectedValueOnce(new TypeError('fetch failed'))
+
+    await flow.requestCode()
+
+    expect(flow.error).toBe('generic')
+    expect(logWarn).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns once when sending a code fails with an unexpected server error', async () => {
+    const { flow, request } = setup()
+    request.mockRejectedValueOnce(
+      new XrpcError(500, 'InternalServerError', 'server broke'),
+    )
+
+    await flow.requestCode()
+
+    expect(flow.error).toBe('generic')
+    expect(logWarn).toHaveBeenCalledTimes(1)
+  })
+
+  it('warns once on an unexpected confirm failure without logging the typed code', async () => {
+    const { flow, confirm } = await atCodeStep()
+    confirm.mockRejectedValueOnce(
+      new XrpcError(500, 'InternalServerError', 'server broke'),
+    )
+    flow.code = TYPED_CODE
+
+    await flow.confirmCode()
+
+    expect(flow.error).toBe('generic')
+    expect(logWarn).toHaveBeenCalledTimes(1)
+    expect(loggedText()).not.toContain(TYPED_CODE)
+  })
+
+  it('warns once on a confirm network error without logging the typed code', async () => {
+    const { flow, confirm } = await atCodeStep()
+    confirm.mockRejectedValueOnce(new TypeError('fetch failed'))
+    flow.code = TYPED_CODE
+
+    await flow.confirmCode()
+
+    expect(flow.error).toBe('generic')
+    expect(logWarn).toHaveBeenCalledTimes(1)
+    expect(loggedText()).not.toContain(TYPED_CODE)
+  })
+
+  it.each([
+    { status: 400, errorName: 'InvalidEmailCode' },
+    { status: 400, errorName: 'ExpiredEmailCode' },
+    { status: 429, errorName: 'RateLimitExceeded' },
+  ])(
+    'does not log a confirm failure the dialog explains ($errorName)',
+    async ({ status, errorName }) => {
+      const { flow, confirm } = await atCodeStep()
+      confirm.mockRejectedValueOnce(new XrpcError(status, errorName, 'known'))
+      flow.code = TYPED_CODE
+
+      await flow.confirmCode()
+
+      expect(flow.error).not.toBe('generic')
+      expect(logWarn).not.toHaveBeenCalled()
+      expect(logError).not.toHaveBeenCalled()
+    },
+  )
+
+  it('does not log a send failure the dialog explains (EmailBudgetExhausted)', async () => {
+    const { flow, request } = setup()
+    request.mockRejectedValueOnce(
+      new XrpcError(429, 'EmailBudgetExhausted', 'budget spent'),
+    )
+
+    await flow.requestCode()
+
+    expect(flow.error).toBe('budgetExhausted')
+    expect(logWarn).not.toHaveBeenCalled()
+    expect(logError).not.toHaveBeenCalled()
   })
 })

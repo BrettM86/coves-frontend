@@ -1,4 +1,5 @@
 import { XrpcError } from '$lib/api/coves'
+import { log } from '$lib/app/util/log'
 import { emailVerificationErrorCode } from './errors'
 import type { EmailVerificationErrorCode } from './errors'
 
@@ -61,7 +62,19 @@ export class EmailVerificationFlow {
     } catch (err) {
       if (err instanceof XrpcError && err.errorName === 'EmailAlreadyVerified')
         this.#advance('done')
-      else this.error = emailVerificationErrorCode(err)
+      else {
+        const code = emailVerificationErrorCode(err)
+        // Unexplained failures are logged; never log the typed code.
+        if (code === 'generic')
+          log.warn(
+            '[emailVerification] request failed',
+            err,
+            err instanceof XrpcError
+              ? { status: err.status, errorName: err.errorName }
+              : undefined,
+          )
+        this.error = code
+      }
     } finally {
       this.busy = false
     }

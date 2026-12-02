@@ -1,24 +1,33 @@
 <script lang="ts">
   import { invalidate } from '$app/navigation'
   import { coves } from '$lib/api/client.svelte'
-  import { profile } from '$lib/app/state/auth.svelte'
   import { t } from '$lib/app/state/i18n'
+  import { log } from '$lib/app/util/log'
   import { Button, Modal, TextInput } from '$lib/ui/kit'
   import { EmailVerificationFlow } from './flow.svelte'
 
   let { open = $bindable(false) }: { open?: boolean } = $props()
 
+  // The session refresh waits until the dialog closes: invalidate resets
+  // page.state, which removes the Modal's history entry and closes it before
+  // the user sees the done step.
+  let verified = false
+
   const flow = new EmailVerificationFlow({
     request: () => coves().requestEmailVerification(),
     confirm: (code) => coves().confirmEmailVerification(code),
-    onVerified: () => void invalidate('app:session'),
+    onVerified: () => {
+      verified = true
+    },
   })
 
-  // An expired session already shows the recovery banner; repeating it here
-  // would only say the same thing twice.
-  const error = $derived(
-    flow.error === 'signInAgain' && profile.sessionExpired ? null : flow.error,
-  )
+  $effect(() => {
+    if (open || !verified) return
+    verified = false
+    invalidate('app:session').catch((error: unknown) =>
+      log.warn('[emailVerification] session refresh failed', error),
+    )
+  })
 </script>
 
 <Modal bind:open title={$t('emailVerification.title')}>
@@ -62,14 +71,14 @@
       </form>
     {/if}
 
-    {#if error}
+    {#if flow.error}
       <p
         data-testid="verify-email-error"
         role="alert"
         class="text-sm text-red-600 dark:text-red-400"
       >
-        {$t(`emailVerification.errors.${error}`)}
-        {#if error === 'signInAgain'}
+        {$t(`emailVerification.errors.${flow.error}`)}
+        {#if flow.error === 'signInAgain'}
           <a href="/login" class="font-medium underline">
             {$t('emailVerification.errors.signInLink')}
           </a>

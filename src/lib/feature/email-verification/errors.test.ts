@@ -30,6 +30,21 @@ describe('emailVerificationErrorCode', () => {
     },
   )
 
+  it.each([
+    'constructor',
+    'toString',
+    '__proto__',
+    'hasOwnProperty',
+    'valueOf',
+  ])(
+    'maps a server error named %s to generic, not an Object.prototype member',
+    (errorName) => {
+      const error = new XrpcError(400, errorName, 'request failed')
+
+      expect(emailVerificationErrorCode(error)).toBe('generic')
+    },
+  )
+
   it('maps a network failure to generic', () => {
     expect(emailVerificationErrorCode(new TypeError('fetch failed'))).toBe(
       'generic',

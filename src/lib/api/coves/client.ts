@@ -38,6 +38,7 @@ import type {
   GetActorPostsParams,
   GetActorPostsResponse,
   GetCommentsParams,
+  GetFirstSignInOutput,
   GetCommentsResponse,
   GetCommunityFeedParams,
   GetCommunityParams,
@@ -99,6 +100,8 @@ export const NSID = {
   importBlueskyProfile: 'social.coves.actor.importBlueskyProfile',
   requestEmailVerification: 'social.coves.actor.requestEmailVerification',
   confirmEmailVerification: 'social.coves.actor.confirmEmailVerification',
+  getFirstSignIn: 'social.coves.actor.getFirstSignIn',
+  dismissFirstSignIn: 'social.coves.actor.dismissFirstSignIn',
   dismissBlueskyProfileImport: 'social.coves.actor.dismissBlueskyProfileImport',
   getActorPosts: 'social.coves.actor.getPosts',
   getActorComments: 'social.coves.actor.getComments',
@@ -239,12 +242,12 @@ export class CovesClient {
     await this.xrpc.procedure(NSID.confirmEmailVerification, { code })
   }
 
-  getFirstSignIn(): Promise<{ show: boolean }> {
-    return Promise.resolve({ show: false })
+  getFirstSignIn(): Promise<GetFirstSignInOutput> {
+    return this.xrpc.query(NSID.getFirstSignIn)
   }
 
-  dismissFirstSignIn(): Promise<void> {
-    return Promise.resolve()
+  async dismissFirstSignIn(): Promise<void> {
+    await this.xrpc.procedure(NSID.dismissFirstSignIn)
   }
 
   updateProfile(input: UpdateProfileInput): Promise<UpdateProfileOutput> {

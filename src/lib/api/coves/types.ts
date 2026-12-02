@@ -667,6 +667,11 @@ export interface GetBlueskyProfileImportOutput {
   fields: BlueskyProfileImportField[]
 }
 
+/** Whether the first-sign-in flow should be shown (social.coves.actor.getFirstSignIn). */
+export interface GetFirstSignInOutput {
+  show: boolean
+}
+
 export interface ImportBlueskyProfileInput {
   fields: BlueskyProfileImportFieldName[]
 }

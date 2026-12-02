@@ -154,8 +154,12 @@ beforeEach(async () => {
   mocks.reactive.write = (key, value) => {
     values.set(key, value)
   }
+  // Like a browser's back: pops only the topmost modal's history entry.
   vi.spyOn(window.history, 'back').mockImplementation(() =>
-    mocks.reactive.write('state', {}),
+    mocks.reactive.write('state', {
+      ...readState(),
+      openModals: (readState().openModals ?? []).slice(0, -1),
+    }),
   )
   sessionStorage.clear()
   didCounter++

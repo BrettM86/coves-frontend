@@ -51,6 +51,24 @@ export function initialProfileValues(
   }
 }
 
+/** Validates and base64-encodes an avatar file for updateProfile. */
+export async function encodeAvatarInput(
+  avatarFile: File,
+): Promise<{ avatarBlob: string; avatarMimeType: ProfileImageMimeType }> {
+  if (avatarFile.size > maximumAvatarBytes)
+    throw new ProfileFormError('avatar-too-large')
+  if (!isAllowedAvatarMimeType(avatarFile.type))
+    throw new ProfileFormError('avatar-invalid-type')
+
+  const bytes = new Uint8Array(await readFile(avatarFile))
+  let binary = ''
+  const chunkSize = 0x8000
+  for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize))
+  }
+  return { avatarBlob: btoa(binary), avatarMimeType: avatarFile.type }
+}
+
 export async function profileUpdateInput(
   values: ProfileFormValues,
 ): Promise<UpdateProfileInput> {
@@ -59,26 +77,8 @@ export async function profileUpdateInput(
     description: values.bio,
   }
 
-  if (values.avatarFile) {
-    if (values.avatarFile.size > maximumAvatarBytes)
-      throw new ProfileFormError('avatar-too-large')
-    if (!isAllowedAvatarMimeType(values.avatarFile.type))
-      throw new ProfileFormError('avatar-invalid-type')
-
-    const bytes = new Uint8Array(await readFile(values.avatarFile))
-    let binary = ''
-    const chunkSize = 0x8000
-    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
-      binary += String.fromCharCode(
-        ...bytes.subarray(offset, offset + chunkSize),
-      )
-    }
-    return {
-      ...textFields,
-      avatarBlob: btoa(binary),
-      avatarMimeType: values.avatarFile.type,
-    }
-  }
+  if (values.avatarFile)
+    return { ...textFields, ...(await encodeAvatarInput(values.avatarFile)) }
 
   return textFields
 }

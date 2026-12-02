@@ -19,6 +19,7 @@
   import CovesSidebar from '$lib/feature/instance/CovesSidebar.svelte'
   import ModerationModals from '$lib/feature/moderation/ModerationModals.svelte'
   import BlueskyImportOffer from '$lib/feature/bluesky-import/BlueskyImportOffer.svelte'
+  import FirstSignIn from '$lib/feature/first-sign-in/FirstSignIn.svelte'
   import { notificationListReturn } from '$lib/feature/notification/return.svelte'
   import { unreadNotifications } from '$lib/feature/notification/unread.svelte'
   import { unavailablePosts } from '$lib/feature/post/unavailable-posts.svelte'
@@ -203,6 +204,7 @@
   <ExpandableImage />
   <ModalContainer closeLabel={$t('common.back')} formatError={errorMessage} />
   <ModerationModals />
+  <FirstSignIn />
   <BlueskyImportOffer />
 
   {#snippet sidebar({ style: s, class: c })}

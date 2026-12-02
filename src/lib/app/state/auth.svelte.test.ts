@@ -499,6 +499,27 @@ describe('sessionFromLocals — shape parity with the server’s own mapper', ()
     expect(mapped.account).toEqual(toClientAccount(MARI as never))
   })
 
+  it.each([
+    { verifiedMethods: [], expected: [] },
+    { verifiedMethods: ['email'], expected: ['email'] },
+  ])(
+    'carries verifiedMethods $verifiedMethods from the request onto the session account',
+    async ({ verifiedMethods, expected }) => {
+      const { sessionFromLocals } = await freshAuth()
+
+      const mapped = sessionFromLocals({
+        authenticated: true,
+        account: { ...MARI, verifiedMethods },
+        authToken: SEALED_TOKEN,
+      } as never)
+      if (!mapped?.authenticated) {
+        throw new Error('expected an authenticated session')
+      }
+
+      expect(mapped.account.verifiedMethods).toEqual(expected)
+    },
+  )
+
   it('maps an unauthenticated request to no session at all', async () => {
     const { sessionFromLocals } = await freshAuth()
 

@@ -219,3 +219,47 @@ describe('initial root session validation', () => {
     expect(profile.sessionExpired).toBe(false)
   })
 })
+
+describe('syncFromServer carries verifiedMethods', () => {
+  const sessionWith = (verifiedMethods?: string[]): ServerSession =>
+    ({
+      authenticated: true,
+      activeAccountId: 'did:plc:abcdefghijklmnopqrstuvwx',
+      account: {
+        id: 'did:plc:abcdefghijklmnopqrstuvwx',
+        did: 'did:plc:abcdefghijklmnopqrstuvwx',
+        handle: 'mari.test',
+        instance: 'https://coves.social',
+        verifiedMethods,
+      },
+    }) as unknown as ServerSession
+
+  function currentVerifiedMethods(
+    profile: Awaited<ReturnType<typeof freshAuth>>['profile'],
+  ): string[] | undefined {
+    const current = profile.current
+    if (current.type !== 'authenticated') {
+      throw new Error('expected an authenticated profile')
+    }
+    return current.verifiedMethods
+  }
+
+  it('exposes an empty verifiedMethods from the server session', async () => {
+    const { profile } = await freshAuth()
+
+    profile.syncFromServer(sessionWith([]))
+
+    expect(currentVerifiedMethods(profile)).toEqual([])
+  })
+
+  it('follows a same-account refresh to verified, then to a session without the field', async () => {
+    const { profile } = await freshAuth()
+    profile.syncFromServer(sessionWith([]))
+
+    profile.syncFromServer(sessionWith(['email']))
+    expect(currentVerifiedMethods(profile)).toEqual(['email'])
+
+    profile.syncFromServer(sessionWith(undefined))
+    expect(currentVerifiedMethods(profile)).toBeUndefined()
+  })
+})

@@ -122,6 +122,8 @@ export interface AuthenticatedProfile extends BaseProfile {
   handle: Handle
   /** Optional avatar URL */
   avatar?: string
+  /** Verified contact methods; absent for viewers not hosted on the Coves PDS */
+  verifiedMethods?: string[]
 }
 
 /**

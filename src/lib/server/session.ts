@@ -78,6 +78,8 @@ export interface AccountSession {
   readonly sealedToken: SealedToken
   /** Optional avatar URL */
   readonly avatar?: string
+  /** Verified contact methods; present only for viewers hosted on the Coves PDS */
+  readonly verifiedMethods?: string[]
 }
 
 /**
@@ -125,6 +127,7 @@ export interface ApiMeResponse {
   did: string
   handle: string
   avatar?: string
+  verifiedMethods?: string[]
 }
 
 /**

@@ -1088,3 +1088,74 @@ describe('Bluesky profile import methods', () => {
     )
   })
 })
+
+// ---------------------------------------------------------------------------
+// Email verification
+// ---------------------------------------------------------------------------
+
+describe('Email verification methods', () => {
+  interface RecordedRequest {
+    url: string
+    method: string
+    body: string
+  }
+
+  function recordingClient(status: number, responseBody: unknown) {
+    procedureSpy.mockRestore()
+    const requests: RecordedRequest[] = []
+    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init)
+      requests.push({
+        url: request.url,
+        method: request.method,
+        body: await request.text(),
+      })
+      return new Response(JSON.stringify(responseBody), {
+        status,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }) as typeof fetch
+    const verificationClient = new CovesClient({
+      fetchFn,
+      baseUrl: 'https://api.coves.social',
+    })
+    return { verificationClient, requests }
+  }
+
+  it('requestEmailVerification() POSTs social.coves.actor.requestEmailVerification', async () => {
+    const { verificationClient, requests } = recordingClient(200, {})
+
+    await verificationClient.requestEmailVerification()
+
+    expect(requests.map(({ url, method }) => ({ url, method }))).toEqual([
+      {
+        url: 'https://api.coves.social/xrpc/social.coves.actor.requestEmailVerification',
+        method: 'POST',
+      },
+    ])
+  })
+
+  it('confirmEmailVerification() POSTs the code as JSON to social.coves.actor.confirmEmailVerification', async () => {
+    const { verificationClient, requests } = recordingClient(200, {})
+
+    await verificationClient.confirmEmailVerification('123456')
+
+    expect(requests).toHaveLength(1)
+    expect(requests[0]?.url).toBe(
+      'https://api.coves.social/xrpc/social.coves.actor.confirmEmailVerification',
+    )
+    expect(requests[0]?.method).toBe('POST')
+    expect(JSON.parse(requests[0]?.body ?? '')).toEqual({ code: '123456' })
+  })
+
+  it('confirmEmailVerification() rejects with the XRPC error name from the response', async () => {
+    const { verificationClient } = recordingClient(400, {
+      error: 'InvalidEmailCode',
+      message: 'The code is not correct',
+    })
+
+    await expect(
+      verificationClient.confirmEmailVerification('123456'),
+    ).rejects.toMatchObject({ status: 400, errorName: 'InvalidEmailCode' })
+  })
+})

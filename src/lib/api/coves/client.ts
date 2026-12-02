@@ -229,6 +229,14 @@ export class CovesClient {
     return this.xrpc.procedure(NSID.importBlueskyProfile, input)
   }
 
+  requestEmailVerification(): Promise<void> {
+    return Promise.resolve()
+  }
+
+  confirmEmailVerification(_code: string): Promise<void> {
+    return Promise.resolve()
+  }
+
   updateProfile(input: UpdateProfileInput): Promise<UpdateProfileOutput> {
     return this.xrpc.procedure(NSID.updateProfile, input)
   }

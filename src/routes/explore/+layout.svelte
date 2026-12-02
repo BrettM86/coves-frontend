@@ -10,6 +10,7 @@
     ChartColumn,
     Flame,
     Languages,
+    Plus,
     Star,
     Users,
   } from '$lib/ui/kit/icon'
@@ -60,6 +61,18 @@
 
 <Header pageHeader>
   {$t('routes.explore.title')}
+  {#snippet actions()}
+    {#if data.communityCreation === 'allowed'}
+      <a
+        href="/create/community"
+        class="shrink-0 rounded-full p-1.5 hover:bg-slate-200 dark:hover:bg-zinc-800 transition-colors"
+        aria-label={$t('routes.explore.createCommunity')}
+        title={$t('routes.explore.createCommunity')}
+      >
+        <Icon src={Plus} size="24" />
+      </a>
+    {/if}
+  {/snippet}
   {#snippet extended()}
     {#if page.route.id == '/explore/communities'}
       <form method="get" action={page.url.pathname} class="contents">

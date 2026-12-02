@@ -15,6 +15,8 @@
     size?: keyof typeof sizes
     children?: import('svelte').Snippet
     extended?: import('svelte').Snippet
+    /** Controls beside the title, outside the heading. */
+    actions?: import('svelte').Snippet
   }
 
   let {
@@ -24,6 +26,7 @@
     size = 'lg',
     children,
     extended,
+    actions,
   }: Props = $props()
 </script>
 
@@ -37,7 +40,7 @@
   {style}
   aria-label={$t('aria.element.pageHeader')}
 >
-  {#if children}
+  {#snippet title(content: import('svelte').Snippet)}
     <h1
       class={[
         sizes[size],
@@ -45,8 +48,16 @@
         clazz,
       ]}
     >
-      {@render children?.()}
+      {@render content()}
     </h1>
+  {/snippet}
+  {#if children && actions}
+    <div class="flex items-center gap-2">
+      {@render title(children)}
+      {@render actions()}
+    </div>
+  {:else if children}
+    {@render title(children)}
   {/if}
   {#if extended}
     <div class="flex flex-col gap-3 mt-3">

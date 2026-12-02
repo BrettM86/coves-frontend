@@ -1074,6 +1074,7 @@ export interface UpdateCommentOutput {
 
 export interface CreateCommunityInput {
   name: string
+  displayName?: string
   description: string
   visibility?: CommunityVisibility
   language?: string

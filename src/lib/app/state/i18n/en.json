@@ -258,6 +258,23 @@
             }
         },
         "description": "Description",
+        "createCommunity": {
+            "title": "Create a community",
+            "intro": "Start a place for people to share and discuss a topic. You'll be its owner.",
+            "submit": "Create community",
+            "displayName": "Display name",
+            "nameHelp": "Lowercase letters, numbers and hyphens. Can't be changed later.",
+            "nameRequired": "Enter a community name.",
+            "nameTooLong": "Community names can be at most 16 characters.",
+            "nameInvalidCharacters": "Use only lowercase letters, numbers and hyphens, starting and ending with a letter or number.",
+            "nameReservedPrefix": "Names can't start with \"c-\".",
+            "displayNameRequired": "Enter a display name.",
+            "descriptionRequired": "Enter a description.",
+            "descriptionTooLong": "Descriptions can be at most 1000 characters.",
+            "restricted": "Community creation is limited to instance admins right now.",
+            "nameTaken": "That name is already taken.",
+            "tooManyCommunities": "You've reached the limit on communities you can create."
+        },
         "time": {
             "duration": "Duration",
             "minutes": "Minutes",
@@ -415,6 +432,7 @@
         },
         "explore": {
             "title": "Explore",
+            "createCommunity": "Create community",
             "feeds": "Feeds",
             "topics": "Topics"
         },
@@ -1258,6 +1276,7 @@
         "purgedCommunity": "Purged that community.",
         "blockedInstance": "Blocked that server.",
         "updatedCommunity": "Your community was updated.",
+        "createdCommunity": "Your community was created.",
         "sentMessage": "Sent that message.",
         "invalidDateAbsolute": "Invalid date. It must be an absolute date.",
         "invalidDateBeforeCurrent": "Invalid date. It is before the current time.",

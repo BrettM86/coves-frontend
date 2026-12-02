@@ -1,0 +1,76 @@
+import { XrpcError } from '$lib/api/coves/xrpc'
+import { profile } from '$lib/app/state/auth.svelte'
+import { t } from '$lib/app/state/i18n'
+import { errorMessage } from '$lib/app/util/error'
+
+export type CommunityNameError =
+  'required' | 'tooLong' | 'invalidCharacters' | 'reservedPrefix'
+
+/**
+ * The handle is c-<name>.<instance>, and the PDS caps a handle's first label
+ * at 18 characters, so a longer name fails at the PDS with a generic error.
+ */
+export const COMMUNITY_NAME_MAX_LENGTH = 16
+
+export const COMMUNITY_DISPLAY_NAME_MAX_LENGTH = 128
+
+export const COMMUNITY_DESCRIPTION_MAX_LENGTH = 1000
+
+/** A DNS label: lowercase alphanumerics and hyphens, alphanumeric at both ends. */
+const COMMUNITY_NAME_PATTERN = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
+
+/**
+ * Whether the viewer may create communities. 'unknown' means the session has
+ * expired, which is not a refusal: the form keeps its draft while the viewer
+ * signs back in.
+ */
+export type CommunityCreationAccess = 'allowed' | 'denied' | 'unknown'
+
+/**
+ * Every signed-in account may try to create a community. The backend applies
+ * the instance's COMMUNITY_CREATION policy, and the form shows its refusal.
+ */
+export function communityCreationAccess(
+  session: { authenticated?: boolean } | null | undefined,
+  sessionExpired: boolean | undefined,
+): CommunityCreationAccess {
+  if (session?.authenticated === true) return 'allowed'
+  if (sessionExpired || profile.sessionExpired) return 'unknown'
+  return 'denied'
+}
+
+export function validateCommunityName(
+  name: string,
+): CommunityNameError | undefined {
+  if (name === '') return 'required'
+  if (name.length > COMMUNITY_NAME_MAX_LENGTH) return 'tooLong'
+  if (!COMMUNITY_NAME_PATTERN.test(name)) return 'invalidCharacters'
+  // The backend prefixes every community handle with c-.
+  if (name.startsWith('c-')) return 'reservedPrefix'
+  return undefined
+}
+
+/** The community's name as people will see it: !<name>@<community domain>. */
+export function communityNamePreview(
+  name: string,
+  domain: string | null,
+): string | undefined {
+  if (name === '' || domain === null) return undefined
+  return `!${name}@${domain}`
+}
+
+const createCommunityErrorKeys: Record<string, string> = {
+  CommunityCreationRestricted: 'form.createCommunity.restricted',
+  NameTaken: 'form.createCommunity.nameTaken',
+  TooManyCommunities: 'form.createCommunity.tooManyCommunities',
+}
+
+export function createCommunityErrorMessage(error: unknown): string {
+  if (
+    error instanceof XrpcError &&
+    Object.hasOwn(createCommunityErrorKeys, error.errorName)
+  ) {
+    return t.get(createCommunityErrorKeys[error.errorName])
+  }
+  return errorMessage(error)
+}

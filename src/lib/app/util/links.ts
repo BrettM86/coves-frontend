@@ -5,6 +5,7 @@ import {
   encodeCommunityParam,
   type CommunityRouteSource,
 } from './community'
+import { encodePathSegment } from './path-segment'
 
 /**
  * Strips the "c-" prefix from a community handle to produce its canonical form.
@@ -71,7 +72,7 @@ export function userLink(
   prefix: string = '',
 ): string {
   if (user.handle) {
-    return `${prefix}/profile/${encodeURIComponent(user.handle)}`
+    return `${prefix}/profile/${encodePathSegment(user.handle)}`
   }
-  return `${prefix}/profile/${encodeURIComponent(user.did)}`
+  return `${prefix}/profile/${encodePathSegment(user.did)}`
 }

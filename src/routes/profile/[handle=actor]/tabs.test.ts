@@ -29,7 +29,7 @@ describe('profileCommentHref', () => {
 
   it('links a comment to its permalink under the hydrated parent post', () => {
     expect(profileCommentHref(comment, post)).toBe(
-      '/c/did%3Aplc%3Asci/post/alice.coves.social/p1/comment/alice.coves.social/c1',
+      '/c/did:plc:sci/post/alice.coves.social/p1/comment/alice.coves.social/c1',
     )
   })
 

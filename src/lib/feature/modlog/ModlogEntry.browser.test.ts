@@ -155,7 +155,7 @@ describe('moderation log entry', () => {
       line: '@alice.test removed a post',
       community: 'Gardening',
       kind: 'Post',
-      href: '/c/did%3Aplc%3Ac/post/did%3Aplc%3Aa/r1',
+      href: '/c/did:plc:c/post/did:plc:a/r1',
     },
     {
       caseName: 'comment with resolved community',
@@ -173,7 +173,7 @@ describe('moderation log entry', () => {
       line: 'did:plc:a removed a post',
       community: 'did:plc:c',
       kind: 'Post',
-      href: '/c/did%3Aplc%3Ac/post/did%3Aplc%3Aa/r1',
+      href: '/c/did:plc:c/post/did:plc:a/r1',
     },
     {
       caseName: 'names map without the actor or community DIDs',
@@ -182,7 +182,7 @@ describe('moderation log entry', () => {
       line: 'did:plc:a removed a post',
       community: 'did:plc:c',
       kind: 'Post',
-      href: '/c/did%3Aplc%3Ac/post/did%3Aplc%3Aa/r1',
+      href: '/c/did:plc:c/post/did:plc:a/r1',
     },
     {
       caseName: 'other collection with resolved community',
@@ -222,7 +222,7 @@ describe('moderation log entry', () => {
       line: 'Server admin removed a post',
       community: 'Gardening',
       kind: 'Post',
-      href: '/c/did%3Aplc%3Ac/post/did%3Aplc%3Aa/r1',
+      href: '/c/did:plc:c/post/did:plc:a/r1',
     },
   ])(
     'C1: $caseName reads as an actor-verb line over a community and kind',
@@ -543,7 +543,7 @@ describe('moderation log entry', () => {
       action: { ...baseAction, actor, subject: post },
       names: { actorHandles: {}, communityNames: {} },
       name: 'did:plc:a',
-      href: '/profile/did%3Aplc%3Aa',
+      href: '/profile/did:plc:a',
     },
   ])(
     "links $caseName to the actor's profile like a post mention",
@@ -567,7 +567,7 @@ describe('moderation log entry', () => {
       [...target.querySelectorAll('a')].map((link) =>
         link.getAttribute('href'),
       ),
-    ).toEqual(['/c/did%3Aplc%3Ac/post/did%3Aplc%3Aa/r1'])
+    ).toEqual(['/c/did:plc:c/post/did:plc:a/r1'])
   })
 
   it("names and links the community when a community's removal takes effect", async () => {
@@ -588,7 +588,7 @@ describe('moderation log entry', () => {
     expect(entryText()).not.toContain('did:plc:c')
     expect(
       actorNameElement('Gardening')?.closest('a')?.getAttribute('href'),
-    ).toBe('/c/did%3Aplc%3Ac')
+    ).toBe('/c/did:plc:c')
   })
 
   it('names no actor on a system apply-removal after a comment moved', async () => {
@@ -713,9 +713,7 @@ describe('moderation log entry', () => {
       expect(text).toContain('removed a post')
       expect(text).toContain('Cats')
       expect(text).not.toContain('Not shown')
-      expect(hrefs()).toEqual([
-        '/c/did%3Aplc%3Acats/post/did%3Aplc%3Aauthor/cat1',
-      ])
+      expect(hrefs()).toEqual(['/c/did:plc:cats/post/did:plc:author/cat1'])
       expect(text).toContain('Hidden from the public log')
 
       await mountEntry(baseAction, names, {
@@ -744,9 +742,7 @@ describe('moderation log entry', () => {
       text = entryText()
       expect(text).toContain('removed a post')
       expect(text).toContain('Dogs')
-      expect(hrefs()).toEqual([
-        '/c/did%3Aplc%3Adogs/post/did%3Aplc%3Aauthor/dog1',
-      ])
+      expect(hrefs()).toEqual(['/c/did:plc:dogs/post/did:plc:author/dog1'])
       expect(text).not.toContain('Cats')
       expect(text).not.toContain('Hidden from the public log')
     })
@@ -1121,7 +1117,7 @@ describe('moderation log entry', () => {
       await mountEntry(baseAction, resolvedNames, {
         privateSubject: commentWithRoot,
       })
-      expect(hrefs()).toEqual(['/c/did%3Aplc%3Ac/post/did%3Aplc%3Aa/r1'])
+      expect(hrefs()).toEqual(['/c/did:plc:c/post/did:plc:a/r1'])
       expect(entryText()).toContain('removed a comment')
       expect(entryText()).toContain('Gardening')
       expect(entryText()).toContain('Hidden from the public log')
@@ -1132,7 +1128,7 @@ describe('moderation log entry', () => {
         id: 'C17-E2',
         caseName: 'admin entry takes the root from the private subject',
         admin: { privateSubject: commentWithRoot },
-        href: '/c/did%3Aplc%3Ac/post/did%3Aplc%3Aa/r1',
+        href: '/c/did:plc:c/post/did:plc:a/r1',
       },
       {
         id: 'C17-E2 guard',

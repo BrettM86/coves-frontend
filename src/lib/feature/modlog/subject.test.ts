@@ -15,7 +15,7 @@ describe('modlog subject view', () => {
       expected: {
         kind: 'post',
         communityDid: 'did:plc:c',
-        href: '/c/did%3Aplc%3Ac/post/did%3Aplc%3Aa/r1',
+        href: '/c/did:plc:c/post/did:plc:a/r1',
       },
     },
     {
@@ -27,7 +27,7 @@ describe('modlog subject view', () => {
       expected: {
         kind: 'post',
         communityDid: 'did:plc:c',
-        href: '/c/did%3Aplc%3Ac/post/did%3Aplc%3Ac/r2',
+        href: '/c/did:plc:c/post/did:plc:c/r2',
       },
     },
     {
@@ -73,7 +73,7 @@ describe('modlog subject view', () => {
       expected: {
         kind: 'comment',
         communityDid: 'did:plc:c',
-        href: '/c/did%3Aplc%3Ac/post/did%3Aplc%3Aa/r1',
+        href: '/c/did:plc:c/post/did:plc:a/r1',
       },
     },
     {
@@ -87,7 +87,7 @@ describe('modlog subject view', () => {
       expected: {
         kind: 'comment',
         communityDid: 'did:plc:c',
-        href: '/c/did%3Aplc%3Ac/post/did%3Aplc%3Aa/r1',
+        href: '/c/did:plc:c/post/did:plc:a/r1',
       },
     },
     {

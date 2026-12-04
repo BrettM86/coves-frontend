@@ -417,7 +417,7 @@ describe('appeals queue page', () => {
       collapsed(link).includes('A sketch of a nude statue.'),
     )
     expect(preview?.getAttribute('href')).toBe(
-      '/c/did%3Aplc%3Aroot/post/did%3Aplc%3Aroot/r1/comment/critic.coves.social/c1',
+      '/c/did:plc:root/post/did:plc:root/r1/comment/critic.coves.social/c1',
     )
     expect(collapsed(entry)).toContain('critic.coves.social')
     expect(collapsed(entry)).toContain('No reason given')

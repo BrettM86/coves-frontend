@@ -114,7 +114,7 @@ const postSubjectUri =
 const postSubjectCid = 'bafyreiblabeledpost1' as CID
 const postPreview = 'Beach day with friends'
 const postHref =
-  '/c/did%3Aplc%3Aviewer7f3kq2/post/did%3Aplc%3Aviewer7f3kq2/3kpostbeach1'
+  '/c/did:plc:viewer7f3kq2/post/did:plc:viewer7f3kq2/3kpostbeach1'
 
 const commentSubjectUri =
   `at://${viewerDid}/social.coves.community.comment/3kcommentsun1` as AtUri
@@ -124,7 +124,7 @@ const threadUri =
   'at://did:plc:opsun1/social.coves.community.post/3kthreadsun1' as AtUri
 const threadCid = 'bafyreibthreadsun1' as CID
 const commentHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopsun1/3kthreadsun1/comment/did%3Aplc%3Aviewer7f3kq2/3kcommentsun1'
+  '/c/gardening.local.coves.dev/post/did:plc:opsun1/3kthreadsun1/comment/did:plc:viewer7f3kq2/3kcommentsun1'
 
 const thumbnailUrl = 'https://cdn.coves.social/thumb/beach.jpg'
 const thumbnailAlt = 'Three people on a beach'

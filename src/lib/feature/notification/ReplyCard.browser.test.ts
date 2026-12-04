@@ -226,7 +226,7 @@ describe('ReplyCard link', () => {
     const links = target.querySelectorAll('a')
     expect(links.length).toBe(1)
     expect(links[0]?.getAttribute('href')).toBe(
-      '/c/cats@coves.social/post/did%3Aplc%3Aviewer7f3kq2/3kpostcats1/comment/alice.coves.social/3kcommentcats1',
+      '/c/cats@coves.social/post/did:plc:viewer7f3kq2/3kpostcats1/comment/alice.coves.social/3kcommentcats1',
     )
     expect(links[0]?.getAttribute('aria-label')).toBe(
       'Alice replied to your post in !cats@coves.social: Cute. 3h ago',

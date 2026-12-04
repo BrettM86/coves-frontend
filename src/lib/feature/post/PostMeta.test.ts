@@ -55,7 +55,7 @@ describe('PostMeta title link', () => {
     }).body
 
     expect(titleHref(html)).toBe(
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aauthor/3lrkey',
+      '/c/gardening.local.coves.dev/post/did:plc:author/3lrkey',
     )
   })
 })

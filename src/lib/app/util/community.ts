@@ -4,6 +4,7 @@ import {
   usableHandle,
 } from '$lib/types/atproto'
 import { communitySlug } from './links'
+import { encodePathSegment } from './path-segment'
 
 /** The minimal community shape needed to render its `!name@origin` form. */
 export interface CommunityMentionSource {
@@ -103,9 +104,9 @@ export function canonicalCommunityParam(
 
 /**
  * Percent-encodes a community route param for use in a path segment while
- * keeping the `@` of `name@origin` literal — `@` is a legal path character
- * (RFC 3986 `pchar`) and `%40` would make the canonical URL unreadable.
+ * keeping the `@` of `name@origin` and the colons of a DID literal (see
+ * {@link encodePathSegment}).
  */
 export function encodeCommunityParam(param: string): string {
-  return encodeURIComponent(param).replaceAll('%40', '@')
+  return encodePathSegment(param)
 }

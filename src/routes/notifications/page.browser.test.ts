@@ -253,7 +253,7 @@ const upvoteOnPost = {
   ],
 }
 const upvoteOnPostHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostup1'
+  '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostup1'
 
 /** An upvote group on the viewer's comment under someone else's thread. */
 const upvoteOnComment = {
@@ -277,7 +277,7 @@ const upvoteOnComment = {
   ],
 }
 const upvoteOnCommentHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopuc1/3kthreaduc1/comment/did%3Aplc%3Aviewer7f3kq2/3kcommentuc1'
+  '/c/gardening.local.coves.dev/post/did:plc:opuc1/3kthreaduc1/comment/did:plc:viewer7f3kq2/3kcommentuc1'
 
 /** A reply row from `replier<key>` with the given reason and root. */
 function replyRow(
@@ -317,7 +317,7 @@ const postReply = replyRow(
   'Try copper spray',
 )
 const postReplyHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostpr1/comment/replierpr1.local.coves.dev/3kcommentpr1'
+  '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostpr1/comment/replierpr1.local.coves.dev/3kcommentpr1'
 
 const commentReply = replyRow(
   'cr1',
@@ -331,7 +331,7 @@ const commentReply = replyRow(
   'Cedar lasts longer',
 )
 const commentReplyHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopcr1/3kthreadcr1/comment/repliercr1.local.coves.dev/3kcommentcr1'
+  '/c/gardening.local.coves.dev/post/did:plc:opcr1/3kthreadcr1/comment/repliercr1.local.coves.dev/3kcommentcr1'
 
 const mention = replyRow(
   'mc1',
@@ -345,7 +345,7 @@ const mention = replyRow(
   'Ask the viewer about bees',
 )
 const mentionHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopmc1/3kthreadmc1/comment/repliermc1.local.coves.dev/3kcommentmc1'
+  '/c/gardening.local.coves.dev/post/did:plc:opmc1/3kthreadmc1/comment/repliermc1.local.coves.dev/3kcommentmc1'
 
 /** A reply under a root the moderators removed: no title, no community. */
 const replyUnderRemovedRoot = replyRow(
@@ -359,7 +359,7 @@ const replyUnderRemovedRoot = replyRow(
   'Still worth reading',
 )
 const replyUnderRemovedRootHref =
-  '/c/did%3Aplc%3Aposterdr1/post/did%3Aplc%3Aposterdr1/3kthreaddr1/comment/replierdr1.local.coves.dev/3kcommentdr1'
+  '/c/did:plc:posterdr1/post/did:plc:posterdr1/3kthreaddr1/comment/replierdr1.local.coves.dev/3kcommentdr1'
 
 /** A reason this client does not know: the page must not render it. */
 const invalidRow = {
@@ -706,7 +706,7 @@ const sensitiveReply = {
   record: { ...sensitiveReplyBase.record, labels: nsfwLabels },
 }
 const sensitiveReplyHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostns1/comment/replierns1.local.coves.dev/3kcommentns1'
+  '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostns1/comment/replierns1.local.coves.dev/3kcommentns1'
 
 const otherSensitiveReplyBase = replyRow(
   'ns3',
@@ -725,7 +725,7 @@ const otherSensitiveReply = {
   record: { ...otherSensitiveReplyBase.record, labels: nsfwLabels },
 }
 const otherSensitiveReplyHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostns3/comment/replierns3.local.coves.dev/3kcommentns3'
+  '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostns3/comment/replierns3.local.coves.dev/3kcommentns3'
 
 /** An upvote group on the viewer's NSFW-labelled comment "Chili harvest close-up". */
 const sensitiveUpvote = {
@@ -750,7 +750,7 @@ const sensitiveUpvote = {
   ],
 }
 const sensitiveUpvoteHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopns2/3kthreadns2/comment/did%3Aplc%3Aviewer7f3kq2/3kcommentns2'
+  '/c/gardening.local.coves.dev/post/did:plc:opns2/3kthreadns2/comment/did:plc:viewer7f3kq2/3kcommentns2'
 
 /** The Show button of the row whose link is `href`; it sits beside the link. */
 const showButtonFor = (href: string) =>
@@ -932,7 +932,7 @@ const contentLabeledPost = {
   },
 }
 const contentLabeledPostHref =
-  '/c/did%3Aplc%3Aviewer7f3kq2/post/did%3Aplc%3Aviewer7f3kq2/3kpostlb1'
+  '/c/did:plc:viewer7f3kq2/post/did:plc:viewer7f3kq2/3kpostlb1'
 
 /** The viewer's appeal on a comment under someone else's thread was granted. */
 const appealGrantedComment = {
@@ -953,7 +953,7 @@ const appealGrantedComment = {
   },
 }
 const appealGrantedCommentHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopag1/3kthreadag1/comment/did%3Aplc%3Aviewer7f3kq2/3kcommentag1'
+  '/c/gardening.local.coves.dev/post/did:plc:opag1/3kthreadag1/comment/did:plc:viewer7f3kq2/3kcommentag1'
 
 describe('notifications page moderation outcome rows', () => {
   it('renders a contentLabeled and an appealResolved row beside a reply, and Show reveals the labelled row', async () => {
@@ -1144,13 +1144,13 @@ const laterReply = (key: string, excerpt: string) =>
 
 const mulch = laterReply('lp1', 'Mulch in spring')
 const mulchHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostpr1/comment/replierlp1.local.coves.dev/3kcommentlp1'
+  '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostpr1/comment/replierlp1.local.coves.dev/3kcommentlp1'
 const dawn = laterReply('lp2', 'Water at dawn')
 const dawnHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostpr1/comment/replierlp2.local.coves.dev/3kcommentlp2'
+  '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostpr1/comment/replierlp2.local.coves.dev/3kcommentlp2'
 const prune = laterReply('lp3', 'Prune in autumn')
 const pruneHref =
-  '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostpr1/comment/replierlp3.local.coves.dev/3kcommentlp3'
+  '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostpr1/comment/replierlp3.local.coves.dev/3kcommentlp3'
 
 const listNotificationsNsid = 'social.coves.notification.listNotifications'
 
@@ -1650,7 +1650,7 @@ function routeIdFor(path: string): string {
 
 /** `mulchHref` with the post owner as a handle, where its loader redirects. */
 const canonicalMulchHref = mulchHref.replace(
-  'did%3Aplc%3Aviewer7f3kq2',
+  'did:plc:viewer7f3kq2',
   'viewer.local.coves.dev',
 )
 

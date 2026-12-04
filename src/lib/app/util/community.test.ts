@@ -188,6 +188,6 @@ describe('encodeCommunityParam', () => {
   })
 
   it('still percent-encodes a DID', () => {
-    expect(encodeCommunityParam('did:plc:abc')).toBe('did%3Aplc%3Aabc')
+    expect(encodeCommunityParam('did:plc:abc')).toBe('did:plc:abc')
   })
 })

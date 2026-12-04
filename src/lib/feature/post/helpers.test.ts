@@ -743,7 +743,7 @@ describe('postLink', () => {
       communityName: 'gaming',
       communityOrigin: 'coves.social',
     })
-    expect(postLink(post)).toBe('/c/gaming/post/did%3Aplc%3Aabc123/rkey1')
+    expect(postLink(post)).toBe('/c/gaming/post/did:plc:abc123/rkey1')
   })
 
   it('uses name@origin for a remote community', () => {
@@ -754,7 +754,7 @@ describe('postLink', () => {
       communityOrigin: 'lemmy.world',
     })
     expect(postLink(post)).toBe(
-      '/c/comicstrips@lemmy.world/post/did%3Aplc%3Aabc123/rkey2',
+      '/c/comicstrips@lemmy.world/post/did:plc:abc123/rkey2',
     )
   })
 
@@ -764,7 +764,7 @@ describe('postLink', () => {
       communityHandle: 'c-gaming.coves.social',
     })
     expect(postLink(post)).toBe(
-      '/c/gaming.coves.social/post/did%3Aplc%3Aabc123/rkey123',
+      '/c/gaming.coves.social/post/did:plc:abc123/rkey123',
     )
   })
 
@@ -774,7 +774,7 @@ describe('postLink', () => {
       communityHandle: 'tech.coves.social',
     })
     expect(postLink(post)).toBe(
-      '/c/tech.coves.social/post/did%3Aplc%3Aabc123/rkey456',
+      '/c/tech.coves.social/post/did:plc:abc123/rkey456',
     )
   })
 
@@ -788,7 +788,7 @@ describe('postLink', () => {
       communityName: 'general',
     })
     expect(postLink(post)).toBe(
-      '/c/did%3Aplc%3Acommunity1/post/did%3Aplc%3Aabc123/rkey789',
+      '/c/did:plc:community1/post/did:plc:abc123/rkey789',
     )
   })
 
@@ -811,7 +811,7 @@ describe('postLink', () => {
       community,
     }
     expect(postLink(post)).toBe(
-      '/c/did%3Aplc%3Acommunity1/post/did%3Aplc%3Aabc123/rkeyabc',
+      '/c/did:plc:community1/post/did:plc:abc123/rkeyabc',
     )
   })
 
@@ -821,7 +821,7 @@ describe('postLink', () => {
       communityHandle: 'tech.coves.social',
     })
     expect(postLink(post)).toBe(
-      '/c/tech.coves.social/post/did%3Aplc%3Axyz/3jui7kd2xs',
+      '/c/tech.coves.social/post/did:plc:xyz/3jui7kd2xs',
     )
   })
 
@@ -833,7 +833,7 @@ describe('postLink', () => {
     // communitySlug strips "c-" prefix -> "my community.coves.social"
     // encodeURIComponent encodes the space -> "my%20community.coves.social"
     expect(postLink(post)).toBe(
-      '/c/my%20community.coves.social/post/did%3Aplc%3Aabc123/rkey1',
+      '/c/my%20community.coves.social/post/did:plc:abc123/rkey1',
     )
   })
 
@@ -844,7 +844,7 @@ describe('postLink', () => {
     })
     // encodeURIComponent encodes "+" -> "%2B"
     expect(postLink(post)).toBe(
-      '/c/tech.coves.social/post/did%3Aplc%3Aabc123/rkey%2Bspecial',
+      '/c/tech.coves.social/post/did:plc:abc123/rkey%2Bspecial',
     )
   })
 
@@ -854,7 +854,7 @@ describe('postLink', () => {
       communityHandle: 'c-gaming.coves.social',
     })
     expect(postLink(post)).toBe(
-      '/c/gaming.coves.social/post/did%3Aplc%3Aabc123/rkey123',
+      '/c/gaming.coves.social/post/did:plc:abc123/rkey123',
     )
   })
 
@@ -862,7 +862,7 @@ describe('postLink', () => {
     const uri = 'at://did:plc:abc123/social.coves.community.post/rkey123'
     const post = makePostView({ uri, communityHandle: 'c-gaming.coves.social' })
     const [path, query] = postLink(post, true).split('?')
-    expect(path).toBe('/c/gaming.coves.social/post/did%3Aplc%3Aabc123/rkey123')
+    expect(path).toBe('/c/gaming.coves.social/post/did:plc:abc123/rkey123')
     // Round-trips the exact canonical URI so the post page can load without a cache hit.
     expect(new URLSearchParams(query).get('uri')).toBe(uri)
   })
@@ -876,7 +876,7 @@ describe('postLink', () => {
         name: 'books',
       },
     })
-    expect(link).toBe('/c/books.coves.social/post/did%3Aplc%3Aabc/rk')
+    expect(link).toBe('/c/books.coves.social/post/did:plc:abc/rk')
   })
 
   // -------------------------------------------------------------------------
@@ -896,7 +896,7 @@ describe('postLink', () => {
 
   it('emits the percent-encoded URI authority when the ref carries no author', () => {
     expect(postLink({ uri: ownedUri, community: gardening })).toBe(
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aauthor/3lrkey',
+      '/c/gardening.local.coves.dev/post/did:plc:author/3lrkey',
     )
   })
 
@@ -919,7 +919,7 @@ describe('postLink', () => {
         community: gardening,
         author: { did: 'did:plc:someoneelse', handle: 'other.local.coves.dev' },
       }),
-    ).toBe('/c/gardening.local.coves.dev/post/did%3Aplc%3Aauthor/3lrkey')
+    ).toBe('/c/gardening.local.coves.dev/post/did:plc:author/3lrkey')
   })
 
   it('falls back to the DID when the owning author carries no handle', () => {
@@ -929,7 +929,7 @@ describe('postLink', () => {
         community: gardening,
         author: { did: 'did:plc:author' },
       }),
-    ).toBe('/c/gardening.local.coves.dev/post/did%3Aplc%3Aauthor/3lrkey')
+    ).toBe('/c/gardening.local.coves.dev/post/did:plc:author/3lrkey')
   })
 
   it('appends ?uri= after the owner segment when includeUri is true', () => {
@@ -959,6 +959,55 @@ describe('postLink', () => {
 })
 
 // ---------------------------------------------------------------------------
+// Raw DID colons in permalink segments
+// ---------------------------------------------------------------------------
+
+describe('permalink DID segments', () => {
+  it('keeps DID colons raw in owner and commenter segments, encoding only what a path segment cannot hold', () => {
+    const gardening = {
+      did: 'did:plc:garden1',
+      handle: 'c-gardening.coves.social',
+      name: 'gardening',
+      origin: 'coves.social',
+    }
+    const rows: { name: string; actual: string; expected: string }[] = [
+      {
+        name: 'postLink with a DID owner (no author handle)',
+        actual: postLink({
+          uri: 'at://did:plc:abc123/social.coves.community.postv2/3lrkey',
+          community: gardening,
+          author: { did: 'did:plc:abc123', handle: INVALID_HANDLE },
+        }),
+        expected: '/c/gardening/post/did:plc:abc123/3lrkey',
+      },
+      {
+        name: 'commentLink with a DID commenter segment',
+        actual: commentLink(
+          {
+            uri: 'at://did:plc:abc123/social.coves.community.postv2/3lrkey',
+            community: gardening,
+          },
+          'at://did:plc:commenter9/social.coves.community.comment/3lcomment' as AtUri,
+        ),
+        expected:
+          '/c/gardening/post/did:plc:abc123/3lrkey/comment/did:plc:commenter9/3lcomment',
+      },
+      {
+        name: 'a "?" in an rkey stays percent-encoded',
+        actual: postLink({
+          uri: 'at://did:plc:abc123/social.coves.community.postv2/3lr?key',
+          community: gardening,
+        }),
+        expected: '/c/gardening/post/did:plc:abc123/3lr%3Fkey',
+      },
+    ]
+    for (const row of rows) {
+      expect.soft(row.actual, row.name).toBe(row.expected)
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
 // commentLink()
 // ---------------------------------------------------------------------------
 
@@ -976,7 +1025,7 @@ describe('commentLink', () => {
       },
     }
     expect(commentLink(post, commentUri)).toBe(
-      '/c/gaming.coves.social/post/did%3Aplc%3Aabc123/rkey123/comment/did%3Aplc%3Acommenter/3kcomment1',
+      '/c/gaming.coves.social/post/did:plc:abc123/rkey123/comment/did:plc:commenter/3kcomment1',
     )
   })
 
@@ -992,7 +1041,7 @@ describe('commentLink', () => {
     const uri =
       'at://did:plc:other/social.coves.community.comment/replyrkey' as AtUri
     expect(commentLink(post, uri)).toBe(
-      '/c/tech.coves.social/post/did%3Aplc%3Aabc123/postrkey/comment/did%3Aplc%3Aother/replyrkey',
+      '/c/tech.coves.social/post/did:plc:abc123/postrkey/comment/did:plc:other/replyrkey',
     )
   })
 
@@ -1002,7 +1051,7 @@ describe('commentLink', () => {
       community: { did: 'did:plc:general1', handle: '', name: 'general' },
     }
     expect(commentLink(post, commentUri)).toBe(
-      '/c/did%3Aplc%3Ageneral1/post/did%3Aplc%3Aabc123/rkey789/comment/did%3Aplc%3Acommenter/3kcomment1',
+      '/c/did:plc:general1/post/did:plc:abc123/rkey789/comment/did:plc:commenter/3kcomment1',
     )
   })
 
@@ -1018,7 +1067,7 @@ describe('commentLink', () => {
     const uri =
       'at://did:plc:x/social.coves.community.comment/rk+special' as AtUri
     expect(commentLink(post, uri)).toBe(
-      '/c/tech.coves.social/post/did%3Aplc%3Aabc123/rkey1/comment/did%3Aplc%3Ax/rk%2Bspecial',
+      '/c/tech.coves.social/post/did:plc:abc123/rkey1/comment/did:plc:x/rk%2Bspecial',
     )
   })
 
@@ -1068,7 +1117,7 @@ describe('commentLink', () => {
 
   it('emits the percent-encoded comment URI authority when no commenter is passed', () => {
     expect(commentLink(threadPost, cmtUri)).toBe(
-      `${threadPostPath}/comment/did%3Aplc%3Acmt/3lc`,
+      `${threadPostPath}/comment/did:plc:cmt/3lc`,
     )
   })
 
@@ -1078,12 +1127,12 @@ describe('commentLink', () => {
         did: 'did:plc:someoneelse',
         handle: 'other.local.coves.dev',
       }),
-    ).toBe(`${threadPostPath}/comment/did%3Aplc%3Acmt/3lc`)
+    ).toBe(`${threadPostPath}/comment/did:plc:cmt/3lc`)
   })
 
   it('falls back to the DID when the owning commenter carries no handle', () => {
     expect(commentLink(threadPost, cmtUri, { did: 'did:plc:cmt' })).toBe(
-      `${threadPostPath}/comment/did%3Aplc%3Acmt/3lc`,
+      `${threadPostPath}/comment/did:plc:cmt/3lc`,
     )
   })
 })
@@ -1286,7 +1335,7 @@ describe('unresolved author handles (handle.invalid)', () => {
 
   it('postLink emits the DID owner segment for an unresolved author handle', () => {
     expect(postLink(post)).toBe(
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aauthor/3lrkey',
+      '/c/gardening.local.coves.dev/post/did:plc:author/3lrkey',
     )
   })
 

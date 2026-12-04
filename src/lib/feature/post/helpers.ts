@@ -8,6 +8,7 @@ import type {
 import { parseAtUri } from '$lib/api/coves/types'
 import { isImage, isVideo, isWebUrl } from '$lib/app/util/url'
 import { communityLink, communityRouteParam } from '$lib/app/util/links'
+import { encodePathSegment } from '$lib/app/util/path-segment'
 import { isValidDID, isValidHandle, usableHandle } from '$lib/types/atproto'
 import { STREAMABLE_EMBED_ORIGIN } from '$lib/app/util/embed-hosts'
 import {
@@ -266,7 +267,7 @@ function repoSegment(
 export function postLink(post: PostLinkRef, includeUri = false): string {
   const { did, rkey } = parseAtUri(post.uri as AtUri)
   const owner = repoSegment(did, post.author)
-  const path = `${communityLink(post.community)}/post/${encodeURIComponent(owner)}/${encodeURIComponent(rkey)}`
+  const path = `${communityLink(post.community)}/post/${encodePathSegment(owner)}/${encodePathSegment(rkey)}`
   if (!includeUri) return path
   return `${path}?${new URLSearchParams({ uri: post.uri })}`
 }
@@ -294,7 +295,7 @@ export function commentLink(
 ): string {
   const { did, rkey } = parseAtUri(commentUri)
   const segment = repoSegment(did, commenter)
-  return `${postLink(post)}/comment/${encodeURIComponent(segment)}/${encodeURIComponent(rkey)}`
+  return `${postLink(post)}/comment/${encodePathSegment(segment)}/${encodePathSegment(rkey)}`
 }
 
 /**

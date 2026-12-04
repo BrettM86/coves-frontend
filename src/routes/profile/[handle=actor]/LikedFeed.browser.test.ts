@@ -192,7 +192,7 @@ describe('LikedFeed', () => {
   // origin re-aligns the clicked link, then consumes the origin.
   it('navigates from a liked post with the likes origin and restores it on return', async () => {
     const { default: LikedFeed } = await import('./LikedFeed.svelte')
-    const postHref = '/c/did%3Aplc%3Asci/post/carol.coves.test/root1'
+    const postHref = '/c/did:plc:sci/post/carol.coves.test/root1'
     // The clicked link's top in document coordinates; content above it
     // grows by 160px while the reader is away.
     let linkDocumentTop = 600

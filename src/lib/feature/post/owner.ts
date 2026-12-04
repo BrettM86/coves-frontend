@@ -215,8 +215,11 @@ export async function resolveOwnerDid(
   if (isValidDID(owner)) return owner
 
   // The matcher admits only DIDs and handles, so the non-DID case is a handle.
+  // Handles are case-insensitive; resolve the canonical lowercase form.
   try {
-    const { did } = await client.resolveHandle({ handle: owner as Handle })
+    const { did } = await client.resolveHandle({
+      handle: owner.toLowerCase() as Handle,
+    })
     return did
   } catch (err) {
     if (

@@ -48,14 +48,14 @@ describe('communityIdentifier', () => {
 
   it('falls back to the encoded did when the handle is missing', () => {
     expect(communityIdentifier(makeCommunity({ handle: undefined }))).toBe(
-      'did%3Aplc%3Acommunity123',
+      'did:plc:community123',
     )
   })
 
   it('falls back to the encoded did for the unresolved-handle sentinel', () => {
     expect(
       communityIdentifier(makeCommunity({ handle: 'handle.invalid' })),
-    ).toBe('did%3Aplc%3Acommunity123')
+    ).toBe('did:plc:community123')
   })
 })
 

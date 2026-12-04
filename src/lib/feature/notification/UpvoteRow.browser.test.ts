@@ -264,7 +264,7 @@ describe('UpvoteRow link', () => {
     const links = target.querySelectorAll('a')
     expect(links.length).toBe(1)
     expect(links[0]?.getAttribute('href')).toBe(
-      '/c/cats@coves.social/post/did%3Aplc%3Aviewer7f3kq2/3kpostcats1',
+      '/c/cats@coves.social/post/did:plc:viewer7f3kq2/3kpostcats1',
     )
     expect(links[0]?.getAttribute('aria-label')).toBe(
       'Alice and 3 others liked your post: Look at this cat. 3h ago',

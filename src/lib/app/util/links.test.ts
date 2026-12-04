@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import type { AuthorView, CommunityRef } from '$lib/api/coves/types'
 import type { DID, Handle } from '$lib/types/atproto'
+import { INVALID_HANDLE } from '$lib/types/atproto'
 import {
   communityLink,
   communityRouteParam,
@@ -37,7 +38,7 @@ describe('communityLink', () => {
       handle: '' as Handle,
       name: 'tech',
     }
-    expect(communityLink(noHandle)).toBe('/c/did%3Aplc%3Aabc123')
+    expect(communityLink(noHandle)).toBe('/c/did:plc:abc123')
   })
 
   it('prepends prefix when provided', () => {
@@ -86,7 +87,7 @@ describe('communityLink', () => {
       handle: 'handle.invalid' as Handle,
       name: 'tech',
     }
-    expect(communityLink(unresolved)).toBe('/c/did%3Aplc%3Aabc123')
+    expect(communityLink(unresolved)).toBe('/c/did:plc:abc123')
   })
 
   it('strips c- prefix from handle when prefix is provided', () => {
@@ -194,6 +195,34 @@ describe('communitySlug stability', () => {
 })
 
 // ---------------------------------------------------------------------------
+// Raw DID colons in community and profile links
+// ---------------------------------------------------------------------------
+
+describe('DID route segments', () => {
+  it('keeps DID colons raw in community and profile links', () => {
+    const rows: { name: string; actual: string; expected: string }[] = [
+      {
+        name: 'communityLink for a community with no handle or origin',
+        actual: communityLink({
+          did: 'did:plc:community7',
+          handle: INVALID_HANDLE,
+          name: 'gardening',
+        }),
+        expected: '/c/did:plc:community7',
+      },
+      {
+        name: 'userLink for a user with no handle',
+        actual: userLink({ did: 'did:plc:user7' }),
+        expected: '/profile/did:plc:user7',
+      },
+    ]
+    for (const row of rows) {
+      expect.soft(row.actual, row.name).toBe(row.expected)
+    }
+  })
+})
+
+// ---------------------------------------------------------------------------
 // userLink()
 // ---------------------------------------------------------------------------
 
@@ -212,7 +241,7 @@ describe('userLink', () => {
       did: 'did:plc:user1' as DID,
       handle: '' as Handle,
     }
-    expect(userLink(noHandle)).toBe('/profile/did%3Aplc%3Auser1')
+    expect(userLink(noHandle)).toBe('/profile/did:plc:user1')
   })
 
   it('prepends prefix when provided', () => {

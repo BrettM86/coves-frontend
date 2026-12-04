@@ -85,9 +85,9 @@ describe('profile comments tab', () => {
     const hrefs = [...article(doc, 'body c1').querySelectorAll('a')].map((a) =>
       a.getAttribute('href'),
     )
-    expect(hrefs).toContain('/c/did%3Aplc%3Asci')
+    expect(hrefs).toContain('/c/did:plc:sci')
     expect(hrefs).toContain(
-      '/c/did%3Aplc%3Asci/post/alice.coves.test/p1/comment/alice.coves.test/c1',
+      '/c/did:plc:sci/post/alice.coves.test/p1/comment/alice.coves.test/c1',
     )
     expect(article(doc, 'body c1').textContent).toContain('Tall comics')
   })

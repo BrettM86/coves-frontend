@@ -846,7 +846,7 @@ describe('notificationHref', () => {
           },
         }),
       ),
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostpr1/comment/replierpr1.local.coves.dev/3kcommentpr1',
+      '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostpr1/comment/replierpr1.local.coves.dev/3kcommentpr1',
     ],
     [
       'a commentReply',
@@ -860,7 +860,7 @@ describe('notificationHref', () => {
           },
         }),
       ),
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopcr1/3kthreadcr1/comment/repliercr1.local.coves.dev/3kcommentcr1',
+      '/c/gardening.local.coves.dev/post/did:plc:opcr1/3kthreadcr1/comment/repliercr1.local.coves.dev/3kcommentcr1',
     ],
     [
       'a mention in a comment',
@@ -874,7 +874,7 @@ describe('notificationHref', () => {
           },
         }),
       ),
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopmc1/3kthreadmc1/comment/repliermc1.local.coves.dev/3kcommentmc1',
+      '/c/gardening.local.coves.dev/post/did:plc:opmc1/3kthreadmc1/comment/repliermc1.local.coves.dev/3kcommentmc1',
     ],
   ])(
     'links %s to the comment permalink under the root post, named by its author',
@@ -927,7 +927,7 @@ describe('notificationHref', () => {
     )
 
     expect(notificationHref(row)).toBe(
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopuc1/3kthreaduc1/comment/did%3Aplc%3Aviewer7f3kq2/3kcommentuc1',
+      '/c/gardening.local.coves.dev/post/did:plc:opuc1/3kthreaduc1/comment/did:plc:viewer7f3kq2/3kcommentuc1',
     )
   })
 
@@ -944,7 +944,7 @@ describe('notificationHref', () => {
     )
 
     expect(notificationHref(row)).toBe(
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostup1',
+      '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostup1',
     )
   })
 
@@ -963,7 +963,7 @@ describe('notificationHref', () => {
           'author',
         ),
       ),
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostna1/comment/did%3Aplc%3Areplierna1/3kcommentna1',
+      '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostna1/comment/did:plc:replierna1/3kcommentna1',
     ],
     [
       'a commentReply',
@@ -980,7 +980,7 @@ describe('notificationHref', () => {
           'author',
         ),
       ),
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aopna2/3kthreadna2/comment/did%3Aplc%3Areplierna2/3kcommentna2',
+      '/c/gardening.local.coves.dev/post/did:plc:opna2/3kthreadna2/comment/did:plc:replierna2/3kcommentna2',
     ],
   ])(
     'names the commenter of %s without author by the comment repo DID',
@@ -1007,7 +1007,7 @@ const rootsWithoutCommunity: [string, NotificationRow, string, string][] = [
       }),
     ),
     'did:plc:posterdr1',
-    '/c/did%3Aplc%3Aposterdr1/post/did%3Aplc%3Aposterdr1/3kthreaddr1/comment/replierdr1.local.coves.dev/3kcommentdr1',
+    '/c/did:plc:posterdr1/post/did:plc:posterdr1/3kthreaddr1/comment/replierdr1.local.coves.dev/3kcommentdr1',
   ],
   [
     'a live root without community',
@@ -1025,7 +1025,7 @@ const rootsWithoutCommunity: [string, NotificationRow, string, string][] = [
       }),
     ),
     'did:plc:posterlr1',
-    '/c/did%3Aplc%3Aposterlr1/post/did%3Aplc%3Aposterlr1/3kthreadlr1',
+    '/c/did:plc:posterlr1/post/did:plc:posterlr1/3kthreadlr1',
   ],
   [
     'a root whose community has a non-string did',
@@ -1044,7 +1044,7 @@ const rootsWithoutCommunity: [string, NotificationRow, string, string][] = [
       }),
     ),
     'did:plc:postermr1',
-    '/c/did%3Aplc%3Apostermr1/post/did%3Aplc%3Apostermr1/3kthreadmr1/comment/repliermr1.local.coves.dev/3kcommentmr1',
+    '/c/did:plc:postermr1/post/did:plc:postermr1/3kthreadmr1/comment/repliermr1.local.coves.dev/3kcommentmr1',
   ],
   [
     'a root whose community did is not a DID',
@@ -1063,7 +1063,7 @@ const rootsWithoutCommunity: [string, NotificationRow, string, string][] = [
       }),
     ),
     'did:plc:posternd1',
-    '/c/did%3Aplc%3Aposternd1/post/did%3Aplc%3Aposternd1/3kthreadnd1/comment/repliernd1.local.coves.dev/3kcommentnd1',
+    '/c/did:plc:posternd1/post/did:plc:posternd1/3kthreadnd1/comment/repliernd1.local.coves.dev/3kcommentnd1',
   ],
 ]
 
@@ -1096,7 +1096,7 @@ describe('notificationRootRef', () => {
       community,
     })
     expect(notificationHref(row)).toBe(
-      '/c/gardening@lemmy.world/post/did%3Aplc%3Aviewer7f3kq2/3kpostog1/comment/replierog1.local.coves.dev/3kcommentog1',
+      '/c/gardening@lemmy.world/post/did:plc:viewer7f3kq2/3kpostog1/comment/replierog1.local.coves.dev/3kcommentog1',
     )
   })
 })
@@ -1136,7 +1136,7 @@ describe('notificationRootRef and notificationHref for a community with a malfor
         }),
       ),
       { did: 'did:plc:gardening' as DID, name: 'gardening' },
-      '/c/did%3Aplc%3Agardening/post/did%3Aplc%3Aopmh1/3kthreadmh1/comment/repliermh1.local.coves.dev/3kcommentmh1',
+      '/c/did:plc:gardening/post/did:plc:opmh1/3kthreadmh1/comment/repliermh1.local.coves.dev/3kcommentmh1',
     ],
     [
       'a non-string origin and a string handle',
@@ -1159,7 +1159,7 @@ describe('notificationRootRef and notificationHref for a community with a malfor
         handle: 'c-gardening.local.coves.dev' as Handle,
         name: 'gardening',
       },
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aviewer7f3kq2/3kpostmo1',
+      '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostmo1',
     ],
     [
       'a malformed string handle and no origin',
@@ -1177,7 +1177,7 @@ describe('notificationRootRef and notificationHref for a community with a malfor
         }),
       ),
       { did: 'did:plc:gardening' as DID, name: 'gardening' },
-      '/c/did%3Aplc%3Agardening/post/did%3Aplc%3Aopmd1/3kthreadmd1/comment/repliermd1.local.coves.dev/3kcommentmd1',
+      '/c/did:plc:gardening/post/did:plc:opmd1/3kthreadmd1/comment/repliermd1.local.coves.dev/3kcommentmd1',
     ],
   ])(
     'keeps a community with %s, dropping only the malformed field',
@@ -2658,24 +2658,24 @@ describe('notificationHref for moderation outcomes', () => {
     [
       'a contentLabeled post with no rootPost',
       moderationPostRow('hr1', 'contentLabeled'),
-      '/c/did%3Aplc%3Aviewer7f3kq2/post/did%3Aplc%3Aviewer7f3kq2/3kposthr1',
+      '/c/did:plc:viewer7f3kq2/post/did:plc:viewer7f3kq2/3kposthr1',
     ],
     [
       'an appealResolved post with no rootPost',
       moderationPostRow('hr2', 'appealResolved', { appealOutcome: 'denied' }),
-      '/c/did%3Aplc%3Aviewer7f3kq2/post/did%3Aplc%3Aviewer7f3kq2/3kposthr2',
+      '/c/did:plc:viewer7f3kq2/post/did:plc:viewer7f3kq2/3kposthr2',
     ],
     [
       'a contentLabeled comment',
       moderationCommentRow('hr3', 'contentLabeled'),
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aophr3/3kthreadhr3/comment/did%3Aplc%3Aviewer7f3kq2/3kowncommenthr3',
+      '/c/gardening.local.coves.dev/post/did:plc:ophr3/3kthreadhr3/comment/did:plc:viewer7f3kq2/3kowncommenthr3',
     ],
     [
       'an appealResolved comment',
       moderationCommentRow('hr4', 'appealResolved', {
         appealOutcome: 'granted',
       }),
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aophr4/3kthreadhr4/comment/did%3Aplc%3Aviewer7f3kq2/3kowncommenthr4',
+      '/c/gardening.local.coves.dev/post/did:plc:ophr4/3kthreadhr4/comment/did:plc:viewer7f3kq2/3kowncommenthr4',
     ],
   ])('links %s to its subject', (_title, row, expected) => {
     expect(notificationHref(asModerationRow(row))).toBe(expected)

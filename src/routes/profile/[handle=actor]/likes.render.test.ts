@@ -270,10 +270,10 @@ describe('profile likes tab', () => {
     const hrefs = (row: Element) =>
       [...row.querySelectorAll('a')].map((a) => a.getAttribute('href'))
     expect(hrefs(rows[0])).toContain(
-      '/c/did%3Aplc%3Asci/post/carol.coves.test/p1/comment/dave.coves.test/ca',
+      '/c/did:plc:sci/post/carol.coves.test/p1/comment/dave.coves.test/ca',
     )
     expect(hrefs(rows[2])).toContain(
-      '/c/did%3Aplc%3Asci/post/erin.coves.test/p2/comment/dave.coves.test/cb',
+      '/c/did:plc:sci/post/erin.coves.test/p2/comment/dave.coves.test/cb',
     )
   })
 
@@ -305,7 +305,7 @@ describe('profile likes tab', () => {
     expect
       .soft(links.map((a) => a.getAttribute('href')))
       .toContain(
-        '/c/did%3Aplc%3Asci/post/carol.coves.test/p1/comment/dave.coves.test/ca',
+        '/c/did:plc:sci/post/carol.coves.test/p1/comment/dave.coves.test/ca',
       )
     expect
       .soft(links.map((a) => a.textContent?.trim()))

@@ -145,6 +145,16 @@ describe('resolveOwnerDid', () => {
     expect(resolveHandle).toHaveBeenCalledWith({ handle: OWNER_HANDLE })
   })
 
+  it('lowercases a handle owner before resolving it', async () => {
+    const { client, resolveHandle } = resolverClient()
+    resolveHandle.mockResolvedValue({ did: OWNER_DID })
+
+    await resolveOwnerDid(client, 'Mari.Local.Coves.Dev')
+    expect(resolveHandle).toHaveBeenCalledWith({
+      handle: 'mari.local.coves.dev',
+    })
+  })
+
   it('reports an unknown handle (400 from the AppView) as not found', async () => {
     // An unknown handle must reach the loader as the 404 it turns into
     // "couldn't find post". Returning the raw handle here would build an
@@ -385,9 +395,7 @@ describe('createdPostLink', () => {
   it('falls back to the repo DID when the optimistic view is missing', () => {
     const [path, query] = createdPostLink(submitResult(undefined)).split('?')
 
-    expect(path).toBe(
-      '/c/gardening.local.coves.dev/post/did%3Aplc%3Aauthor/3lrkey',
-    )
+    expect(path).toBe('/c/gardening.local.coves.dev/post/did:plc:author/3lrkey')
     expect(new URLSearchParams(query).get('uri')).toBe(postV2Uri)
   })
 })

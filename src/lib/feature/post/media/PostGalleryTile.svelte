@@ -452,7 +452,10 @@
         <ImageUnavailable />
       {:else}
         <picture class="absolute inset-0 overflow-hidden">
-          {@render sources()}
+          <!-- A blurred backdrop shows the preview: the full size must not load. -->
+          {#if !blur}
+            {@render sources()}
+          {/if}
           <img
             loading={priority ? 'eager' : 'lazy'}
             fetchpriority={backdropPriority}

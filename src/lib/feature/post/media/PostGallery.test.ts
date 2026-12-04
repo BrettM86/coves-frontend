@@ -130,6 +130,21 @@ describe('PostGallery with one image', () => {
       [...(image?.classList ?? [])].some((name) => name.startsWith('blur')),
     ).toBe(true)
   })
+
+  it('keeps the full-size file of a blurred image out of the backdrop', () => {
+    const document = renderGallery({ blur: true })
+    const backdrop = document.querySelector('img')
+
+    expect(backdrop).not.toBeNull()
+    expect(
+      [...(backdrop?.closest('picture')?.querySelectorAll('source') ?? [])].map(
+        (source) => source.outerHTML,
+      ),
+    ).toEqual([])
+    expect(document.body.innerHTML).not.toContain(
+      'https://img.coves.test/img/content_full/plain/did:plc:a/bafy1',
+    )
+  })
 })
 
 describe('PostGallery tile size', () => {

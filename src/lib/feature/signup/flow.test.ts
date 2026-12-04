@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   SignupFlow,
+  looksLikeEmail,
   disallowedHandleCharacters,
   type HandleAvailabilityResult,
   type SignupDeps,
@@ -1411,5 +1412,18 @@ describe('reserved names', () => {
     expect(flow.canContinueAccount).toBe(false)
     flow.dispose()
     vi.useRealTimers()
+  })
+})
+
+describe('looksLikeEmail', () => {
+  it.each([
+    ['alice@example.com', true],
+    [' alice.b+tag@mail.example.co.uk ', true],
+    ['testuser.23;@gmail.com', false],
+    ['alice@localhost', false],
+    ['alice example@example.com', false],
+    ['alice@', false],
+  ])('%s → %s', (value, expected) => {
+    expect(looksLikeEmail(value)).toBe(expected)
   })
 })

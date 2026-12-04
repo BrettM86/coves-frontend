@@ -446,3 +446,13 @@ export function disallowedHandleCharacters(username: string): string {
     .map((character) => (character === ' ' ? 'spaces' : `“${character}”`))
     .join(', ')
 }
+
+// The HTML standard's rule for a valid email address (what type="email"
+// checks), plus a dot in the domain, since a sign-up address must be on the
+// public internet. The server still has the final say.
+const EMAIL_PATTERN =
+  /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+$/
+
+export function looksLikeEmail(value: string): boolean {
+  return EMAIL_PATTERN.test(value.trim())
+}

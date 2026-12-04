@@ -16,6 +16,7 @@
   import {
     PASSWORD_MIN_LENGTH,
     SignupFlow,
+    looksLikeEmail,
     type SignupCard,
   } from '$lib/feature/signup/flow.svelte'
   import { navigateDocument } from '$lib/feature/signup/navigate'
@@ -56,6 +57,13 @@
     mobileRedirectUri:
       params.get('mobile') === '1' ? params.get('redirect_uri') : null,
   })
+  // The email format message waits until the field is left once, so it
+  // does not flash while the address is still being typed.
+  let emailTouched = $state(false)
+  let emailInvalid = $derived(
+    emailTouched && flow.email.trim() !== '' && !looksLikeEmail(flow.email),
+  )
+
   // The hint stays neutral until something is typed, then shows whether the
   // password is long enough yet.
   let passwordHintState = $derived(
@@ -316,11 +324,21 @@
             type="email"
             bind:value={flow.email}
             autocomplete="email"
+            onblur={() => (emailTouched = true)}
             required
           >
-            <p class="text-sm text-slate-600 dark:text-zinc-400">
-              {$t('signup.emailHint')}
-            </p>
+            {#if emailInvalid}
+              <p
+                data-email-invalid
+                class="text-sm text-red-700 dark:text-red-400"
+              >
+                {$t('signup.error.emailFormat')}
+              </p>
+            {:else}
+              <p class="text-sm text-slate-600 dark:text-zinc-400">
+                {$t('signup.emailHint')}
+              </p>
+            {/if}
           </LineField>
           {#if flow.card === 2}
             <Turnstile
@@ -337,7 +355,7 @@
             size="lg"
             data-action="email-continue"
             disabled={token === null ||
-              flow.email.trim() === '' ||
+              !looksLikeEmail(flow.email) ||
               flow.finished}
             loading={flow.busy}
           >

@@ -84,18 +84,27 @@ async function resolveIdentity(
   }
 }
 
-/** One lookup per distinct identifier, run concurrently. */
+/**
+ * The most distinct identifiers one compose resolves. Each is an AppView call,
+ * and the AppView rate-limits 100 requests a minute per IP across all routes,
+ * so a post naming many people must not spend that budget on its own.
+ */
+const MAX_MENTION_LOOKUPS = 20
+
+/**
+ * One lookup per distinct identifier, run concurrently, for the first
+ * `MAX_MENTION_LOOKUPS` identifiers. Later identifiers stay plain text;
+ * repeats of a counted one share its lookup.
+ */
 async function resolveIdentities(
   mentions: readonly PendingMention[],
   resolver: MentionResolver,
 ): Promise<Map<string, string>> {
   const distinct = new Map<string, PendingMention>()
   for (const mention of mentions) {
+    if (distinct.size >= MAX_MENTION_LOOKUPS) break
     const key = lookupKey(mention)
     if (!distinct.has(key)) distinct.set(key, mention)
-    // Every distinct identifier is a network call, and only the first 200
-    // facets can survive the merge anyway.
-    if (distinct.size >= MAX_FACETS) break
   }
 
   const resolved = new Map<string, string>()

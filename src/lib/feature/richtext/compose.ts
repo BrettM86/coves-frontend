@@ -138,10 +138,14 @@ const BARE_URL = /https?:\/\/[^\s`<>]+/y
 
 /**
  * The characters a handle or a community address is made of. Neither admits an
- * underscore, so the run stops at one rather than capturing an identifier the
- * AppView would reject.
+ * underscore; a run that stops at one, or at any other word character, is not
+ * a mention (see `endsWord`).
  */
 const MENTION_BODY = /[A-Za-z0-9.\-@]+/y
+
+/** What may not follow a mention: a letter, combining mark, digit or
+ * underscore would mean the identifier was cut out of a longer word. */
+const WORD_CONTINUATION = /[\p{L}\p{M}\p{N}_]/u
 
 /** Letters, digits and the underscore: what counts as being inside a word,
  * for the flanking rules and for where a URL or a sigil may start. */
@@ -604,6 +608,9 @@ function appendMention(
   const match = MENTION_BODY.exec(text)
   if (!match) return null
   let identifier = match[0]
+  // Checked where the run stopped, before trimming: `!community._name` keeps
+  // going past the dot, so it is not a mention of `!community`.
+  if (!endsWord(text, index + 1 + identifier.length)) return null
   // Sentence punctuation after a mention reads as prose, the same way it does
   // after a bare URL.
   while (identifier.length > 0 && URL_TRAILING.has(identifier.slice(-1))) {
@@ -623,6 +630,17 @@ function appendMention(
  */
 function startsWord(text: string, index: number): boolean {
   return index === 0 || !WORD_CHARACTER.test(text[index - 1])
+}
+
+/**
+ * A mention ends where a word ends: `!community_name` and `!café` (decomposed)
+ * are not mentions of `community` and `cafe`.
+ */
+function endsWord(text: string, index: number): boolean {
+  const next = text.codePointAt(index)
+  return (
+    next === undefined || !WORD_CONTINUATION.test(String.fromCodePoint(next))
+  )
 }
 
 /**

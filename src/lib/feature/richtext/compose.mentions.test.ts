@@ -128,6 +128,36 @@ describe('parseMarkup — non-mentions', () => {
     { fragment: 'costs 50@', why: 'a bare sigil' },
     { fragment: 'wow! amazing', why: 'a bare community sigil' },
     { fragment: '!-bad', why: 'a community name cannot start with a hyphen' },
+    {
+      fragment: 'see !community_name ok',
+      why: 'an underscore continues the word past the community name',
+    },
+    {
+      fragment: '@bob.coves.social_x',
+      why: 'an underscore continues the word past the handle',
+    },
+    {
+      fragment: '!cafe\u0301',
+      why: 'a combining mark continues the word past the community name',
+    },
+    {
+      fragment: '!caf\u00e9',
+      why: 'a letter continues the word past the community name',
+    },
+    {
+      fragment: 'see !community._name ok',
+      why: 'a dot and a word character continue the word past the community name',
+    },
+    {
+      fragment: '@bob.coves.social._x',
+      why: 'a dot and an underscore continue the word past the handle',
+    },
+    {
+      fragment: '@bob.coves.social.\u0440\u0444',
+      why: 'a dot and a non-ASCII label continue the word past the handle',
+    },
+    { fragment: 'meet @3.30pm', why: 'a handle TLD must start with a letter' },
+    { fragment: '@1.2', why: 'a numeric last label is not a handle' },
   ])(
     'records only the real mention next to $fragment ($why)',
     ({ fragment }) => {

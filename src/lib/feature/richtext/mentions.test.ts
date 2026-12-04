@@ -336,27 +336,44 @@ describe('resolveMentions — failures that are not the author’s fault', () =>
 })
 
 describe('resolveMentions — caps', () => {
-  it('looks up at most 200 distinct identifiers', async () => {
-    // Every distinct identifier is a network call. A pathological comment must
-    // not turn one submit into hundreds of requests.
-    let content = ''
-    const mentions = Array.from({ length: 250 }, (_, index) => {
-      const identifier = `u${index}.coves.social`
-      if (content) content += ' '
-      const byteStart = byteLength(content)
-      content += `@${identifier}`
-      return {
-        kind: 'user' as const,
-        identifier,
-        byteStart,
-        byteEnd: byteLength(content),
-      }
-    })
+  it('looks up at most 20 distinct identifiers and still facets their repeats', async () => {
+    // Every distinct identifier is a network call, and the AppView allows one
+    // client IP 100 requests a minute across all routes. A comment full of
+    // mentions must not burn that budget on one submit. Mentions past the cap
+    // stay plain text; a later repeat of an identifier inside the cap reuses
+    // its lookup and still gets a facet.
+    const distinct = Array.from(
+      { length: 25 },
+      (_, index) => `@u${index}.coves.social`,
+    )
+    const content = `${distinct.join(' ')} @u3.coves.social`
+    const mentions = [...distinct, '@u3.coves.social'].map((text, index) =>
+      index < distinct.length
+        ? pending('user', content, text)
+        : {
+            kind: 'user' as const,
+            identifier: 'u3.coves.social',
+            byteStart: byteLength(content) - byteLength(text),
+            byteEnd: byteLength(content),
+          },
+    )
 
     const resolver = fakeResolver()
-    await resolveMentions(parsedOf(content, mentions), resolver)
+    const facets = await resolveMentions(parsedOf(content, mentions), resolver)
 
-    expect(resolver.resolveHandle.mock.calls.length).toBeLessThanOrEqual(200)
+    expect(resolver.resolveHandle.mock.calls.length).toBeLessThanOrEqual(20)
+    expect(facets).toEqual([
+      ...distinct
+        .slice(0, 20)
+        .map((text) => mentionFacet(content, text, ALICE)),
+      {
+        index: {
+          byteStart: byteLength(content) - byteLength('@u3.coves.social'),
+          byteEnd: byteLength(content),
+        },
+        features: [{ $type: `${NS}#mention`, did: ALICE }],
+      },
+    ])
   })
 
   it('caps the merged facets at 200 once mentions are added', async () => {

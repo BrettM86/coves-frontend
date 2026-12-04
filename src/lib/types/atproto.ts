@@ -57,15 +57,16 @@ export function isValidDID(value: string): value is DID {
 
 /**
  * Type guard to validate Handle format and narrow type.
- * Handles are domain-like identifiers (e.g., "user.domain.tld").
- * Must contain at least one dot with alphanumeric segments that may include hyphens.
+ * Handles are domain-like identifiers (e.g., "user.domain.tld"): at least two
+ * dot-separated labels, each alphanumeric with interior hyphens. As in the
+ * atproto handle syntax, the last label (the TLD) starts with a letter, so
+ * `3.30pm` and `1.2` are not handles.
  *
  * @param value - The string to validate
  * @returns True if the value matches the Handle format (also narrows type to Handle)
  */
 export function isValidHandle(value: string): value is Handle {
-  // Basic validation: at least one dot, alphanumeric with hyphens
-  return /^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+$/.test(
+  return /^([a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?\.)+[a-zA-Z]([a-zA-Z0-9-]*[a-zA-Z0-9])?$/.test(
     value,
   )
 }

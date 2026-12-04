@@ -6,11 +6,31 @@
 
   interface Props {
     file: File
+    /** A square avatar (the default) or a 3:1 profile banner. */
+    kind?: 'avatar' | 'banner'
     oncancel: () => void
     oncropped: (file: File) => void
   }
 
-  let { file, oncancel, oncropped }: Props = $props()
+  let { file, kind = 'avatar', oncancel, oncropped }: Props = $props()
+
+  /** Output size and upload limit per kind, matching updateProfile's limits. */
+  const shapes = {
+    avatar: {
+      aspectRatio: 1,
+      width: 1024,
+      height: 1024,
+      maximumBytes: 1_000_000,
+    },
+    banner: {
+      aspectRatio: 3,
+      width: 1500,
+      height: 500,
+      maximumBytes: 2_000_000,
+    },
+  }
+  // svelte-ignore state_referenced_locally
+  const shape = shapes[kind]
 
   let open = $state(true)
   let ready = $state(false)
@@ -28,8 +48,8 @@
       <cropper-shade hidden></cropper-shade>
       <cropper-handle action="select" plain></cropper-handle>
       <cropper-selection
-        initial-aspect-ratio="1"
-        aspect-ratio="1"
+        initial-aspect-ratio="${shape.aspectRatio}"
+        aspect-ratio="${shape.aspectRatio}"
         initial-coverage="0.8"
         movable
         resizable
@@ -74,8 +94,8 @@
       })
       const selection = cropper.getCropperSelection()
       if (!selection) throw new Error('Crop selection is unavailable')
-      selection.aspectRatio = 1
-      selection.initialAspectRatio = 1
+      selection.aspectRatio = shape.aspectRatio
+      selection.initialAspectRatio = shape.aspectRatio
       selection.keyboard = true
       ready = true
     } catch {
@@ -121,23 +141,26 @@
     working = true
     cropError = false
     try {
-      const canvas = await selection.$toCanvas({ width: 1024, height: 1024 })
+      const canvas = await selection.$toCanvas({
+        width: shape.width,
+        height: shape.height,
+      })
       let blob: Blob | undefined
       for (const type of ['image/webp', 'image/jpeg'] as const) {
         for (const quality of [0.9, 0.75, 0.6]) {
           blob = await canvasBlob(canvas, type, quality)
           if (destroyed) return
-          if (blob.size <= 1_000_000) break
+          if (blob.size <= shape.maximumBytes) break
           // Safari returns PNG when WebP encoding is unavailable; quality has
           // no effect on that fallback, so move directly to JPEG.
           if (type === 'image/webp' && blob.type !== 'image/webp') break
         }
-        if (blob && blob.size <= 1_000_000) break
+        if (blob && blob.size <= shape.maximumBytes) break
       }
-      if (!blob || blob.size > 1_000_000)
+      if (!blob || blob.size > shape.maximumBytes)
         throw new Error('The cropped image exceeds the upload limit')
 
-      const baseName = file.name.replace(/\.[^.]+$/, '') || 'avatar'
+      const baseName = file.name.replace(/\.[^.]+$/, '') || kind
       const outputType =
         blob.type === 'image/webp' || blob.type === 'image/jpeg'
           ? blob.type
@@ -163,7 +186,9 @@
 
 <Modal
   bind:open
-  title={$t('form.profile.cropAvatar')}
+  title={$t(
+    kind === 'banner' ? 'form.profile.cropBanner' : 'form.profile.cropAvatar',
+  )}
   dismissable={!working}
   ondismissed={oncancel}
   class="max-w-xl"
@@ -178,9 +203,14 @@
   <div
     bind:this={cropContainer}
     role="group"
-    aria-label={$t('form.profile.cropAvatar')}
+    aria-label={$t(
+      kind === 'banner' ? 'form.profile.cropBanner' : 'form.profile.cropAvatar',
+    )}
     aria-describedby="avatar-crop-instructions"
-    class="avatar-crop-stage mt-2 overflow-hidden rounded-xl bg-zinc-950"
+    class={[
+      'avatar-crop-stage mt-2 overflow-hidden rounded-xl bg-zinc-950',
+      kind === 'banner' && 'banner-crop',
+    ]}
   >
     {#if sourceUrl}
       <img
@@ -233,7 +263,7 @@
     height: 100%;
   }
 
-  .avatar-crop-stage :global(cropper-selection) {
+  .avatar-crop-stage:not(.banner-crop) :global(cropper-selection) {
     border-radius: 9999px;
   }
 

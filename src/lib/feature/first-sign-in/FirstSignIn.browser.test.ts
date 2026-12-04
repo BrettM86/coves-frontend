@@ -393,6 +393,31 @@ async function typeInto(id: string, value: string): Promise<void> {
   await settle()
 }
 
+/** The profile step the card flow is on (its form's data-step). */
+function profileStep(): string | undefined {
+  return byTestId('first-sign-in-profile')?.dataset.step
+}
+
+/** Presses Next until the card flow reaches `step`. */
+async function goToStep(step: string): Promise<void> {
+  for (let presses = 0; profileStep() !== step; presses++) {
+    if (presses > 5) throw new Error(`Never reached the ${step} step`)
+    await click('first-sign-in-next')
+  }
+}
+
+/** Goes to the review and presses Skip, ending the flow without saving. */
+async function skipFlow(): Promise<void> {
+  await goToStep('review')
+  await click('first-sign-in-skip')
+}
+
+/** Goes to the review and presses Save. */
+async function saveFlow(): Promise<void> {
+  await goToStep('review')
+  await click('first-sign-in-save')
+}
+
 /** Mounts the flow for the viewer and waits for the given step element. */
 async function openAt(
   verifiedMethods: string[] | undefined,
@@ -499,7 +524,7 @@ describe('FirstSignIn email step', () => {
       expect(byTestId('first-sign-in-profile')).not.toBeNull(),
     )
 
-    await click('first-sign-in-skip')
+    await skipFlow()
 
     await vi.waitFor(() =>
       expect(mocks.invalidate).toHaveBeenCalledWith('app:session'),
@@ -510,9 +535,10 @@ describe('FirstSignIn email step', () => {
 describe('FirstSignIn profile step', () => {
   it('saves the entered display name, records the dismissal and closes', async () => {
     await openAt(['email'], 'first-sign-in-profile')
+    await goToStep('displayName')
     await typeInto('first-sign-in-display-name', 'Mari')
 
-    await click('first-sign-in-save')
+    await saveFlow()
 
     await vi.waitFor(() =>
       expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
@@ -530,7 +556,7 @@ describe('FirstSignIn profile step', () => {
   it('finishes without a profile update when Save is pressed with nothing entered', async () => {
     await openAt(['email'], 'first-sign-in-profile')
 
-    await click('first-sign-in-save')
+    await saveFlow()
 
     await vi.waitFor(() =>
       expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
@@ -542,7 +568,7 @@ describe('FirstSignIn profile step', () => {
   it('records the dismissal and closes without a profile update when skipped', async () => {
     await openAt(['email'], 'first-sign-in-profile')
 
-    await click('first-sign-in-skip')
+    await skipFlow()
 
     await vi.waitFor(() =>
       expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
@@ -556,9 +582,10 @@ describe('FirstSignIn profile step', () => {
       new XrpcError(500, 'InternalServerError', 'boom'),
     )
     await openAt(['email'], 'first-sign-in-profile')
+    await goToStep('displayName')
     await typeInto('first-sign-in-display-name', 'Mari')
 
-    await click('first-sign-in-save')
+    await saveFlow()
 
     await vi.waitFor(() =>
       expect(byTestId('first-sign-in-error')).not.toBeNull(),
@@ -585,7 +612,7 @@ describe('FirstSignIn profile step', () => {
     )
     await openAt(['email'], 'first-sign-in-profile')
 
-    await click('first-sign-in-skip')
+    await skipFlow()
 
     await vi.waitFor(() =>
       expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
@@ -600,8 +627,9 @@ describe('FirstSignIn profile step', () => {
       .mockResolvedValue({ show: false })
     mocks.api.updateProfile.mockReturnValueOnce(save.promise)
     await openAt(['email'], 'first-sign-in-profile')
+    await goToStep('displayName')
     await typeInto('first-sign-in-display-name', 'Mari')
-    await click('first-sign-in-save')
+    await saveFlow()
     await vi.waitFor(() =>
       expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
     )
@@ -618,7 +646,7 @@ describe('FirstSignIn profile step', () => {
     const dismiss = deferred<undefined>()
     mocks.api.dismissFirstSignIn.mockReturnValueOnce(dismiss.promise)
     await openAt(['email'], 'first-sign-in-profile')
-    await click('first-sign-in-skip')
+    await skipFlow()
     await vi.waitFor(() =>
       expect(mocks.api.dismissFirstSignIn).toHaveBeenCalledOnce(),
     )
@@ -636,7 +664,7 @@ describe('FirstSignIn profile step', () => {
     expect(firstSignInDialog()).not.toBeNull()
   })
 
-  describe('avatar', () => {
+  describe('avatar and banner', () => {
     beforeEach(() => {
       const BrowserURL = URL
       let objectUrl = 0
@@ -663,9 +691,13 @@ describe('FirstSignIn profile step', () => {
       vi.unstubAllGlobals()
     })
 
-    /** Chooses an avatar file and returns the cropper dialog it opens. */
-    async function chooseAvatar(file: File): Promise<HTMLElement> {
-      const input = required<HTMLInputElement>('first-sign-in-avatar-input')
+    /** Chooses an image file and returns the cropper dialog it opens. */
+    async function chooseAvatar(
+      file: File,
+      inputTestId = 'first-sign-in-avatar-input',
+      cropTitle = 'form.profile.cropAvatar',
+    ): Promise<HTMLElement> {
+      const input = required<HTMLInputElement>(inputTestId)
       Object.defineProperty(input, 'files', {
         value: [file],
         configurable: true,
@@ -677,11 +709,9 @@ describe('FirstSignIn profile step', () => {
         const cropDialog = [
           ...document.querySelectorAll<HTMLElement>('[role="dialog"]'),
         ].find((dialog) =>
-          dialog
-            .querySelector('h1')
-            ?.textContent?.includes('form.profile.cropAvatar'),
+          dialog.querySelector('h1')?.textContent?.includes(cropTitle),
         )
-        if (!cropDialog) throw new Error('Missing avatar crop dialog')
+        if (!cropDialog) throw new Error(`Missing ${cropTitle} dialog`)
         return cropDialog
       })
     }
@@ -701,7 +731,7 @@ describe('FirstSignIn profile step', () => {
     async function applyCrop(
       cropDialog: HTMLElement,
       cropped: Blob,
-    ): Promise<void> {
+    ): Promise<unknown> {
       const cropSource = cropDialog.querySelector<HTMLImageElement>(
         'img[alt="form.profile.cropSource"]',
       )
@@ -719,13 +749,15 @@ describe('FirstSignIn profile step', () => {
         if (!element) throw new Error('Missing crop selection')
         return element
       })
-      selection.$toCanvas = vi.fn(async () => ({
+      const toCanvas = vi.fn(async () => ({
         toBlob: (callback: (blob: Blob | null) => void) => callback(cropped),
       }))
+      selection.$toCanvas = toCanvas
 
       cropDialogButton(cropDialog, 'form.profile.applyCrop').click()
       await vi.waitFor(() => expect(cropDialog.isConnected).toBe(false))
       await settle()
+      return toCanvas
     }
 
     it('saves the cropped avatar, not the chosen file', async () => {
@@ -740,7 +772,7 @@ describe('FirstSignIn profile step', () => {
         }),
       )
 
-      await click('first-sign-in-save')
+      await saveFlow()
 
       await vi.waitFor(() =>
         expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
@@ -748,6 +780,54 @@ describe('FirstSignIn profile step', () => {
       expect(mocks.api.updateProfile.mock.calls[0]?.[0]).toStrictEqual({
         avatarBlob: 'UklGRg==',
         avatarMimeType: 'image/webp',
+      })
+    })
+
+    it('shows the cropped avatar in the card while filling it in', async () => {
+      await openAt(['email'], 'first-sign-in-profile')
+      const cropDialog = await chooseAvatar(
+        new File(['source-avatar'], 'portrait.png', { type: 'image/png' }),
+      )
+      await applyCrop(
+        cropDialog,
+        new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], {
+          type: 'image/webp',
+        }),
+      )
+
+      const sources = [
+        ...required('first-sign-in-card').querySelectorAll('img'),
+      ].map((image) => image.getAttribute('src'))
+      expect(sources).toEqual([expect.stringMatching(/^blob:first-sign-in-/)])
+    })
+
+    it('crops a banner at 3:1 and saves it with the other entered fields', async () => {
+      await openAt(['email'], 'first-sign-in-profile')
+      await goToStep('description')
+      await typeInto('first-sign-in-bio', 'Hello')
+      await goToStep('banner')
+      const cropDialog = await chooseAvatar(
+        new File(['source-banner'], 'banner.png', { type: 'image/png' }),
+        'first-sign-in-banner-input',
+        'form.profile.cropBanner',
+      )
+      const toCanvas = await applyCrop(
+        cropDialog,
+        new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], {
+          type: 'image/webp',
+        }),
+      )
+      expect(toCanvas).toHaveBeenCalledWith({ width: 1500, height: 500 })
+
+      await saveFlow()
+
+      await vi.waitFor(() =>
+        expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
+      )
+      expect(mocks.api.updateProfile.mock.calls[0]?.[0]).toStrictEqual({
+        description: 'Hello',
+        bannerBlob: 'UklGRg==',
+        bannerMimeType: 'image/webp',
       })
     })
 
@@ -764,13 +844,118 @@ describe('FirstSignIn profile step', () => {
       expect(firstSignInDialog()).not.toBeNull()
       expect(mocks.api.dismissFirstSignIn).not.toHaveBeenCalled()
 
-      await click('first-sign-in-save')
+      await saveFlow()
 
       await vi.waitFor(() =>
         expect(mocks.api.dismissFirstSignIn).toHaveBeenCalled(),
       )
       expect(mocks.api.updateProfile).not.toHaveBeenCalled()
     })
+  })
+})
+
+describe('FirstSignIn profile card steps', () => {
+  function card(): HTMLElement {
+    return required('first-sign-in-card')
+  }
+
+  /** The card slot outlined as the one being filled, by its grid area. */
+  function activeSlot(): string | undefined {
+    const slot = card().querySelector<HTMLElement>('[data-active]')
+    return slot?.className.match(/\[grid-area:(\w+)\]/)?.[1]
+  }
+
+  it('starts on the avatar with a card that is empty except the handle', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+
+    expect(profileStep()).toBe('avatar')
+    expect(card().textContent?.replace(/\s+/g, ' ')).toContain(
+      '@mari.coves.social',
+    )
+    expect(card().querySelectorAll('img')).toHaveLength(0)
+    expect(activeSlot()).toBe('avatar')
+    expect(byTestId('first-sign-in-back')).toBeNull()
+    expect(byTestId('first-sign-in-save')).toBeNull()
+  })
+
+  it('goes avatar, name, bio, banner, review, outlining each slot in turn', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+    const seen: [string | undefined, string | undefined][] = []
+    for (let index = 0; index < 5; index++) {
+      seen.push([profileStep(), activeSlot()])
+      if (profileStep() !== 'review') await click('first-sign-in-next')
+    }
+
+    expect(seen).toEqual([
+      ['avatar', 'avatar'],
+      ['displayName', 'name'],
+      ['description', 'bio'],
+      ['banner', 'banner'],
+      ['review', undefined],
+    ])
+    expect(byTestId('first-sign-in-save')).not.toBeNull()
+    expect(byTestId('first-sign-in-skip')).not.toBeNull()
+  })
+
+  it('shows the name and bio on the card as they are typed', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+    await goToStep('displayName')
+    await typeInto('first-sign-in-display-name', 'Mari')
+    expect(card().textContent).toContain('Mari')
+
+    await goToStep('description')
+    await typeInto('first-sign-in-bio', 'Likes boats')
+
+    expect(card().textContent).toContain('Likes boats')
+    expect(card().textContent).toContain('Mari')
+  })
+
+  it('goes back a step with Back and keeps what was entered', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+    await goToStep('displayName')
+    await typeInto('first-sign-in-display-name', 'Mari')
+    await click('first-sign-in-next')
+
+    await click('first-sign-in-back')
+
+    expect(profileStep()).toBe('displayName')
+    expect(required<HTMLInputElement>('first-sign-in-display-name').value).toBe(
+      'Mari',
+    )
+  })
+
+  it('leaves a skipped step out of the save', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+    await goToStep('displayName')
+    await typeInto('first-sign-in-display-name', 'Mari')
+    await click('first-sign-in-step-skip')
+    expect(profileStep()).toBe('description')
+    expect(card().textContent).not.toContain('Mari')
+    await typeInto('first-sign-in-bio', 'Likes boats')
+
+    await saveFlow()
+
+    await vi.waitFor(() =>
+      expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
+    )
+    expect(mocks.api.updateProfile.mock.calls[0]?.[0]).toStrictEqual({
+      description: 'Likes boats',
+    })
+    await vi.waitFor(() =>
+      expect(mocks.api.dismissFirstSignIn).toHaveBeenCalledOnce(),
+    )
+  })
+
+  it('records the dismissal once when Skip is pressed on the review', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+    await goToStep('displayName')
+    await typeInto('first-sign-in-display-name', 'Mari')
+
+    await skipFlow()
+
+    await vi.waitFor(() => expect(firstSignInDialog()).toBeNull())
+    expect(mocks.api.dismissFirstSignIn).toHaveBeenCalledOnce()
+    expect(mocks.api.updateProfile).not.toHaveBeenCalled()
   })
 })
 
@@ -800,8 +985,9 @@ describe('FirstSignIn closed with Back while a request is in flight', () => {
     const save = deferred<object>()
     mocks.api.updateProfile.mockReturnValueOnce(save.promise)
     await openAt(['email'], 'first-sign-in-profile')
+    await goToStep('displayName')
     await typeInto('first-sign-in-display-name', 'Mari')
-    await click('first-sign-in-save')
+    await saveFlow()
     await vi.waitFor(() =>
       expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
     )

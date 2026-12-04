@@ -10,7 +10,11 @@ export interface ProfileFormValues {
   avatarFile?: File
 }
 
-export type ProfileFormErrorCode = 'avatar-too-large' | 'avatar-invalid-type'
+export type ProfileFormErrorCode =
+  | 'avatar-too-large'
+  | 'avatar-invalid-type'
+  | 'banner-too-large'
+  | 'banner-invalid-type'
 
 export class ProfileFormError extends Error {
   constructor(readonly code: ProfileFormErrorCode) {
@@ -20,6 +24,7 @@ export class ProfileFormError extends Error {
 }
 
 const maximumAvatarBytes = 1_000_000
+const maximumBannerBytes = 2_000_000
 
 function isAllowedAvatarMimeType(value: string): value is ProfileImageMimeType {
   return (
@@ -51,22 +56,50 @@ export function initialProfileValues(
   }
 }
 
-/** Validates and base64-encodes an avatar file for updateProfile. */
-export async function encodeAvatarInput(
-  avatarFile: File,
-): Promise<{ avatarBlob: string; avatarMimeType: ProfileImageMimeType }> {
-  if (avatarFile.size > maximumAvatarBytes)
-    throw new ProfileFormError('avatar-too-large')
-  if (!isAllowedAvatarMimeType(avatarFile.type))
-    throw new ProfileFormError('avatar-invalid-type')
+/** Validates and base64-encodes a profile image for updateProfile. */
+async function encodeProfileImage(
+  file: File,
+  maximumBytes: number,
+  tooLarge: ProfileFormErrorCode,
+  invalidType: ProfileFormErrorCode,
+): Promise<{ blob: string; mimeType: ProfileImageMimeType }> {
+  if (file.size > maximumBytes) throw new ProfileFormError(tooLarge)
+  if (!isAllowedAvatarMimeType(file.type))
+    throw new ProfileFormError(invalidType)
 
-  const bytes = new Uint8Array(await readFile(avatarFile))
+  const bytes = new Uint8Array(await readFile(file))
   let binary = ''
   const chunkSize = 0x8000
   for (let offset = 0; offset < bytes.length; offset += chunkSize) {
     binary += String.fromCharCode(...bytes.subarray(offset, offset + chunkSize))
   }
-  return { avatarBlob: btoa(binary), avatarMimeType: avatarFile.type }
+  return { blob: btoa(binary), mimeType: file.type }
+}
+
+/** Validates and base64-encodes an avatar file for updateProfile. */
+export async function encodeAvatarInput(
+  avatarFile: File,
+): Promise<{ avatarBlob: string; avatarMimeType: ProfileImageMimeType }> {
+  const { blob, mimeType } = await encodeProfileImage(
+    avatarFile,
+    maximumAvatarBytes,
+    'avatar-too-large',
+    'avatar-invalid-type',
+  )
+  return { avatarBlob: blob, avatarMimeType: mimeType }
+}
+
+/** Validates and base64-encodes a banner file for updateProfile. */
+export async function encodeBannerInput(
+  bannerFile: File,
+): Promise<{ bannerBlob: string; bannerMimeType: ProfileImageMimeType }> {
+  const { blob, mimeType } = await encodeProfileImage(
+    bannerFile,
+    maximumBannerBytes,
+    'banner-too-large',
+    'banner-invalid-type',
+  )
+  return { bannerBlob: blob, bannerMimeType: mimeType }
 }
 
 export async function profileUpdateInput(
@@ -81,4 +114,12 @@ export async function profileUpdateInput(
     return { ...textFields, ...(await encodeAvatarInput(values.avatarFile)) }
 
   return textFields
+}
+
+/** The i18n key for each ProfileFormError code. */
+export const profileFormErrorKey: Record<ProfileFormErrorCode, string> = {
+  'avatar-too-large': 'form.profile.avatarTooLarge',
+  'avatar-invalid-type': 'form.profile.avatarInvalidType',
+  'banner-too-large': 'form.profile.bannerTooLarge',
+  'banner-invalid-type': 'form.profile.avatarInvalidType',
 }

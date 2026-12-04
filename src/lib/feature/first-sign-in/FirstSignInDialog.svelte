@@ -9,13 +9,30 @@
   import { EmailVerificationFlow } from '$lib/feature/email-verification/flow.svelte'
   import { needsEmailVerification } from '$lib/feature/email-verification/needs'
   import AvatarCropper from '$lib/feature/profile-edit/AvatarCropper.svelte'
-  import { ProfileFormError } from '$lib/feature/profile-edit/profile-form'
+  import {
+    ProfileFormError,
+    profileFormErrorKey,
+  } from '$lib/feature/profile-edit/profile-form'
+  import CovesProfileCard from '$lib/feature/profile-card/CovesProfileCard.svelte'
   import { Button, Modal } from '$lib/ui/kit'
-  import { UserRound } from '$lib/ui/kit/icon'
+  import { FileText, Icon, Upload, UserRound } from '$lib/ui/kit/icon'
   import LineField from '$lib/feature/auth/LineField.svelte'
-  import { Upload } from '$lib/ui/kit/icon'
+  import {
+    iconClass,
+    inputClass,
+    labelClass,
+    lineClass,
+  } from '$lib/feature/auth/line-field'
   import { onDestroy, untrack } from 'svelte'
   import { firstSignInProfileInput } from './profile-input'
+  import {
+    nextProfileStep,
+    previousProfileStep,
+    profileFieldStepCount,
+    profileStepField,
+    profileStepNumber,
+    type ProfileStep,
+  } from './steps'
 
   interface Props {
     /** The account this flow belongs to. */
@@ -33,11 +50,22 @@
   let step = $state<'email' | 'profile'>(
     needsEmailVerification(profile.current) ? 'email' : 'profile',
   )
+  let profileStep = $state<ProfileStep>('avatar')
+  let previousStep = $derived(previousProfileStep(profileStep))
+  let stepNumber = $derived(profileStepNumber(profileStep))
+  let account = $derived(
+    profile.current.type === 'authenticated' ? profile.current : undefined,
+  )
   let displayName = $state('')
+  let bio = $state('')
   let avatarFile = $state<File>()
   let avatarPreviewUrl = $state<string>()
   let pendingAvatarFile = $state<File>()
   let avatarInput = $state<HTMLInputElement>()
+  let bannerFile = $state<File>()
+  let bannerPreviewUrl = $state<string>()
+  let pendingBannerFile = $state<File>()
+  let bannerInput = $state<HTMLInputElement>()
   let saving = $state(false)
   let saveError = $state<string>()
   // The session refresh waits until the dialog closes: invalidate resets
@@ -70,6 +98,7 @@
 
   onDestroy(() => {
     if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl)
+    if (bannerPreviewUrl) URL.revokeObjectURL(bannerPreviewUrl)
   })
 
   function useCroppedAvatar(file: File): void {
@@ -77,6 +106,31 @@
     avatarPreviewUrl = URL.createObjectURL(file)
     avatarFile = file
     pendingAvatarFile = undefined
+  }
+
+  function useCroppedBanner(file: File): void {
+    if (bannerPreviewUrl) URL.revokeObjectURL(bannerPreviewUrl)
+    bannerPreviewUrl = URL.createObjectURL(file)
+    bannerFile = file
+    pendingBannerFile = undefined
+  }
+
+  /** Leaves the current slot empty and moves on. */
+  function skipStep(): void {
+    if (profileStep === 'avatar') {
+      if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl)
+      avatarPreviewUrl = undefined
+      avatarFile = undefined
+    } else if (profileStep === 'displayName') {
+      displayName = ''
+    } else if (profileStep === 'description') {
+      bio = ''
+    } else if (profileStep === 'banner') {
+      if (bannerPreviewUrl) URL.revokeObjectURL(bannerPreviewUrl)
+      bannerPreviewUrl = undefined
+      bannerFile = undefined
+    }
+    profileStep = nextProfileStep(profileStep)
   }
 
   /** Records the dismissal (complete, skip or close) and ends the flow. */
@@ -102,7 +156,12 @@
   }
 
   async function sendProfile(): Promise<void> {
-    const input = await firstSignInProfileInput({ displayName, avatarFile })
+    const input = await firstSignInProfileInput({
+      displayName,
+      bio,
+      avatarFile,
+      bannerFile,
+    })
     // Preparing the avatar is async; the viewer may have switched accounts.
     if (!input || !belongsToViewer()) return
     await coves().updateProfile(input)
@@ -119,11 +178,7 @@
       if (!belongsToViewer()) return
       saveError =
         error instanceof ProfileFormError
-          ? $t(
-              error.code === 'avatar-too-large'
-                ? 'form.profile.avatarTooLarge'
-                : 'form.profile.avatarInvalidType',
-            )
+          ? $t(profileFormErrorKey[error.code])
           : errorMessage(error)
       return
     } finally {
@@ -156,32 +211,46 @@
     {:else}
       <form
         data-testid="first-sign-in-profile"
+        data-step={profileStep}
         class="flex flex-col gap-4"
         onsubmit={(event) => {
           event.preventDefault()
-          void save()
+          if (profileStep === 'review') void save()
+          else profileStep = nextProfileStep(profileStep)
         }}
       >
-        <p class="text-sm text-slate-600 dark:text-zinc-400">
-          {$t('firstSignIn.profileDescription')}
+        <p
+          data-testid="first-sign-in-prompt"
+          class="text-sm text-slate-600 dark:text-zinc-400"
+        >
+          {$t(`firstSignIn.${profileStep}Prompt`)}
         </p>
-        <LineField
-          label={$t('form.profile.displayName')}
-          name="display-name"
-          icon={UserRound}
-          bind:value={displayName}
-          placeholder={$t('form.profile.optional')}
-          disabled={saving}
-          data-testid="first-sign-in-display-name"
-        />
-        <div class="flex items-center gap-4">
-          {#if avatarPreviewUrl}
-            <img
-              src={avatarPreviewUrl}
-              alt={$t('form.profile.avatar')}
-              class="size-16 shrink-0 rounded-full object-cover"
-            />
-          {/if}
+        <div
+          class="overflow-hidden rounded-xl border-2 border-slate-300 dark:border-zinc-700"
+        >
+          <CovesProfileCard
+            data-testid="first-sign-in-card"
+            class="text-slate-900 dark:text-zinc-100"
+            label={$t('firstSignIn.cardLabel')}
+            labelAside={stepNumber
+              ? $t('firstSignIn.stepCount', {
+                  number: stepNumber,
+                  count: profileFieldStepCount,
+                })
+              : undefined}
+            emptyFields={profileStep === 'review' ? 'default' : 'placeholder'}
+            handle={account?.handle}
+            did={account?.did}
+            accountAvatar={account?.avatar}
+            avatar={avatarPreviewUrl}
+            banner={bannerPreviewUrl}
+            displayName={displayName.trim() || undefined}
+            bio={bio.trim() || undefined}
+            active={profileStepField(profileStep)}
+          />
+        </div>
+
+        {#if profileStep === 'avatar'}
           <input
             bind:this={avatarInput}
             type="file"
@@ -201,9 +270,69 @@
             disabled={saving}
             onclick={() => avatarInput?.click()}
           >
-            {$t('firstSignIn.changeAvatar')}
+            {$t(
+              avatarFile
+                ? 'firstSignIn.replaceAvatar'
+                : 'firstSignIn.changeAvatar',
+            )}
           </Button>
-        </div>
+        {:else if profileStep === 'displayName'}
+          <LineField
+            label={$t('form.profile.displayName')}
+            name="display-name"
+            icon={UserRound}
+            bind:value={displayName}
+            placeholder={$t('form.profile.optional')}
+            disabled={saving}
+            data-testid="first-sign-in-display-name"
+          />
+        {:else if profileStep === 'description'}
+          <div class="flex flex-col gap-1">
+            <label for="first-sign-in-bio" class={labelClass}>
+              {$t('form.profile.bio')}
+            </label>
+            <div class="{lineClass} items-start">
+              <Icon src={FileText} size="20" class="{iconClass} mt-3" />
+              <textarea
+                id="first-sign-in-bio"
+                name="bio"
+                rows="3"
+                bind:value={bio}
+                placeholder={$t('form.profile.optional')}
+                disabled={saving}
+                data-testid="first-sign-in-bio"
+                class="{inputClass} resize-none"
+              ></textarea>
+            </div>
+          </div>
+        {:else if profileStep === 'banner'}
+          <input
+            bind:this={bannerInput}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={saving}
+            data-testid="first-sign-in-banner-input"
+            onchange={(event) => {
+              const selected = event.currentTarget.files?.[0]
+              event.currentTarget.value = ''
+              if (selected) pendingBannerFile = selected
+            }}
+            class="sr-only"
+          />
+          <Button
+            size="lg"
+            icon={Upload}
+            disabled={saving}
+            onclick={() => bannerInput?.click()}
+          >
+            {$t(
+              bannerFile
+                ? 'firstSignIn.replaceBanner'
+                : 'firstSignIn.chooseBanner',
+            )}
+          </Button>
+        {/if}
+
         {#if saveError}
           <p
             data-testid="first-sign-in-error"
@@ -214,26 +343,62 @@
           </p>
         {/if}
         <div class="flex gap-2">
-          <Button
-            size="lg"
-            class="flex-1"
-            disabled={saving}
-            onclick={() => void finish()}
-            data-testid="first-sign-in-skip"
-          >
-            {$t('firstSignIn.skip')}
-          </Button>
-          <Button
-            submit
-            size="lg"
-            color="primary"
-            class="flex-1"
-            loading={saving}
-            disabled={saving}
-            data-testid="first-sign-in-save"
-          >
-            {$t('firstSignIn.save')}
-          </Button>
+          {#if previousStep}
+            <Button
+              size="lg"
+              color="tertiary"
+              class="flex-1"
+              disabled={saving}
+              onclick={() => {
+                if (previousStep) profileStep = previousStep
+              }}
+              data-testid="first-sign-in-back"
+            >
+              {$t('firstSignIn.back')}
+            </Button>
+          {/if}
+          {#if profileStep === 'review'}
+            <Button
+              size="lg"
+              class="flex-1"
+              disabled={saving}
+              onclick={() => void finish()}
+              data-testid="first-sign-in-skip"
+            >
+              {$t('firstSignIn.skip')}
+            </Button>
+            <Button
+              submit
+              size="lg"
+              color="primary"
+              class="flex-1"
+              loading={saving}
+              disabled={saving}
+              data-testid="first-sign-in-save"
+            >
+              {$t('firstSignIn.save')}
+            </Button>
+          {:else}
+            <Button
+              size="lg"
+              class="flex-1"
+              disabled={saving}
+              onclick={skipStep}
+              data-testid="first-sign-in-step-skip"
+            >
+              {$t('firstSignIn.skip')}
+            </Button>
+            <Button
+              submit
+              size="lg"
+              color="primary"
+              class="flex-1"
+              disabled={saving}
+              data-testid="first-sign-in-next"
+            >
+              {$t('firstSignIn.next')}
+            </Button>
+          {/if}
         </div>
       </form>
     {/if}
@@ -245,5 +410,14 @@
     file={pendingAvatarFile}
     oncancel={() => (pendingAvatarFile = undefined)}
     oncropped={useCroppedAvatar}
+  />
+{/if}
+
+{#if pendingBannerFile}
+  <AvatarCropper
+    kind="banner"
+    file={pendingBannerFile}
+    oncancel={() => (pendingBannerFile = undefined)}
+    oncropped={useCroppedBanner}
   />
 {/if}

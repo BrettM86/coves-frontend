@@ -18,9 +18,8 @@
   import { dismissBlueskyProfileImport } from '$lib/feature/bluesky-import/dismiss'
   import { feeds } from '$lib/feature/feeds/feed.svelte'
   import BlueskyButterfly from '$lib/feature/post/media/BlueskyButterfly.svelte'
-  import covesMascotUrl from '$lib/assets/lil_dude.svg'
-  import Avatar from '$lib/ui/generic/Avatar.svelte'
-  import Blobs from '$lib/ui/generic/Blobs.svelte'
+  import { profileCardArea } from '$lib/feature/profile-card/areas'
+  import CovesProfileCard from '$lib/feature/profile-card/CovesProfileCard.svelte'
   import { Button, Modal, toast } from '$lib/ui/kit'
   import {
     dropDecision,
@@ -30,7 +29,7 @@
     seatPauseMs,
     type MovePlan,
   } from './drag'
-  import { collapseBlankLines } from './bio-preview'
+  import { collapseBlankLines } from '$lib/feature/profile-card/bio-preview'
   import { warnImportFailure } from './failure-log'
   import { fireSeatBurst } from './seat-burst'
   import { initialSelection, type ImportMode } from './selection'
@@ -81,15 +80,6 @@
     'displayName',
     'description',
   ]
-
-  /** Where each field sits in the shared header grid (.profile-card). */
-  const fieldArea: Record<KnownField, string> = {
-    banner: '[grid-area:banner]',
-    avatar:
-      '[grid-area:avatar] z-10 -mt-5 ml-4 self-start rounded-full md:-mt-7',
-    displayName: '[grid-area:name] rounded-lg pt-0.5 pr-4 pl-3 md:pt-1.5',
-    description: '[grid-area:bio] rounded-lg px-4 pt-2 md:pt-3',
-  }
 
   /** A field the lexicon may add later has no entry. */
   function lookup<Value>(
@@ -663,7 +653,7 @@
           class={[
             'group relative block min-w-0 cursor-[inherit]',
             'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-bluesky-brand',
-            lookup(fieldArea, row.field),
+            lookup(profileCardArea, row.field),
           ]}
         >
           <input
@@ -770,127 +760,31 @@
     >
       <!-- Seated, this mirrors the Coves profile header with the imported
          fields; the rest show what that header shows by default. -->
-      <div
-        class="profile-card text-slate-900 dark:text-zinc-100"
+      <CovesProfileCard
+        class="text-slate-900 dark:text-zinc-100"
         data-seated={seated ? '' : undefined}
-      >
-        <span
-          class="flex min-w-0 items-center gap-1.5 px-3 text-[13px] leading-5 font-semibold [grid-area:label]"
-        >
-          <!-- The sidebar's Coves mascot, as a background: it is decoration. -->
-          <span
-            class="size-[18px] shrink-0 bg-contain bg-center bg-no-repeat"
-            style:background-image={`url(${covesMascotUrl})`}
-            aria-hidden="true"
-          ></span>
-          <span class="truncate">
-            {$t('form.profile.blueskyImport.covesLabel')}
-          </span>
-          {#if !moving}
-            <span
-              class="ml-auto shrink-0 font-medium text-slate-500 dark:text-zinc-400"
-            >
-              {$t('form.profile.blueskyImport.dropHere')}
-            </span>
-          {/if}
-        </span>
-        {#if revealed.includes('banner') && blueskyImage(rowFor.get('banner'))}
-          <img
-            src={blueskyImage(rowFor.get('banner'))}
-            alt=""
-            class="size-full object-cover [grid-area:banner]"
-            style:animation={revealAnimation}
-          />
-        {:else if seated}
-          <div class="overflow-hidden [grid-area:banner]">
-            <div class="size-full scale-150">
-              <Blobs seed={handle ?? account?.did ?? 'coves'} />
-            </div>
-          </div>
-        {:else}
-          <span
-            class="block bg-slate-200 [grid-area:banner] dark:bg-zinc-800"
-          ></span>
-        {/if}
-        <span
-          class={[
-            'relative z-10 -mt-5 ml-4 self-start rounded-full border-3 border-slate-50 [grid-area:avatar] md:-mt-7 dark:border-zinc-950',
-            seated && 'shadow-md',
-          ]}
-        >
-          {#if revealed.includes('avatar') && blueskyImage(rowFor.get('avatar'))}
-            <img
-              src={blueskyImage(rowFor.get('avatar'))}
-              alt=""
-              class="block size-[50px] rounded-full object-cover md:size-[74px]"
-              style:animation={revealAnimation}
-            />
-          {:else if seated}
-            <Avatar
-              width={74}
-              url={account?.avatar}
-              did={account?.did}
-              alt={handle ?? ''}
-              circle
-              class="size-[50px]! md:size-[74px]!"
-            />
-          {:else}
-            <span
-              class="block size-[50px] rounded-full bg-slate-300 md:size-[74px] dark:bg-zinc-700"
-            ></span>
-          {/if}
-        </span>
-        {#if revealed.includes('displayName')}
-          <span
-            class="min-w-0 truncate pt-0.5 pr-4 pl-3 text-xl leading-7 font-bold tracking-tight [grid-area:name] md:pt-1.5"
-            style:animation={revealAnimation}
-          >
-            {rowFor.get('displayName')?.bluesky}
-          </span>
-          {#if handle}
-            <span
-              class="min-w-0 truncate pr-4 pl-3 text-sm leading-5 md:pt-0.5 text-slate-600 [grid-area:handle] dark:text-zinc-400"
-              style:animation={revealAnimation}
-            >
-              @{handle}
-            </span>
-          {/if}
-        {:else if seated}
-          <span
-            class="min-w-0 truncate pt-0.5 pr-4 pl-3 text-xl leading-7 font-bold tracking-tight [grid-area:name] md:pt-1.5"
-          >
-            @{handle}
-          </span>
-        {:else}
-          <span class="pt-3.5 pr-4 pl-3 [grid-area:name]">
-            <span
-              class="block h-4 w-32 max-w-full rounded bg-slate-200 dark:bg-zinc-800"
-            ></span>
-          </span>
-          <span class="pt-1.5 pr-4 pl-3 [grid-area:handle]">
-            <span
-              class="block h-3 w-20 max-w-full rounded bg-slate-200 dark:bg-zinc-800"
-            ></span>
-          </span>
-        {/if}
-        {#if revealed.includes('description')}
-          <span
-            class="line-clamp-2 px-4 pt-2 text-sm leading-5 whitespace-pre-wrap break-words [grid-area:bio] md:line-clamp-3 md:pt-3"
-            style:animation={revealAnimation}
-          >
-            {collapseBlankLines(rowFor.get('description')?.bluesky ?? '')}
-          </span>
-        {:else if !seated}
-          <span class="flex flex-col gap-2 px-4 pt-2 [grid-area:bio] md:pt-4">
-            <span
-              class="block h-3 w-full rounded bg-slate-200 dark:bg-zinc-800"
-            ></span>
-            <span
-              class="block h-3 w-2/3 rounded bg-slate-200 dark:bg-zinc-800"
-            ></span>
-          </span>
-        {/if}
-      </div>
+        label={$t('form.profile.blueskyImport.covesLabel')}
+        labelAside={moving
+          ? undefined
+          : $t('form.profile.blueskyImport.dropHere')}
+        emptyFields={seated ? 'default' : 'placeholder'}
+        handle={seated || revealed.includes('displayName') ? handle : undefined}
+        did={account?.did}
+        accountAvatar={account?.avatar}
+        banner={revealed.includes('banner')
+          ? blueskyImage(rowFor.get('banner'))
+          : undefined}
+        avatar={revealed.includes('avatar')
+          ? blueskyImage(rowFor.get('avatar'))
+          : undefined}
+        displayName={revealed.includes('displayName')
+          ? rowFor.get('displayName')?.bluesky
+          : undefined}
+        bio={revealed.includes('description')
+          ? rowFor.get('description')?.bluesky
+          : undefined}
+        animation={revealAnimation}
+      />
     </div>
   </div>
 
@@ -928,35 +822,6 @@
     syntax: '<number>';
     inherits: true;
     initial-value: 0;
-  }
-
-  /*
-   * A label strip, an edge-to-edge banner, an avatar with a 3 px ring
-   * straddling the banner's bottom edge beside the name (text-xl) and
-   * handle (text-sm), then the bio. Every row has a fixed height, so both
-   * cards measure the same whatever their content. Phones get a compact
-   * version (80 px banner, 56 px avatar, two bio lines) so the stacked
-   * dialog fits without scrolling; from md it is the Coves profile
-   * header's geometry (h-36 banner, 74 px avatar, three bio lines).
-   */
-  .profile-card {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
-    grid-template-rows: 1.75rem 5rem 1.875rem 1.25rem 3rem;
-    grid-template-areas:
-      'label label'
-      'banner banner'
-      'avatar name'
-      'avatar handle'
-      'bio bio';
-    padding-bottom: 0.625rem;
-  }
-
-  @media (width >= 48rem) {
-    .profile-card {
-      grid-template-rows: 2.25rem 9rem 2.125rem 1.375rem 4.5rem;
-      padding-bottom: 1rem;
-    }
   }
 
   /*

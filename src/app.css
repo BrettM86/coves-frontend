@@ -75,6 +75,33 @@
   }
 }
 
+/*
+ * The Coves profile header as a card (see $lib/feature/profile-card): a
+ * label strip, an edge-to-edge banner, an avatar with a 3 px ring
+ * straddling the banner's bottom edge beside the name (text-xl) and handle
+ * (text-sm), then the bio. Every row has a fixed height, so two cards
+ * measure the same whatever their content. Phones get a compact version
+ * (80 px banner, 56 px avatar, two bio lines); from md it is the profile
+ * header's geometry (h-36 banner, 74 px avatar, three bio lines).
+ */
+@utility profile-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1.75rem 5rem 1.875rem 1.25rem 3rem;
+  grid-template-areas:
+    'label label'
+    'banner banner'
+    'avatar name'
+    'avatar handle'
+    'bio bio';
+  padding-bottom: 0.625rem;
+
+  @media (width >= 48rem) {
+    grid-template-rows: 2.25rem 9rem 2.125rem 1.375rem 4.5rem;
+    padding-bottom: 1rem;
+  }
+}
+
 @layer utilities {
   .font-display {
     letter-spacing: var(--tracking-tight);

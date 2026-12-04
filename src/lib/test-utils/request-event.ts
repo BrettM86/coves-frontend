@@ -67,6 +67,8 @@ export interface MockEventOptions {
    * test matches on route.id.
    */
   routeId?: string
+  /** Defaults to returning 127.0.0.1 */
+  getClientAddress?: () => string
 }
 
 // The real Span type lives in @opentelemetry/api, which isn't a dependency;
@@ -116,7 +118,7 @@ export function createMockEvent(
     params: options.params ?? {},
     platform: undefined,
     route: { id: options.routeId ?? url.pathname },
-    getClientAddress: () => '127.0.0.1',
+    getClientAddress: options.getClientAddress ?? (() => '127.0.0.1'),
     // Loud default: resolving undefined here would let handlers crash inside
     // catch-and-redirect blocks while tests assert the redirect and pass.
     fetch: vi.fn(() =>

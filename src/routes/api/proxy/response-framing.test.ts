@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createMockCookies } from '$lib/test-utils/request-event'
+import { createProxyEvent } from './test-utils'
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }))
 vi.mock('$env/dynamic/public', () => ({
@@ -31,30 +32,17 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-/**
- * The upstream hop goes through the platform `fetch`, so the stub is installed
- * on the global. The event's own `fetch` is present but throws: kit's
- * per-request fetch replays the inbound cookie and authorization headers for a
- * same-host upstream, so the handler must never reach for it.
- */
+const PROXY_PATH = 'xrpc/social.coves.community.get'
+const PROXY_URL = `http://localhost/api/proxy/${PROXY_PATH}?community=linux.lemmy-ml.tdpl.io`
+
+/** A same-origin GET whose upstream (the stubbed global fetch) answers `upstream`. */
 function createEvent(upstream: Response) {
-  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(upstream))
-  return {
-    params: { path: 'xrpc/social.coves.community.get' },
-    request: new Request(
-      'http://localhost/api/proxy/xrpc/social.coves.community.get?community=linux.lemmy-ml.tdpl.io',
-      { method: 'GET', headers: { origin: 'http://localhost' } },
-    ),
-    url: new URL(
-      'http://localhost/api/proxy/xrpc/social.coves.community.get?community=linux.lemmy-ml.tdpl.io',
-    ),
-    cookies: createMockCookies(),
-    locals: { auth: { authenticated: false } },
-    getClientAddress: () => '127.0.0.1',
-    fetch: vi.fn(() => {
-      throw new Error('event.fetch must not be used for the upstream hop')
-    }),
-  } as unknown as Parameters<typeof GET>[0]
+  return createProxyEvent({
+    path: PROXY_PATH,
+    url: PROXY_URL,
+    headers: { origin: 'http://localhost' },
+    upstreamFetch: vi.fn().mockResolvedValue(upstream),
+  })
 }
 
 /**
@@ -135,34 +123,19 @@ function spyOnWarn() {
   return vi.spyOn(console, 'warn').mockImplementation(() => {})
 }
 
-const PROXY_URL =
-  'http://localhost/api/proxy/xrpc/social.coves.community.get?community=linux.lemmy-ml.tdpl.io'
-
 /**
  * An authenticated event whose upstream fetch rejects, carrying a request id
  * minted by hooks.server.ts as a real request would.
  */
 function createFailingEvent(error: Error) {
-  // The upstream hop uses the platform fetch (see createEvent above), so the
-  // failure is installed on the global; the event's own fetch must never run.
-  vi.stubGlobal('fetch', vi.fn().mockRejectedValue(error))
-  return {
-    params: { path: 'xrpc/social.coves.community.get' },
-    request: new Request(PROXY_URL, {
-      method: 'GET',
-      headers: { origin: 'http://localhost' },
-    }),
-    url: new URL(PROXY_URL),
+  return createProxyEvent({
+    path: PROXY_PATH,
+    url: PROXY_URL,
+    headers: { origin: 'http://localhost' },
     cookies: createMockCookies({ coves_session: 'sealed-token-value' }),
-    locals: {
-      auth: { authenticated: false },
-      requestId: 'req-proxy-1',
-    },
-    getClientAddress: () => '127.0.0.1',
-    fetch: vi.fn(() => {
-      throw new Error('event.fetch must not be used for the upstream hop')
-    }),
-  } as unknown as Parameters<typeof GET>[0]
+    locals: { auth: { authenticated: false }, requestId: 'req-proxy-1' },
+    upstreamFetch: vi.fn().mockRejectedValue(error),
+  })
 }
 
 describe('proxy error logging', () => {
@@ -213,17 +186,13 @@ describe('proxy error logging', () => {
   })
 
   it('logs a blocked cross-origin request as one JSON warn line', async () => {
-    const event = {
-      params: { path: 'xrpc/social.coves.community.create' },
-      request: new Request(PROXY_URL, {
-        method: 'POST',
-        headers: { origin: 'https://evil.example.com' },
-      }),
-      url: new URL(PROXY_URL),
-      cookies: createMockCookies(),
+    const event = createProxyEvent({
+      path: 'xrpc/social.coves.community.create',
+      url: PROXY_URL,
+      method: 'POST',
+      headers: { origin: 'https://evil.example.com' },
       locals: { auth: { authenticated: false }, requestId: 'req-proxy-2' },
-      fetch: vi.fn(),
-    } as unknown as Parameters<typeof POST>[0]
+    })
 
     const response = await POST(event)
 

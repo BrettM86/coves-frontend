@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import type { SealedToken, InstanceURL } from '$lib/server/session'
-import type { Cookies } from '@sveltejs/kit'
-import {
-  createMockCookies,
-  createMockEvent,
-} from '$lib/test-utils/request-event'
+import { createMockCookies } from '$lib/test-utils/request-event'
 import { log } from '$lib/server/log'
+import {
+  authenticatedLocals,
+  createProxyEvent,
+  unauthenticatedLocals,
+  type ProxyEvent,
+  type ProxyEventOptions,
+  type UpstreamFetch,
+} from './test-utils'
 
 /**
  * Mutable env, so a test can describe a different deployment (an internal
@@ -30,13 +33,6 @@ vi.mock('$env/dynamic/public', () => mockPublicEnv)
  */
 const { GET, POST, PUT, DELETE, PATCH } = await import('./[...path]/+server')
 
-type ProxyEvent = Parameters<typeof GET>[0]
-
-type MockFetch = (
-  input: RequestInfo | URL,
-  init?: RequestInit,
-) => Promise<Response>
-
 /** The origin the app itself is served from, and so the only same-origin one. */
 const APP_ORIGIN = 'https://coves.social'
 
@@ -52,30 +48,12 @@ function setEnv(
   Object.assign(mockPrivateEnv.env, privateEnv)
 }
 
-function authenticatedLocals(token: string, instance: string): App.Locals {
-  return {
-    auth: {
-      authenticated: true,
-      authToken: token as SealedToken,
-      account: { instance: instance as InstanceURL },
-    },
-  } as unknown as App.Locals
-}
-
-function unauthenticatedLocals(): App.Locals {
-  return { auth: { authenticated: false }, requestId: 'test-request-id' }
-}
-
 describe('API Proxy', () => {
-  let mockFetch: ReturnType<typeof vi.fn<MockFetch>>
+  let mockFetch: ReturnType<typeof vi.fn<UpstreamFetch>>
 
   beforeEach(() => {
-    mockFetch = vi.fn<MockFetch>()
+    mockFetch = vi.fn<UpstreamFetch>()
     setEnv({ PUBLIC_INSTANCE_URL: APP_ORIGIN })
-    // The handler logs upstream failures and blocked cross-origin requests;
-    // both are expected in these tests and would otherwise flood the output.
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
   })
 
   afterEach(() => {
@@ -84,36 +62,16 @@ describe('API Proxy', () => {
     vi.unstubAllEnvs()
   })
 
-  interface ProxyEventOptions {
-    path: string
-    method?: string
-    headers?: Record<string, string>
-    body?: unknown
-    locals?: App.Locals
-    cookies?: Cookies
-  }
-
-  function createEvent(options: ProxyEventOptions): ProxyEvent {
-    const event = createMockEvent({
+  /** A same-app event whose upstream hop is this test's `mockFetch`. */
+  function createEvent(
+    options: Omit<ProxyEventOptions, 'url' | 'upstreamFetch'>,
+  ): ProxyEvent {
+    return createProxyEvent({
+      ...options,
       method: options.method ?? 'GET',
       url: `${APP_ORIGIN}/api/proxy/${options.path}`,
-      params: { path: options.path },
-      headers: options.headers,
-      body: options.body,
-      cookies: options.cookies,
-      locals: options.locals ?? unauthenticatedLocals(),
+      upstreamFetch: mockFetch,
     })
-    // The upstream hop goes through the platform fetch. The event's own fetch
-    // is present but throws: kit's per-request fetch replays the inbound
-    // cookie and authorization headers for a same-host upstream, which would
-    // silently undo the request allowlist.
-    vi.stubGlobal('fetch', mockFetch)
-    Object.assign(event, {
-      fetch: vi.fn(() => {
-        throw new Error('event.fetch must not be used for the upstream hop')
-      }),
-    })
-    return event as unknown as ProxyEvent
   }
 
   /**
@@ -267,6 +225,9 @@ describe('API Proxy', () => {
 
   describe('error handling', () => {
     it('returns 502 on upstream connection error', async () => {
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {})
       mockFetch.mockRejectedValue(new Error('Connection refused'))
 
       const response = await GET(
@@ -279,6 +240,7 @@ describe('API Proxy', () => {
       expect(response.status).toBe(502)
       const body = await response.json()
       expect(body.error).toBe('Bad Gateway')
+      expect(consoleError).toHaveBeenCalledTimes(1)
     })
 
     it('passes through upstream error responses', async () => {
@@ -661,6 +623,7 @@ describe('API Proxy', () => {
 
   describe('CSRF origin validation', () => {
     it('rejects cross-origin POST requests with 403', async () => {
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const response = await POST(
         createEvent({
           path: 'api/v1/posts',
@@ -676,9 +639,11 @@ describe('API Proxy', () => {
       expect(body.error).toBe('Forbidden')
       // The forged request must never reach the upstream backend
       expect(mockFetch).not.toHaveBeenCalled()
+      expect(consoleWarn).toHaveBeenCalledTimes(1)
     })
 
     it('rejects cross-origin requests identified only by Referer', async () => {
+      const consoleWarn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const response = await DELETE(
         createEvent({
           path: 'api/v1/posts',
@@ -690,6 +655,7 @@ describe('API Proxy', () => {
 
       expect(response.status).toBe(403)
       expect(mockFetch).not.toHaveBeenCalled()
+      expect(consoleWarn).toHaveBeenCalledTimes(1)
     })
 
     it('allows same-origin POST requests', async () => {
@@ -898,6 +864,9 @@ describe('API Proxy', () => {
       })
 
       it('maps an upload that times out upstream to 504 Gateway Timeout', async () => {
+        const consoleError = vi
+          .spyOn(console, 'error')
+          .mockImplementation(() => {})
         mockFetch.mockRejectedValue(
           new DOMException('The operation timed out.', 'TimeoutError'),
         )
@@ -911,6 +880,7 @@ describe('API Proxy', () => {
 
         expect(response.status).toBe(504)
         expect((await response.json()).error).toBe('Gateway Timeout')
+        expect(consoleError).toHaveBeenCalledTimes(1)
       })
     })
 
@@ -988,6 +958,9 @@ describe('API Proxy', () => {
       ])(
         'answers $name with 413 $error and no upstream call',
         async (testCase) => {
+          const consoleWarn = vi
+            .spyOn(console, 'warn')
+            .mockImplementation(() => {})
           mockFetch.mockResolvedValue(new Response('{}', { status: 200 }))
 
           const response = await POST(
@@ -1000,6 +973,7 @@ describe('API Proxy', () => {
           expect(response.status).toBe(413)
           expect((await response.json()).error).toBe(testCase.error)
           expect(mockFetch).not.toHaveBeenCalled()
+          expect(consoleWarn).toHaveBeenCalledTimes(1)
         },
       )
 

@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import type { Cookies } from '@sveltejs/kit'
+import { createMockCookies } from '$lib/test-utils/request-event'
 import {
-  createMockCookies,
-  createMockEvent,
-} from '$lib/test-utils/request-event'
+  createProxyEvent,
+  type ProxyEventOptions,
+  type UpstreamFetch,
+} from './test-utils'
 
 vi.mock('$env/dynamic/private', () => ({ env: {} }))
 vi.mock('$env/dynamic/public', () => ({
@@ -55,56 +56,33 @@ function createUpstreamResponse(): Response {
   })
 }
 
-interface ProxyEventOptions {
-  /** Defaults to POST when `body` is set, GET otherwise (see createMockEvent). */
-  method?: string
-  headers: Record<string, string>
-  body?: unknown
-  /** Defaults to no session cookie. */
-  cookies?: Cookies
+interface HygieneEventOptions extends Omit<
+  ProxyEventOptions,
+  'path' | 'upstreamFetch'
+> {
   /** Proxy path segment; defaults to the vote endpoint. */
   path?: string
-  /** Defaults to `https://coves.social/api/proxy/${path}`. */
-  url?: string
-  /** Defaults to returning CLIENT_ADDRESS. */
-  getClientAddress?: () => string
   /** Defaults to createUpstreamResponse(). */
   upstream?: Response
 }
 
 /**
- * Builds a proxy event whose upstream hop is a stubbed `globalThis.fetch`.
- *
- * The event's own `fetch` is present but throws. Kit's per-request fetch
- * re-attaches the inbound cookie and authorization headers when the upstream
- * shares a host with the app, which would silently undo the allowlist, so the
- * handler must never reach for it — and a throwing stub makes any regression
- * fail loudly here instead of leaking credentials in production.
+ * A proxy event (see createProxyEvent) seen from CLIENT_ADDRESS, whose
+ * upstream answers `upstream` and is returned for header assertions.
  */
-function createEvent(options: ProxyEventOptions) {
-  const path = options.path ?? 'xrpc/social.coves.feed.vote'
-  const event = createMockEvent({
-    method: options.method,
-    url: options.url ?? `https://coves.social/api/proxy/${path}`,
-    params: { path },
-    body: options.body,
-    headers: options.headers,
-    cookies: options.cookies,
-  })
+function createEvent(options: HygieneEventOptions) {
+  const { upstream, ...eventOptions } = options
   const upstreamFetch = vi
-    .fn()
-    .mockResolvedValue(options.upstream ?? createUpstreamResponse())
-  vi.stubGlobal('fetch', upstreamFetch)
-  Object.assign(event, {
-    fetch: vi.fn(() => {
-      throw new Error('event.fetch must not be used for the upstream hop')
-    }),
+    .fn<UpstreamFetch>()
+    .mockResolvedValue(upstream ?? createUpstreamResponse())
+  const event = createProxyEvent({
+    ...eventOptions,
+    path: options.path ?? 'xrpc/social.coves.feed.vote',
     getClientAddress: options.getClientAddress ?? (() => CLIENT_ADDRESS),
+    upstreamFetch,
   })
   return { event, upstreamFetch }
 }
-
-type ProxyEvent = Parameters<typeof GET>[0]
 
 function upstreamHeadersFrom(upstreamFetch: ReturnType<typeof vi.fn>): Headers {
   expect(upstreamFetch).toHaveBeenCalledTimes(1)
@@ -138,7 +116,7 @@ describe('proxy header hygiene (acceptance)', () => {
       },
     })
 
-    const response = await POST(event as unknown as ProxyEvent)
+    const response = await POST(event)
 
     // Request side: client-controlled headers are dropped, then the proxy
     // stamps the ones the backend is entitled to trust.
@@ -180,7 +158,7 @@ describe('upstream transport', () => {
       headers: { accept: 'application/json', cookie: 'coves_session=abc' },
     })
 
-    const response = await GET(event as unknown as ProxyEvent)
+    const response = await GET(event)
 
     expect(response.status).toBe(200)
     expect(upstreamFetch).toHaveBeenCalledTimes(1)
@@ -222,7 +200,7 @@ describe('request header allowlist', () => {
       },
     })
 
-    await GET(event as unknown as ProxyEvent)
+    await GET(event)
 
     const headers = upstreamHeadersFrom(upstreamFetch)
 
@@ -245,7 +223,7 @@ describe('request header allowlist', () => {
       headers: { cookie: 'coves_session=abc' },
     })
 
-    await GET(event as unknown as ProxyEvent)
+    await GET(event)
 
     const headers = upstreamHeadersFrom(upstreamFetch)
 
@@ -272,7 +250,7 @@ describe('trusted forwarding metadata', () => {
       },
     })
 
-    await GET(event as unknown as ProxyEvent)
+    await GET(event)
 
     const headers = upstreamHeadersFrom(upstreamFetch)
 
@@ -309,7 +287,7 @@ describe('trusted forwarding metadata', () => {
       },
     })
 
-    const response = await GET(event as unknown as ProxyEvent)
+    const response = await GET(event)
 
     expect(response.status).toBe(200)
 
@@ -349,7 +327,7 @@ describe('client address failure is logged once', () => {
       headers: {},
       getClientAddress: throwing,
     })
-    const firstResponse = await freshGET(first.event as unknown as ProxyEvent)
+    const firstResponse = await freshGET(first.event)
 
     const second = createEvent({
       method: 'GET',
@@ -357,7 +335,7 @@ describe('client address failure is logged once', () => {
       headers: {},
       getClientAddress: throwing,
     })
-    const secondResponse = await freshGET(second.event as unknown as ProxyEvent)
+    const secondResponse = await freshGET(second.event)
 
     const addressWarnings = consoleError.mock.calls
       .map((call) => call.map((arg) => String(arg)).join(' '))
@@ -401,9 +379,9 @@ describe('authorization', () => {
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
       const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-      const result = await Promise.resolve(
-        GET(event as unknown as ProxyEvent),
-      ).catch((error: unknown) => error)
+      const result = await Promise.resolve(GET(event)).catch(
+        (error: unknown) => error,
+      )
 
       // A malformed client credential must produce an ordinary 400 response,
       // not let the platform's Headers exception escape the public handler.
@@ -439,7 +417,7 @@ describe('authorization', () => {
       headers: { authorization: 'Bearer client-forged' },
     })
 
-    await GET(event as unknown as ProxyEvent)
+    await GET(event)
 
     expect(upstreamHeadersFrom(upstreamFetch).get('authorization')).toBe(
       'Bearer sealed-tok',
@@ -452,7 +430,7 @@ describe('authorization', () => {
       headers: { authorization: 'Bearer client-forged' },
     })
 
-    await GET(event as unknown as ProxyEvent)
+    await GET(event)
 
     expect(upstreamHeadersFrom(upstreamFetch).has('authorization')).toBe(false)
   })
@@ -511,7 +489,7 @@ describe('response header denylist', () => {
       upstream,
     })
 
-    const response = await GET(event as unknown as ProxyEvent)
+    const response = await GET(event)
 
     expect(upstreamFetch).toHaveBeenCalledTimes(1)
 
@@ -551,7 +529,7 @@ describe('upstream redirects', () => {
       }),
     })
 
-    const response = await GET(event as unknown as ProxyEvent)
+    const response = await GET(event)
 
     // One hop only: nothing was fetched from evil.example.
     expect(upstreamFetch).toHaveBeenCalledTimes(1)
@@ -577,7 +555,7 @@ describe('upstream redirects', () => {
       }),
     })
 
-    const response = await POST(event as unknown as ProxyEvent)
+    const response = await POST(event)
 
     expect(upstreamFetch).toHaveBeenCalledTimes(1)
     const init = upstreamFetch.mock.calls[0][1] as RequestInit
@@ -622,7 +600,7 @@ describe('origin-policy response headers', () => {
       }),
     })
 
-    const response = await GET(event as unknown as ProxyEvent)
+    const response = await GET(event)
 
     const leaked = Object.keys(ORIGIN_POLICY_RESPONSE_HEADERS).filter((name) =>
       response.headers.has(name),
@@ -658,7 +636,7 @@ describe('authenticated response caching', () => {
         }),
       })
 
-      const response = await GET(event as unknown as ProxyEvent)
+      const response = await GET(event)
 
       const headers = upstreamHeadersFrom(upstreamFetch)
       expect(headers.get('authorization')).toBe('Bearer invalid-opaque-token')
@@ -701,7 +679,7 @@ describe('authenticated response caching', () => {
       upstream: cacheableUpstream(),
     })
 
-    const response = await GET(event as unknown as ProxyEvent)
+    const response = await GET(event)
 
     expect(response.headers.get('cache-control')).toBe('private, no-store')
     expect(response.headers.get('etag')).toBeNull()
@@ -717,7 +695,7 @@ describe('authenticated response caching', () => {
       upstream: cacheableUpstream(),
     })
 
-    const response = await GET(event as unknown as ProxyEvent)
+    const response = await GET(event)
 
     expect(response.headers.get('cache-control')).toBe('public, max-age=600')
     expect(response.headers.get('etag')).toBe('"v1"')

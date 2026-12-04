@@ -435,34 +435,15 @@
                 "time": {
                     "all": "milloin tahansa",
                     "label": "Aika",
-                    "9months": "9 kk",
-                    "3months": "3 kk",
                     "month": "kuukausi",
                     "week": "viikko",
                     "day": "päivä",
-                    "hour": "tunti",
-                    "12hours": "12 t",
-                    "6hours": "6 t",
-                    "6months": "6 kk"
+                    "hour": "tunti"
                 }
             },
             "hot": "Kuumat",
             "label": "Lajittelu",
-            "active": "Aktiiviset",
-            "controversial": "Kiistanalaiset",
-            "new": "Uusimmat",
-            "old": "Vanhimmat",
-            "newcomments": "Uusia vastauksia",
-            "scaled": "Skaalattu",
-            "mostcomments": "Eniten kommentteja"
-        },
-        "location": {
-            "moderator": "Moderaattori",
-            "label": "Sijainti",
-            "local": "Paikallinen",
-            "subscribed": "Tilaukset",
-            "all": "Kaikki",
-            "global": "Yleinen"
+            "new": "Uusimmat"
         },
         "inbox": {
             "mentions": "Maininnat",

@@ -59,40 +59,21 @@
         "versionGate": "Diese Version von Kelp unterstützt Instanzen mit {{version}} oder höher."
     },
     "filter": {
-        "location": {
-            "label": "Ort",
-            "local": "Lokal",
-            "subscribed": "Abonnements",
-            "moderator": "Moderator",
-            "all": "Alle",
-            "global": "Global"
-        },
         "sort": {
             "label": "Sortieren",
-            "active": "Aktiv",
             "hot": "Heiß",
             "top": {
                 "time": {
                     "label": "Zeit",
                     "all": "Alle",
-                    "9months": "9 Monate",
-                    "6months": "6 Monate",
-                    "3months": "3 Monate",
                     "month": "Monat",
                     "week": "Woche",
                     "day": "Tag",
-                    "12hours": "12 Stunden",
-                    "6hours": "6 Stunden",
                     "hour": "Stunde"
                 },
                 "label": "Spitze"
             },
-            "new": "Neu",
-            "old": "Alt",
-            "scaled": "Skaliert",
-            "mostcomments": "Meist Kommentare",
-            "newcomments": "Neue Antworten",
-            "controversial": "Kontrovers"
+            "new": "Neu"
         },
         "view": {
             "label": "Ansicht",

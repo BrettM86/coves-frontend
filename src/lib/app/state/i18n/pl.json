@@ -473,40 +473,21 @@
         "versionGate": "Ta wersja Kelp obsługuje instancje działające na {{version}} lub nowszej."
     },
     "filter": {
-        "location": {
-            "label": "Lokalizacja",
-            "all": "Wszystkie",
-            "local": "Lokalne",
-            "subscribed": "Subskrybowane",
-            "moderator": "Moderowane",
-            "global": "Globalne"
-        },
         "sort": {
             "label": "Sortowanie",
-            "active": "Aktywne",
             "hot": "Popularne",
             "top": {
                 "label": "Najlepsze",
                 "time": {
                     "label": "Czas",
                     "all": "Wszystkie",
-                    "9months": "9 Miesięcy",
-                    "6months": "6 Miesięcy",
-                    "3months": "3 Miesiące",
                     "month": "Miesiąc",
                     "week": "Tydzień",
                     "day": "Dzień",
-                    "12hours": "12 Godzin",
-                    "6hours": "6 Godzin",
                     "hour": "Godzina"
                 }
             },
-            "new": "Nowe",
-            "old": "Stare",
-            "controversial": "Kontrowersyjne",
-            "scaled": "Zeskalowane",
-            "mostcomments": "Najwięcej komentarzy",
-            "newcomments": "Nowe odpowiedzi"
+            "new": "Nowe"
         },
         "view": {
             "label": "Widok",

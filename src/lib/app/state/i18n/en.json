@@ -71,18 +71,8 @@
         "piefedGate": "Piefed support is experimental. Some features are not supported."
     },
     "filter": {
-        "location": {
-            "label": "Location",
-            "all": "All",
-            "local": "Local",
-            "subscribed": "Subscriptions",
-            "moderator": "Moderator",
-            "global": "Global",
-            "popular": "Popular"
-        },
         "sort": {
             "label": "Sort",
-            "active": "Active",
             "hot": "Hot",
             "top": {
                 "label": "Top",
@@ -90,23 +80,13 @@
                     "label": "Period",
                     "all": "All time",
                     "year": "Past year",
-                    "9months": "9 months",
-                    "6months": "6 months",
-                    "3months": "3 months",
                     "month": "Past month",
                     "week": "Past week",
                     "day": "Past day",
-                    "12hours": "12 hours",
-                    "6hours": "6 hours",
                     "hour": "Past hour"
                 }
             },
-            "new": "New",
-            "old": "Old",
-            "controversial": "Controversial",
-            "scaled": "Scaled",
-            "mostcomments": "Most Comments",
-            "newcomments": "New Replies"
+            "new": "New"
         },
         "feed": {
             "label": "Feed",

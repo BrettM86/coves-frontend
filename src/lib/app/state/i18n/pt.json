@@ -59,37 +59,18 @@
         "sort": {
             "top": {
                 "time": {
-                    "12hours": "12 horas",
-                    "9months": "9 meses",
                     "label": "Quando",
                     "all": "Sempre",
-                    "6months": "6 meses",
-                    "3months": "3 meses",
                     "week": "Semana",
                     "month": "Mês",
                     "day": "Dia",
-                    "6hours": "6 horas",
                     "hour": "Hora"
                 },
                 "label": "Topo"
             },
             "label": "Ordem",
-            "active": "Ativas",
             "hot": "Populares",
-            "new": "Novas",
-            "old": "Antigas",
-            "controversial": "Controversas",
-            "scaled": "Escaladas",
-            "mostcomments": "Comentários",
-            "newcomments": "Novos comentários"
-        },
-        "location": {
-            "local": "Local",
-            "subscribed": "Subscrições",
-            "moderator": "Moderador",
-            "label": "Fonte",
-            "all": "Tudo",
-            "global": "Global"
+            "new": "Novas"
         },
         "view": {
             "label": "Vista",

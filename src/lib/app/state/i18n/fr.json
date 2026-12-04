@@ -58,40 +58,21 @@
         "resetColor": "Réinitialiser les couleurs"
     },
     "filter": {
-        "location": {
-            "label": "Emplacement",
-            "all": "Tout",
-            "subscribed": "Abonnements",
-            "moderator": "Modérateur",
-            "global": "Tout",
-            "local": "Local"
-        },
         "sort": {
             "label": "Trier",
-            "active": "Actif",
             "hot": "Tendances",
             "top": {
                 "time": {
                     "label": "Temps",
                     "all": "De tout temps",
-                    "9months": "Des neuf derniers mois",
-                    "6months": "Des six derniers mois",
-                    "3months": "Des trois derniers mois",
                     "month": "Du mois",
                     "week": "De la semaine",
                     "day": "Du jour",
-                    "12hours": "Des douze dernières heures",
-                    "6hours": "Des six dernières heures",
                     "hour": "De l'heure"
                 },
                 "label": "Top"
             },
-            "new": "Nouveaux",
-            "old": "Ancien",
-            "controversial": "Controversé",
-            "scaled": "Mis à l'échelle",
-            "mostcomments": "Plus commentés",
-            "newcomments": "Nouveaux commentaires"
+            "new": "Nouveaux"
         },
         "view": {
             "label": "Style",

@@ -54,38 +54,21 @@
         "guest": "Külaline"
     },
     "filter": {
-        "location": {
-            "label": "Asukoht",
-            "all": "Küik - kõik",
-            "local": "Locaalne",
-            "subscribed": "Tellitud",
-            "global": "Globaalne"
-        },
         "sort": {
             "label": "Sorteeri",
-            "active": "aktiivne",
             "top": {
                 "label": "Topp",
                 "time": {
                     "label": "Aeg",
                     "all": "Kõik",
-                    "9months": "9 Kuud",
-                    "6months": "6 Kuud",
-                    "3months": "3 Kuud",
                     "month": "Kuu",
                     "week": "Nädal",
                     "day": "Päev",
-                    "12hours": "12 Tundi",
-                    "6hours": "6 Tundi",
                     "hour": "Tund"
                 }
             },
             "new": "Uus",
-            "old": "Vana",
-            "controversial": "Kontreversed",
-            "hot": "kuum",
-            "mostcomments": "Kõige rohkem komentaare",
-            "newcomments": "Uued vastused"
+            "hot": "kuum"
         },
         "view": {
             "label": "Vaata",

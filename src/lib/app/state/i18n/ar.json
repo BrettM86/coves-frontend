@@ -57,40 +57,21 @@
         "versionGate": "هذا الإصدار Coves يقبل الخوادم بالإصدار {{version}} أو اعلى."
     },
     "filter": {
-        "location": {
-            "label": "موقع",
-            "all": "الكل",
-            "subscribed": "الإشتراكات",
-            "moderator": "المشرف",
-            "global": "عالمياً",
-            "local": "المحلي"
-        },
         "sort": {
             "label": "الترتيب",
-            "active": "النشط",
             "hot": "المتداولة",
             "top": {
                 "label": "الأفضل",
                 "time": {
                     "label": "الزمن",
-                    "9months": "9 اشهر",
-                    "6months": "6 أشهر",
-                    "3months": "3 أشهر",
                     "month": "شهر",
                     "week": "إسبوع",
-                    "12hours": "12 ساعة",
                     "hour": "ساعة",
                     "all": "جميع الأوقات",
-                    "day": "يوم",
-                    "6hours": "6 ساعات"
+                    "day": "يوم"
                 }
             },
-            "new": "جديد",
-            "old": "قديم",
-            "controversial": "جدلي",
-            "mostcomments": "أكثر تعليقاً",
-            "newcomments": "تعليقات جديدة",
-            "scaled": "موزون"
+            "new": "جديد"
         },
         "view": {
             "label": "عرض",

@@ -1,40 +1,21 @@
 {
     "filter": {
         "unread": "לא נקרא",
-        "location": {
-            "label": "מיקום",
-            "all": "הכל",
-            "local": "מקומי",
-            "subscribed": "מנויים",
-            "moderator": "מנהל",
-            "global": "גלובלי"
-        },
         "sort": {
             "label": "מיון",
-            "active": "פעיל",
             "hot": "חם",
             "top": {
                 "time": {
                     "label": "זמן",
                     "all": "הכל",
-                    "9months": "9 חודשים",
-                    "6months": "6 חודשים",
-                    "3months": "3 חודשים",
                     "month": "חודש",
                     "week": "שבוע",
                     "day": "יום",
-                    "12hours": "12 שעות",
-                    "6hours": "6 שעות",
                     "hour": "שעה"
                 },
                 "label": "הטובים ביותר"
             },
-            "new": "חדש",
-            "old": "ישן",
-            "controversial": "שנוי במחלוקת",
-            "mostcomments": "רוב התגובות",
-            "newcomments": "תגובות חדשות",
-            "scaled": "מטפסים"
+            "new": "חדש"
         },
         "view": {
             "label": "פריסה",

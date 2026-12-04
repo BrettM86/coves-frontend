@@ -41,14 +41,6 @@
         "signup": "註冊"
     },
     "filter": {
-        "location": {
-            "label": "範圍",
-            "all": "所有",
-            "subscribed": "已訂閱",
-            "moderator": "管理的",
-            "global": "全部",
-            "local": "本站"
-        },
         "sort": {
             "label": "排序",
             "hot": "熱門",
@@ -57,24 +49,13 @@
                 "time": {
                     "label": "時間",
                     "all": "所有",
-                    "9months": "9月以來",
-                    "6months": "6月以來",
-                    "3months": "3月以來",
                     "month": "這月以來",
                     "week": "這周",
                     "day": "日",
-                    "6hours": "6小時",
-                    "hour": "這小時",
-                    "12hours": "12小時"
+                    "hour": "這小時"
                 }
             },
-            "new": "最新",
-            "old": "最舊",
-            "controversial": "最有爭議",
-            "scaled": "各版熱門",
-            "newcomments": "最新留言",
-            "mostcomments": "最多留言",
-            "active": "活躍"
+            "new": "最新"
         },
         "view": {
             "cozy": "可莉",

@@ -555,40 +555,21 @@
         "versionGate": "Deze versie van Kelp ondersteunt instanties die draaien op {{version}} of hoger."
     },
     "filter": {
-        "location": {
-            "label": "Locatie",
-            "all": "Alle",
-            "local": "Lokaal",
-            "subscribed": "Abonnementen",
-            "moderator": "Moderator",
-            "global": "Globaal"
-        },
         "sort": {
             "label": "Sorteer",
-            "active": "Actief",
             "hot": "Populair",
             "top": {
                 "label": "Top",
                 "time": {
                     "label": "Tijd",
                     "all": "Alle",
-                    "9months": "9 Maanden",
-                    "6months": "6 Maanden",
-                    "3months": "3 Maanden",
                     "month": "Maand",
                     "week": "Week",
                     "day": "Dag",
-                    "12hours": "12 Uur",
-                    "6hours": "6 Uur",
                     "hour": "Uur"
                 }
             },
-            "new": "Nieuw",
-            "old": "Oud",
-            "controversial": "Controversieel",
-            "scaled": "Geschaald",
-            "mostcomments": "Reacties",
-            "newcomments": "Nieuwe antwoorden"
+            "new": "Nieuw"
         },
         "view": {
             "label": "Weergave",

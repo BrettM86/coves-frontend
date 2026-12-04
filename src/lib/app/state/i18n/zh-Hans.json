@@ -379,40 +379,21 @@
         "versionGate": "当前版本的 Kelp 支持 {{version}} 或更高版本的实例。"
     },
     "filter": {
-        "location": {
-            "label": "位置",
-            "all": "所有",
-            "local": "本站",
-            "subscribed": "订阅",
-            "moderator": "参与管理",
-            "global": "全部"
-        },
         "sort": {
             "label": "排序",
-            "active": "活跃",
             "hot": "热门",
             "top": {
                 "label": "最佳",
                 "time": {
                     "label": "时间",
                     "all": "所有",
-                    "9months": "9月内",
-                    "6months": "6月内",
-                    "3months": "3月内",
                     "month": "1月内",
                     "week": "本周",
                     "day": "今天",
-                    "12hours": "12小时",
-                    "6hours": "6小时",
                     "hour": "1小时"
                 }
             },
-            "new": "最新",
-            "old": "最旧",
-            "controversial": "争议",
-            "scaled": "各版热议",
-            "mostcomments": "最多评论",
-            "newcomments": "最新回复"
+            "new": "最新"
         },
         "view": {
             "label": "显示模式",

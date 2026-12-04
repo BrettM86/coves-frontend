@@ -309,40 +309,21 @@
         "versionGate": "このKelpバージョンは{{version}}以上のインスタンスバージョンに対応しています。"
     },
     "filter": {
-        "location": {
-            "label": "範囲",
-            "all": "すべて",
-            "local": "ローカル",
-            "moderator": "モデレーター",
-            "global": "グローバル",
-            "subscribed": "購読済み"
-        },
         "sort": {
             "label": "並び替え",
-            "active": "活発",
             "hot": "人気",
             "top": {
                 "label": "トップ",
                 "time": {
                     "label": "時間",
                     "all": "すべて",
-                    "6months": "6ヶ月以内",
-                    "3months": "3ヶ月以内",
                     "month": "今月",
                     "week": "今週",
                     "day": "今日",
-                    "12hours": "12時間以内",
-                    "6hours": "6時間以内",
-                    "hour": "1時間以内",
-                    "9months": "9ヶ月以内"
+                    "hour": "1時間以内"
                 }
             },
-            "old": "古い",
-            "new": "新しい",
-            "controversial": "論争的",
-            "scaled": "比例順序",
-            "mostcomments": "コメント",
-            "newcomments": "新しい返信"
+            "new": "新しい"
         },
         "view": {
             "label": "表示スタイル",

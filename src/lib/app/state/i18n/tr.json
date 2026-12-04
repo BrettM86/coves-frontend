@@ -58,40 +58,21 @@
         "versionGate": "Kelp'un bu sürümü {{version}} veya daha üstü versiyonda çalışan sunucuları destekler."
     },
     "filter": {
-        "location": {
-            "label": "Konum",
-            "all": "Tüm",
-            "local": "Yerel",
-            "subscribed": "Abonelikler",
-            "moderator": "Moderatör",
-            "global": "Küresel"
-        },
         "sort": {
             "label": "Filtre",
-            "active": "Aktif",
             "hot": "Sıcak",
             "top": {
                 "label": "Tepe",
                 "time": {
                     "label": "Zaman",
                     "all": "Tüm",
-                    "9months": "9 Ay",
-                    "6months": "6 Ay",
-                    "3months": "3 Ay",
                     "month": "Ay",
                     "week": "Hafta",
                     "day": "Gün",
-                    "12hours": "12 Saat",
-                    "6hours": "6 Saat",
                     "hour": "Saat"
                 }
             },
-            "new": "Yeni",
-            "old": "Eskimiş",
-            "controversial": "Tartışmalı",
-            "scaled": "Ölçekli",
-            "mostcomments": "En Çok Yorum",
-            "newcomments": "Yeni Yanıtlar"
+            "new": "Yeni"
         },
         "view": {
             "label": "Görüş",

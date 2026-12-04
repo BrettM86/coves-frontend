@@ -51,40 +51,21 @@
         "logout": "Kijelentkezés"
     },
     "filter": {
-        "location": {
-            "label": "Hely",
-            "local": "Helyi",
-            "subscribed": "Feliratkozások",
-            "moderator": "Moderátor",
-            "global": "Globális",
-            "all": "Összes"
-        },
         "sort": {
             "label": "Rendezés",
-            "active": "Aktív",
             "hot": "Forró",
             "top": {
                 "time": {
                     "label": "Idő",
                     "all": "Mindenidők",
-                    "9months": "9 hónap",
-                    "6months": "6 hónap",
-                    "3months": "3 hónap",
                     "month": "Hónap",
                     "week": "Hét",
                     "day": "Nap",
-                    "12hours": "12 óra",
-                    "6hours": "6 óra",
                     "hour": "Óra"
                 },
                 "label": "Legnépszerűbb"
             },
-            "new": "Új",
-            "old": "Régi",
-            "scaled": "Mérlegelt",
-            "mostcomments": "Megjegyzések",
-            "newcomments": "Új válaszok",
-            "controversial": "Megosztó"
+            "new": "Új"
         },
         "view": {
             "label": "Nézet",

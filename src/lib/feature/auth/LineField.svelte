@@ -45,7 +45,7 @@
         <span class="inline-grid min-w-0">
           <span
             aria-hidden="true"
-            class="invisible col-start-1 row-start-1 whitespace-pre py-2 text-base"
+            class="invisible col-start-1 row-start-1 min-w-[2px] whitespace-pre py-2 text-base"
           >
             {value || rest.placeholder || ''}
           </span>
@@ -54,7 +54,7 @@
             {name}
             bind:value
             size={1}
-            class="{inputClass} col-start-1 row-start-1 w-full min-w-[1ch] flex-none"
+            class="{inputClass} col-start-1 row-start-1 w-0 min-w-full flex-none"
             {...rest}
           />
         </span>

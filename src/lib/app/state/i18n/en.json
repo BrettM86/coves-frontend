@@ -1635,7 +1635,6 @@
         "createAccount": "Create account",
         "noAccount": "New to Coves?",
         "haveAccount": "Already have an account?",
-        "usernamePlaceholder": "yourname",
         "agreement": {
             "before": "By creating an account you agree to the",
             "terms": "Terms of Service",
@@ -1650,6 +1649,7 @@
             "checking": "Checking availability…",
             "available": "Available",
             "taken": "Already taken",
+            "takenHandle": "{{handle}} is not available",
             "unknown": "Couldn’t check availability. You can still continue."
         },
         "password": "Password",

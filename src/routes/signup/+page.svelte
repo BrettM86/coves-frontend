@@ -206,7 +206,6 @@
               name="username"
               icon={AtSign}
               suffix={flow.handleSuffix}
-              placeholder={$t('signup.usernamePlaceholder')}
               end={availabilityMark}
               value={flow.username}
               oninput={(event) => flow.setUsername(event.currentTarget.value)}
@@ -242,6 +241,8 @@
                 {$t('signup.error.handleTooLong')}
               {:else if flow.availability.state === 'invalid'}
                 {flow.availability.message || $t('signup.error.handleInvalid')}
+              {:else if flow.availability.state === 'taken'}
+                {$t('signup.availability.takenHandle', { handle: flow.handle })}
               {:else if flow.availability.state === 'unknown'}
                 {$t(availabilityText.unknown)}
               {:else if flow.availability.state !== 'idle'}

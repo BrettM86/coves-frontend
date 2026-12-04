@@ -937,6 +937,14 @@ export interface ListCommunitiesResponse {
   cursor?: string
 }
 
+// social.coves.community.search sends the next offset as a number on every
+// response, the last page included; `total` is the match count.
+export interface SearchCommunitiesResponse {
+  communities: CommunityView[]
+  cursor?: number
+  total?: number
+}
+
 export interface SearchCommunitiesParams {
   q: string
   visibility?: CommunityVisibility

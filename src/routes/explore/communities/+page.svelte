@@ -5,7 +5,7 @@
   import CommunityItemBig from '$lib/feature/community/CommunityItemBig.svelte'
   import Skeleton from '$lib/ui/generic/Skeleton.svelte'
   import Placeholder from '$lib/ui/info/Placeholder.svelte'
-  import { CommonList } from '$lib/ui/layout'
+  import { CommonList, Pageination } from '$lib/ui/layout'
   import EndPlaceholder from '$lib/ui/layout/EndPlaceholder.svelte'
   import { Material } from '$lib/ui/kit'
   import { CircleHelp } from '$lib/ui/kit/icon'
@@ -14,8 +14,11 @@
 
   let { data } = $props()
 
+  // Later pages continue the list; their first rows are not the top ones.
   let showTop = $derived(
-    (data.query ?? '') === '' && data.communities.length > 0,
+    (data.query ?? '') === '' &&
+      !data.pageCursor &&
+      data.communities.length > 0,
   )
 </script>
 
@@ -83,6 +86,14 @@
           <CommunityItem {community} showCounts={false} />
         {/snippet}
       </CommonList>
+    {/if}
+    {#if data.cursor}
+      <Pageination
+        cursor={{ next: data.cursor }}
+        hasMore={!!data.cursor}
+        href={(cursor) => `?cursor=${encodeURIComponent(cursor)}`}
+        back={false}
+      />
     {/if}
   </div>
 {/if}

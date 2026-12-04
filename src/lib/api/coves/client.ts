@@ -48,6 +48,7 @@ import type {
   GetTimelineParams,
   ListCommunitiesParams,
   ListCommunitiesResponse,
+  SearchCommunitiesResponse,
   PostViewUnion,
   ProfileViewDetailed,
   ResolveHandleParams,
@@ -265,7 +266,7 @@ export class CovesClient {
 
   searchCommunities(
     params: SearchCommunitiesParams,
-  ): Promise<ListCommunitiesResponse> {
+  ): Promise<SearchCommunitiesResponse> {
     return this.xrpc.query(NSID.searchCommunities, params)
   }
 

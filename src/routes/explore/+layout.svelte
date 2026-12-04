@@ -82,7 +82,7 @@
           <Select
             name="sort"
             bind:value={sort}
-            onchange={() => searchParam(page.url, 'sort', sort)}
+            onchange={() => searchParam(page.url, 'sort', sort, 'cursor')}
           >
             {#snippet customLabel()}
               <span class="flex items-center gap-1">

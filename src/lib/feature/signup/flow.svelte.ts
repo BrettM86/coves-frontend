@@ -418,11 +418,12 @@ export class SignupFlow {
  * folded before the check, as `handle` lowercases it.
  */
 export function disallowedHandleCharacters(username: string): string {
-  const found = new Set<string>()
+  const found: string[] = []
   for (const character of username.trim().toLowerCase()) {
-    if (!/[a-z0-9-]/.test(character)) found.add(character)
+    if (!/[a-z0-9-]/.test(character) && !found.includes(character))
+      found.push(character)
   }
-  return [...found]
+  return found
     .map((character) => (character === ' ' ? 'spaces' : `“${character}”`))
     .join(', ')
 }

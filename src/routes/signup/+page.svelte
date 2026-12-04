@@ -13,11 +13,17 @@
     signupHandleSuffix,
     turnstileSiteKey,
   } from '$lib/feature/signup/config'
-  import { SignupFlow, type SignupCard } from '$lib/feature/signup/flow.svelte'
+  import {
+    PASSWORD_MIN_LENGTH,
+    SignupFlow,
+    type SignupCard,
+  } from '$lib/feature/signup/flow.svelte'
   import { navigateDocument } from '$lib/feature/signup/navigate'
   import Turnstile from '$lib/feature/signup/Turnstile.svelte'
   import { Header } from '$lib/ui/layout'
-  import { Button, TextInput } from '$lib/ui/kit'
+  import { Button } from '$lib/ui/kit'
+  import { AtSign, KeyRound, Lock, Mail } from '$lib/ui/kit/icon'
+  import LineField from '$lib/feature/auth/LineField.svelte'
 
   /** `?redirect=` when it is a local path; anything else returns home. */
   function localRedirect(value: string | null): string {
@@ -43,6 +49,16 @@
     mobileRedirectUri:
       params.get('mobile') === '1' ? params.get('redirect_uri') : null,
   })
+  // The hint stays neutral until something is typed, then shows whether the
+  // password is long enough yet.
+  let passwordHintState = $derived(
+    flow.password === ''
+      ? 'idle'
+      : flow.password.length < PASSWORD_MIN_LENGTH
+        ? 'short'
+        : 'ok',
+  )
+
   const siteKey = turnstileSiteKey(env, dev)
   $effect(() => () => flow.dispose())
 
@@ -156,9 +172,10 @@
         >
           {@render alert(1)}
           <div class="flex flex-col gap-1">
-            <TextInput
+            <LineField
               label={$t('signup.username')}
               name="username"
+              icon={AtSign}
               value={flow.username}
               oninput={(event) => flow.setUsername(event.currentTarget.value)}
               autocomplete="username"
@@ -200,19 +217,32 @@
               {/if}
             </p>
           </div>
-          <TextInput
+          <LineField
             label={$t('signup.password')}
             name="password"
+            icon={Lock}
             type="password"
             bind:value={flow.password}
             autocomplete="new-password"
-            minlength={8}
+            minlength={PASSWORD_MIN_LENGTH}
             required
           >
-            <p class="text-sm text-slate-600 dark:text-zinc-400">
+            <p
+              data-password-hint
+              data-state={passwordHintState}
+              class={[
+                'text-sm',
+                passwordHintState === 'idle' &&
+                  'text-slate-600 dark:text-zinc-400',
+                passwordHintState === 'short' &&
+                  'text-red-700 dark:text-red-400',
+                passwordHintState === 'ok' &&
+                  'text-green-700 dark:text-green-400',
+              ]}
+            >
               {$t('signup.passwordHint')}
             </p>
-          </TextInput>
+          </LineField>
           <Button
             submit
             color="primary"
@@ -237,9 +267,10 @@
           onsubmit={submit(() => sendCode(emailWidget))}
         >
           {@render alert(2)}
-          <TextInput
+          <LineField
             label={$t('signup.email')}
             name="email"
+            icon={Mail}
             type="email"
             bind:value={flow.email}
             autocomplete="email"
@@ -248,7 +279,7 @@
             <p class="text-sm text-slate-600 dark:text-zinc-400">
               {$t('signup.emailHint')}
             </p>
-          </TextInput>
+          </LineField>
           <label class="flex items-start gap-3 text-sm">
             <input
               type="checkbox"
@@ -311,9 +342,10 @@
             </p>
           </div>
           {@render alert(3)}
-          <TextInput
+          <LineField
             label={$t('signup.code')}
             name="code"
+            icon={KeyRound}
             bind:value={flow.emailCode}
             inputmode="numeric"
             autocomplete="one-time-code"

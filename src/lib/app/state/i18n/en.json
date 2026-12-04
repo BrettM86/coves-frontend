@@ -1636,7 +1636,7 @@
         "noAccount": "New to Coves?",
         "haveAccount": "Already have an account?",
         "agreement": {
-            "before": "By creating an account you agree to the",
+            "before": "By creating an account you confirm you are 18 or older and agree to the",
             "guidelines": "Community Guidelines",
             "and": "and",
             "privacy": "Privacy Policy"

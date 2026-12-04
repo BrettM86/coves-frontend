@@ -105,7 +105,6 @@ async function fillAccount({ flow }: Harness) {
 async function reachCodeCard(h: Harness) {
   await fillAccount(h)
   h.flow.email = 'alice@example.com'
-  h.flow.acceptedTerms = true
   h.net.reply(EMAIL_CODE, codeSent('ticket-1'))
   await h.flow.requestCode('token-1')
 }
@@ -124,7 +123,6 @@ const accountRequests = (h: Harness) =>
 async function reachEmailCard(h: Harness) {
   await fillAccount(h)
   h.flow.email = 'alice@example.com'
-  h.flow.acceptedTerms = true
 }
 
 beforeEach(() => {
@@ -303,15 +301,10 @@ describe('B2 card 1 Continue', () => {
 })
 
 describe('B3 requestCode', () => {
-  it('sends nothing until the terms are accepted, then posts email and token', async () => {
+  it('posts email and token', async () => {
     const h = setup()
     await fillAccount(h)
     h.flow.email = 'alice@example.com'
-
-    await h.flow.requestCode('token-1')
-    expect(h.net.requests).toEqual([])
-
-    h.flow.acceptedTerms = true
     h.net.reply(EMAIL_CODE, codeSent('ticket-1'))
     await h.flow.requestCode('token-1')
 
@@ -337,7 +330,6 @@ describe('B3 requestCode', () => {
     const h = setup()
     await fillAccount(h)
     h.flow.email = 'alice@example.com'
-    h.flow.acceptedTerms = true
     h.net.reply(EMAIL_CODE, skipped('ticket-1'))
     h.net.reply(ACCOUNT, created())
     h.net.reply(LOGIN, loginRedirect())
@@ -407,7 +399,6 @@ describe('B3 requestCode', () => {
     const h = setup()
     await fillAccount(h)
     h.flow.email = 'alice@example.com'
-    h.flow.acceptedTerms = true
     h.net.reply(EMAIL_CODE, response())
 
     await h.flow.requestCode('token-1')
@@ -544,7 +535,6 @@ describe('B4 createAccount error routing', () => {
       const h = setup()
       await fillAccount(h)
       h.flow.email = 'alice@example.com'
-      h.flow.acceptedTerms = true
       h.net.reply(EMAIL_CODE, skipped('ticket-1'))
       h.net.reply(ACCOUNT, response())
 
@@ -917,7 +907,6 @@ describe('F5 finished', () => {
   /** Calls every submit with valid input; a finished flow must send nothing. */
   async function submitEverything(h: Harness) {
     h.flow.emailCode = '123456'
-    h.flow.acceptedTerms = true
     await h.flow.submitCode()
     await h.flow.submitAccount()
     await h.flow.requestCode('token-9')

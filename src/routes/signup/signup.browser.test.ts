@@ -239,7 +239,6 @@ async function fillAccountCard(username: string): Promise<void> {
 
 async function requestCode(): Promise<void> {
   type('email', 'alice@example.com')
-  field('terms').click()
   svelte.flushSync()
   solveTurnstile()
   press('email-continue')
@@ -508,7 +507,6 @@ describe('signup page review fixes', () => {
     await mountSignup('http://127.0.0.1:8090/signup')
     await fillAccountCard('alice')
     type('email', 'alice@example.com')
-    field('terms').click()
     svelte.flushSync()
     solveTurnstile()
     press('email-continue')
@@ -638,7 +636,6 @@ describe('signup page review fixes', () => {
     await waitForCard('2')
 
     expect(field('email').value).toBe('alice@example.com')
-    expect(field<HTMLInputElement>('terms').checked).toBe(true)
     expect(action('email-continue')?.disabled).toBe(true)
 
     solveTurnstile()
@@ -684,7 +681,6 @@ describe('signup page test-only gaps', () => {
     await mountSignup('http://127.0.0.1:8090/signup')
     await fillAccountCard('alice')
     type('email', 'alice@example.com')
-    field('terms').click()
     svelte.flushSync()
     solveTurnstile()
     expect(action('email-continue')?.disabled).toBe(false)

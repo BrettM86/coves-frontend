@@ -90,7 +90,6 @@ export class SignupFlow {
   password = $state('')
   email = $state('')
   emailCode = $state('')
-  acceptedTerms = $state(false)
   availability = $state<Availability>({ state: 'idle' })
   error = $state<SignupError | null>(null)
   busy = $state(false)
@@ -216,7 +215,7 @@ export class SignupFlow {
   }
 
   async requestCode(turnstileToken: string): Promise<void> {
-    if (this.busy || this.#finished || !this.acceptedTerms) return
+    if (this.busy || this.#finished) return
     await this.#run(async () => {
       // A resend from card 3 goes to the address the code was sent to, not
       // an edit made to the email field while the first request was pending.

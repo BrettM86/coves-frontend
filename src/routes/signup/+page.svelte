@@ -322,33 +322,6 @@
               {$t('signup.emailHint')}
             </p>
           </LineField>
-          <label class="flex items-start gap-3 text-sm">
-            <input
-              type="checkbox"
-              name="terms"
-              bind:checked={flow.acceptedTerms}
-              required
-              class="mt-0.5 size-5 shrink-0"
-            />
-            <span>
-              {$t('signup.terms.before')}
-              <a href="/terms" target="_blank" class={linkClass}>
-                {$t('signup.terms.termsOfService')}
-              </a>
-              {$t('signup.terms.and')}
-              <!-- inline-flex drops the space before the full stop -->
-              <span class="inline-flex">
-                <a
-                  href="/community-guidelines"
-                  target="_blank"
-                  class={linkClass}
-                >
-                  {$t('signup.terms.communityGuidelines')}
-                </a>
-                <span>.</span>
-              </span>
-            </span>
-          </label>
           {#if flow.card === 2}
             <Turnstile
               bind:this={emailWidget}
@@ -364,7 +337,6 @@
             size="lg"
             data-action="email-continue"
             disabled={token === null ||
-              !flow.acceptedTerms ||
               flow.email.trim() === '' ||
               flow.finished}
             loading={flow.busy}
@@ -448,26 +420,28 @@
     </div>
   </div>
 
-  <p class="text-sm text-center text-slate-600 dark:text-zinc-400">
-    {$t('signup.haveAccount')}
-    <a href="/login" data-sveltekit-reload class={linkClass}>
-      {$t('signup.logIn')}
-    </a>
-  </p>
-  <p
-    data-agreement
-    class="text-xs text-center text-slate-600 dark:text-zinc-400"
-  >
-    {$t('signup.agreement.before')}
-    <a href="/community-guidelines" data-sveltekit-reload class={linkClass}>
-      {$t('signup.agreement.guidelines')}
-    </a>
-    {$t('signup.agreement.and')}
-    <span class="inline-flex">
-      <a href="/privacy" data-sveltekit-reload class={linkClass}>
-        {$t('signup.agreement.privacy')}
+  {#if flow.card === 1}
+    <p class="text-sm text-center text-slate-600 dark:text-zinc-400">
+      {$t('signup.haveAccount')}
+      <a href="/login" data-sveltekit-reload class={linkClass}>
+        {$t('signup.logIn')}
       </a>
-      <span>.</span>
-    </span>
-  </p>
+    </p>
+    <p
+      data-agreement
+      class="text-xs text-center text-slate-600 dark:text-zinc-400"
+    >
+      {$t('signup.agreement.before')}
+      <a href="/community-guidelines" data-sveltekit-reload class={linkClass}>
+        {$t('signup.agreement.guidelines')}
+      </a>
+      {$t('signup.agreement.and')}
+      <span class="inline-flex">
+        <a href="/privacy" data-sveltekit-reload class={linkClass}>
+          {$t('signup.agreement.privacy')}
+        </a>
+        <span>.</span>
+      </span>
+    </p>
+  {/if}
 </div>

@@ -1650,6 +1650,7 @@
             "available": "Available",
             "taken": "Already taken",
             "takenHandle": "{{handle}} is not available",
+            "reservedHandle": "{{handle}} is reserved",
             "unknown": "Couldn’t check availability. You can still continue."
         },
         "password": "Password",

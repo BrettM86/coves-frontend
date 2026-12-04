@@ -11,6 +11,7 @@ export type Availability =
   | { state: 'invalid'; message: string }
   | { state: 'invalidCharacters'; characters: string }
   | { state: 'tooLong' }
+  | { state: 'reserved' }
 
 export type SignupErrorCode =
   | 'handleTaken'
@@ -154,6 +155,7 @@ export class SignupFlow {
       state !== 'invalid' &&
       state !== 'invalidCharacters' &&
       state !== 'tooLong' &&
+      state !== 'reserved' &&
       this.password.length >= PASSWORD_MIN_LENGTH
     )
   }
@@ -187,6 +189,12 @@ export class SignupFlow {
     try {
       const result = await this.#deps.checkAvailability(this.handle)
       if (result.available) availability = { state: 'available' }
+      // The server words a reserved name only in its message.
+      else if (
+        result.reason === 'invalid' &&
+        /reserved/i.test(result.message ?? '')
+      )
+        availability = { state: 'reserved' }
       else if (result.reason === 'invalid')
         availability = { state: 'invalid', message: result.message ?? '' }
       else if (result.reason === 'taken') availability = { state: 'taken' }

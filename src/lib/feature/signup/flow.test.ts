@@ -1404,3 +1404,23 @@ describe('username length', () => {
     flow.dispose()
   })
 })
+
+describe('reserved names', () => {
+  it('an invalid answer that says reserved becomes the reserved state', async () => {
+    vi.useFakeTimers()
+    const flow = new SignupFlow({
+      handleSuffix: '.coves.social',
+      checkAvailability: async () => ({
+        available: false,
+        reason: 'invalid',
+        message: 'this name is reserved',
+      }),
+    } as unknown as SignupDeps)
+    flow.setUsername('admin')
+    await vi.runAllTimersAsync()
+    expect(flow.availability).toEqual({ state: 'reserved' })
+    expect(flow.canContinueAccount).toBe(false)
+    flow.dispose()
+    vi.useRealTimers()
+  })
+})

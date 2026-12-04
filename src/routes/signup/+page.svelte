@@ -131,7 +131,7 @@
       aria-hidden="true"
       class="shrink-0 text-green-700 dark:text-green-400"
     />
-  {:else if state === 'taken' || state === 'invalid' || state === 'invalidCharacters' || state === 'tooLong'}
+  {:else if state === 'taken' || state === 'reserved' || state === 'invalid' || state === 'invalidCharacters' || state === 'tooLong'}
     <Icon
       src={X}
       size="20"
@@ -229,7 +229,8 @@
                 (flow.availability.state === 'taken' ||
                   flow.availability.state === 'invalid' ||
                   flow.availability.state === 'invalidCharacters' ||
-                  flow.availability.state === 'tooLong') &&
+                  flow.availability.state === 'tooLong' ||
+                  flow.availability.state === 'reserved') &&
                   'text-red-700 dark:text-red-400',
               ]}
             >
@@ -241,6 +242,10 @@
                 {$t('signup.error.handleTooLong')}
               {:else if flow.availability.state === 'invalid'}
                 {flow.availability.message || $t('signup.error.handleInvalid')}
+              {:else if flow.availability.state === 'reserved'}
+                {$t('signup.availability.reservedHandle', {
+                  handle: flow.handle,
+                })}
               {:else if flow.availability.state === 'taken'}
                 {$t('signup.availability.takenHandle', { handle: flow.handle })}
               {:else if flow.availability.state === 'unknown'}

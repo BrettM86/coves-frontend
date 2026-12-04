@@ -6,7 +6,7 @@
     type TokenizerAndRendererExtension,
     type TokensList,
   } from 'marked'
-  import { setContext } from 'svelte'
+  import { getContext, setContext } from 'svelte'
   import type { ClassValue } from 'svelte/elements'
   import MdTree from './MdTree.svelte'
   import MdCode from './renderers/MdCode.svelte'
@@ -159,6 +159,26 @@
 
   export type Renderer = keyof typeof renderers
 
+  /**
+   * What Markdown publishes to its renderers: MdParagraph reads `noStyle` and
+   * MdHeading reads `inline`. Read and write it only through the accessors
+   * below, so a field added here is checked at every use.
+   */
+  export interface MarkdownContext {
+    inline: boolean
+    noStyle: boolean
+  }
+
+  const markdownContextKey = Symbol('markdown context')
+
+  export function setMarkdownContext(value: MarkdownContext) {
+    setContext(markdownContextKey, value)
+  }
+
+  export function getMarkdownContext(): MarkdownContext {
+    return getContext<MarkdownContext>(markdownContextKey)
+  }
+
   // Lexing is the costly half of rendering Markdown, and the same sources come
   // round again and again: the virtual feed re-mounts rows as they scroll back
   // into view, and every mount lexed its title and body from scratch. The
@@ -183,17 +203,6 @@
 </script>
 
 <script lang="ts">
-  /**
-   * The value published on the 'options' context: MdParagraph reads `noStyle`
-   * and MdHeading reads `inline`. Declaring it explicitly means a field added
-   * here is checked against the object below rather than going silently
-   * missing downstream.
-   */
-  interface MarkdownContext {
-    inline: boolean
-    noStyle: boolean
-  }
-
   interface Props {
     source?: string
     inline?: boolean
@@ -226,7 +235,7 @@
     },
   }
 
-  setContext('options', options)
+  setMarkdownContext(options)
 
   let tokens = $derived(lex(source))
 </script>

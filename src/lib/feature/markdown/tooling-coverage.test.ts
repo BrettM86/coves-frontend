@@ -269,3 +269,53 @@ describe('tooling coverage - dependencies', () => {
     expect(sections, WHY_SANITIZER).toEqual([])
   })
 })
+
+// ---------------------------------------------------------------------------
+// 6. Markdown renderer context goes through the typed accessor
+// ---------------------------------------------------------------------------
+
+const WHY_MARKDOWN_CONTEXT =
+  `Markdown.svelte publishes its renderer options through a typed accessor ` +
+  `pair exported from its module script. A bare string-keyed context read lets ` +
+  `each consumer invent its own shape, so renaming a field compiles cleanly ` +
+  `and breaks rendering at runtime. Use the exported accessor instead.`
+
+/** Every .svelte and .ts file under src/, as repo-relative POSIX paths. */
+const sourceFiles = (): string[] => {
+  const found: string[] = []
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name)
+      if (entry.isDirectory()) walk(full)
+      else if (entry.isFile() && /\.(svelte|ts)$/.test(entry.name))
+        found.push(relative(REPO_ROOT, full).split(sep).join('/'))
+    }
+  }
+  walk(join(REPO_ROOT, 'src'))
+  return found.sort()
+}
+
+describe('tooling coverage - markdown context', () => {
+  it('reads and writes the markdown context only through the typed accessor', () => {
+    // Assembled at runtime so this file does not match its own scan: a get or
+    // set context call (optionally with a type argument) keyed by the string
+    // literal naming the options, in either quote style.
+    const key = 'opt' + 'ions'
+    const stringKeyedCall = new RegExp(
+      '\\b(?:get|set)' +
+        'Context\\s*(?:<[^()]*>)?\\s*\\(\\s*([\'"])' +
+        key +
+        '\\1',
+    )
+    const offenders = sourceFiles().filter((file) =>
+      stringKeyedCall.test(readFileSync(join(REPO_ROOT, file), 'utf8')),
+    )
+    expect(offenders, WHY_MARKDOWN_CONTEXT).toEqual([])
+
+    const exportsAccessor =
+      /export\s+(?:function|const)\s+getMarkdownContext\b/.test(
+        readFileSync(GUARDED_SVELTE, 'utf8'),
+      )
+    expect(exportsAccessor, WHY_MARKDOWN_CONTEXT).toBe(true)
+  })
+})

@@ -1,13 +1,14 @@
 <script lang="ts">
-  import { getContext } from 'svelte'
+  import type { Snippet } from 'svelte'
+  import { getMarkdownContext } from '../Markdown.svelte'
 
   interface Props {
     depth?: number
     raw?: string | undefined
-    children?: import('svelte').Snippet
+    children?: Snippet
   }
 
-  const options = getContext<{ inline: boolean }>('options')
+  const options = getMarkdownContext()
 
   let { depth = 0, raw = undefined, children }: Props = $props()
 </script>

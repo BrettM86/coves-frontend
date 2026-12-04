@@ -1,9 +1,14 @@
-<script>
-  import { getContext } from 'svelte'
+<script lang="ts">
+  import type { Snippet } from 'svelte'
+  import { getMarkdownContext } from '../Markdown.svelte'
 
-  let { children } = $props()
+  interface Props {
+    children?: Snippet
+  }
 
-  const options = getContext('options')
+  let { children }: Props = $props()
+
+  const options = getMarkdownContext()
 </script>
 
 <p class={[!options.noStyle && 'leading-[1.7] break-words max-w']}>

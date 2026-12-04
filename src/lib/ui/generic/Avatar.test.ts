@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { render } from 'svelte/server'
 import { JSDOM } from 'jsdom'
 import Avatar from './Avatar.svelte'
+import AvatarSameSeedPair from './AvatarSameSeedPair.test.svelte'
 
 vi.mock('$env/dynamic/public', () => ({
   env: { PUBLIC_INSTANCE_URL: 'https://coves.social' },
@@ -124,5 +125,42 @@ describe('Avatar without a DID', () => {
     expect(root.tagName).toBe('DIV')
     expect(root.querySelector('svg')).not.toBeNull()
     expect(root.querySelector('img')).toBeNull()
+  })
+})
+
+describe('Avatar DiceBear fallback SVG ids', () => {
+  // Server render and client hydration must produce the same markup, so the
+  // ids inside the inline SVG cannot change between renders. Two same-seed
+  // avatars on one page still need distinct ids, or `url(#id)` references in
+  // the second SVG would resolve to the first one's gradient and mask.
+  it('are identical across renders and unique per avatar on one page', () => {
+    const first = render(AvatarSameSeedPair).body
+    const second = render(AvatarSameSeedPair).body
+    expect(second).toBe(first)
+
+    const document = new JSDOM(first).window.document
+    const svgs = [...document.querySelectorAll('svg')]
+    expect(svgs).toHaveLength(2)
+
+    const ids = [...document.querySelectorAll('[id]')].map((element) =>
+      element.getAttribute('id'),
+    )
+    expect(ids.length).toBeGreaterThan(0)
+    expect(new Set(ids).size).toBe(ids.length)
+
+    for (const svg of svgs) {
+      const ownIds = new Set(
+        [...svg.querySelectorAll('[id]')].map((element) =>
+          element.getAttribute('id'),
+        ),
+      )
+      const references = [...svg.outerHTML.matchAll(/url\(#([^)]+)\)/g)].map(
+        (match) => match[1],
+      )
+      expect(references.length).toBeGreaterThan(0)
+      for (const reference of references) {
+        expect(ownIds).toContain(reference)
+      }
+    }
   })
 })

@@ -29,6 +29,13 @@
     ...rest
   }: Props = $props()
 
+  // Prefixes the DiceBear SVG's ids. `$props.id()` matches between server
+  // render and hydration and differs per instance, so two same-seed avatars
+  // on one page never resolve `url(#id)` to each other's gradient or mask.
+  const svgIdPrefix = $props.id()
+  // The id forms DiceBear emits, plus `href="#id"` references.
+  const SVG_ID_REFERENCE = /(id="|url\(#|href="#)([a-z0-9_-]+)([")])/gi
+
   // `avatar_small` is 360px square: enough for a 120px avatar even on a 3x
   // screen. Only larger avatars offer the 1000px `avatar` to dense screens,
   // avoiding ~10x extra bytes on small feed/thread avatars for no visible gain.
@@ -119,7 +126,7 @@
       seed: alt,
       backgroundType: ['gradientLinear'],
       fontWeight: 800,
-      randomizeIds: true,
+      randomizeIds: false,
       chars: 1,
       scale: 125,
       textColor: ['fff', '000'],
@@ -145,6 +152,12 @@
         'CD853F',
         '48D1CC',
       ],
-    }).toString()}
+    })
+      .toString()
+      .replace(
+        SVG_ID_REFERENCE,
+        (_match, before: string, id: string, after: string) =>
+          `${before}${svgIdPrefix}-${id}${after}`,
+      )}
   </div>
 {/if}

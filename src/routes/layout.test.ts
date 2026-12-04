@@ -134,6 +134,17 @@ describe('root universal load — locale resolution order', () => {
 
     expect(state.loadCalls).toEqual(['zh-Hans'])
   })
+
+  it('hydrates a pt-BR server render with the pt-BR dictionary', async () => {
+    // The server serves pt-BR as itself; aliasing it to pt here would switch
+    // the page to European Portuguese after hydration.
+    vi.stubGlobal('navigator', { language: 'ja' })
+    state.language = undefined
+
+    await callLoad({ lang: 'pt-BR' })
+
+    expect(state.loadCalls).toEqual(['pt-BR'])
+  })
 })
 
 describe('root universal load — ssr flag', () => {

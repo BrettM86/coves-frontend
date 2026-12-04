@@ -66,7 +66,6 @@ export const aliases = new Map([
   ['de-DE', 'de'],
   ['de-AT', 'de'],
   ['de-CH', 'de'],
-  ['pt-BR', 'pt'],
   ['pt-PT', 'pt'],
   ['fi-FI', 'fi'],
   ['et-EE', 'et'],

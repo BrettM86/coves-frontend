@@ -7,14 +7,25 @@ export const load = async ({ request, locals, depends }) => {
   const languages = request.headers.get('Accept-Language')?.split(',')
   const availableLangs = get(locales)
 
+  // Tags are case-insensitive (RFC 4647); map lowercased tags to the canonical
+  // locale. Available locales are added last so they win over an alias.
+  const canonicalByLowercase = new Map<string, string>()
+  for (const [alias, target] of aliases) {
+    canonicalByLowercase.set(alias.toLowerCase(), target)
+  }
+  for (const available of availableLangs) {
+    canonicalByLowercase.set(available.toLowerCase(), available)
+  }
+
   let preferredLanguage = 'en'
 
-  if (languages) {
-    for (const lang of languages.reverse()) {
-      const splitLang = lang.split(';')[0]
-      if (availableLangs.includes(splitLang) || aliases.get(splitLang)) {
-        preferredLanguage = aliases.get(splitLang) || splitLang
-      }
+  for (const lang of languages ?? []) {
+    const match = canonicalByLowercase.get(
+      lang.split(';')[0].trim().toLowerCase(),
+    )
+    if (match) {
+      preferredLanguage = match
+      break
     }
   }
 

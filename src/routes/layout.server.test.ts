@@ -94,34 +94,34 @@ describe('root server load — language negotiation', () => {
   })
 
   it('prefers the highest-priority entry the app can serve', async () => {
-    // The loop walks the header reversed and overwrites on every match, so the
-    // EARLIEST matching entry is the one left standing — which is the entry
-    // the client ranked highest.
+    // Entries are taken in header order and the first one the app can serve
+    // wins, which is the entry the client ranked highest.
     expect(await langFor('fr,de;q=0.8')).toBe('fr')
     expect(await langFor('de,fr;q=0.8')).toBe('de')
     // Skips entries it cannot serve rather than giving up at the first one.
     expect(await langFor('xx,de')).toBe('de')
   })
 
-  describe('characterizations — current behaviour, not necessarily desired', () => {
-    it('maps pt-BR to pt even though pt-BR is itself a shipped locale', async () => {
-      // The alias lookup is consulted before the availability check is used to
-      // pick a value, and `aliases` maps pt-BR -> pt, so a Brazilian client
-      // never receives pt-BR.json.
-      expect(await langFor('pt-BR')).toBe('pt')
-    })
+  // Whitespace after a comma and tag case do not change the result; a shipped
+  // regional locale is served as itself.
+  it.each([
+    ['xx, de', 'de'],
+    ['xx,de', 'de'],
+    ['xx, de ;q=0.8', 'de'],
+    ['DE', 'de'],
+    ['de', 'de'],
+    ['de-DE', 'de'],
+    ['DE-de', 'de'],
+    ['pt-BR', 'pt-BR'],
+    ['pt-PT', 'pt'],
+  ])('resolves Accept-Language %j to %j', async (header, expected) => {
+    expect(await langFor(header)).toBe(expected)
+  })
 
-    it('ignores any entry that follows a space after the comma', async () => {
-      // Entries are split on ',' and never trimmed, so " de" matches nothing.
-      // Clients that pad their Accept-Language lose every entry but the first.
-      expect(await langFor('xx, de')).toBe('en')
-      expect(await langFor('xx,de')).toBe('de')
-    })
+  it('loads the pt-BR dictionary for a Brazilian client, not pt', async () => {
+    await langFor('pt-BR')
 
-    it('matches tags case-sensitively', async () => {
-      expect(await langFor('DE')).toBe('en')
-      expect(await langFor('de')).toBe('de')
-    })
+    expect(calls.loadTranslations).toEqual(['pt-BR'])
   })
 })
 

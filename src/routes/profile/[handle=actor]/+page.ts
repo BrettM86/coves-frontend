@@ -8,6 +8,20 @@ import { ReactiveState } from '$lib/app/util/reactive.svelte'
 import { feed } from '$lib/feature/feeds/feed.svelte'
 import { likesFilter, profileTab } from './tabs'
 
+// Both requests settle before either outcome is read, so the profile's answer
+// (a missing account's 404) wins over the tab's rejection and neither
+// rejection is left unhandled. Only when the profile loads does the tab's
+// failure propagate.
+async function withProfile<Profile, Tab>(
+  profileRequest: Promise<Profile>,
+  tabRequest: Promise<Tab>,
+): Promise<[Profile, Tab]> {
+  const [profile, tab] = await Promise.allSettled([profileRequest, tabRequest])
+  if (profile.status === 'rejected') throw profile.reason
+  if (tab.status === 'rejected') throw tab.reason
+  return [profile.value, tab.value]
+}
+
 export async function load({ params, url, fetch, route }) {
   const tab = profileTab(url.searchParams.get('type'))
   const cursor = url.searchParams.get(`${tab}Cursor`) ?? undefined
@@ -37,52 +51,48 @@ export async function load({ params, url, fetch, route }) {
     })
 
     if (p.tab === 'posts') {
-      const [profile, posts] = await Promise.all([
+      const [profile, posts] = await withProfile(
         profileRequest,
         api.getActorPosts({ actor, limit: p.limit, cursor: p.cursor }),
-      ])
+      )
       return { profile, tab: 'posts' as const, posts }
     }
 
     if (p.tab === 'likes') {
-      // Both requests settle before either outcome is read, so the profile's
-      // answer (a missing account's 404) wins over the likes rejection and
-      // neither rejection is left unhandled.
       const filter = p.likesFilter ?? 'all'
-      const [profile, likes] = await Promise.allSettled([
+      const [profile, likes] = await withProfile(
         profileRequest,
-        api.getActorLikes({
-          actor,
-          limit: p.limit,
-          cursor: p.cursor,
-          // All is the unfiltered list, so it sends no filter key at all.
-          ...(filter !== 'all' && { filter }),
-        }),
-      ])
-      if (profile.status === 'rejected') throw profile.reason
-      if (likes.status === 'rejected') {
-        const e: unknown = likes.reason
-        // Likes are private to their owner: signed out answers 401
-        // AuthenticationRequired, anyone else 403 NotAllowed. A shared
-        // ?type=likes link then lands on the posts tab, with every other
-        // param dropped: the likes cursor means nothing to posts.
-        if (
-          e instanceof XrpcError &&
-          ((e.status === 401 && e.errorName === 'AuthenticationRequired') ||
-            (e.status === 403 && e.errorName === 'NotAllowed'))
-        ) {
-          redirect(307, `${url.pathname}?type=posts`)
-        }
-        throw e
-      }
+        api
+          .getActorLikes({
+            actor,
+            limit: p.limit,
+            cursor: p.cursor,
+            // All is the unfiltered list, so it sends no filter key at all.
+            ...(filter !== 'all' && { filter }),
+          })
+          .catch((e: unknown) => {
+            // Likes are private to their owner: signed out answers 401
+            // AuthenticationRequired, anyone else 403 NotAllowed. A shared
+            // ?type=likes link then lands on the posts tab, with every other
+            // param dropped: the likes cursor means nothing to posts.
+            if (
+              e instanceof XrpcError &&
+              ((e.status === 401 && e.errorName === 'AuthenticationRequired') ||
+                (e.status === 403 && e.errorName === 'NotAllowed'))
+            ) {
+              redirect(307, `${url.pathname}?type=posts`)
+            }
+            throw e
+          }),
+      )
       return {
-        profile: profile.value,
+        profile,
         tab: 'likes' as const,
         likesFilter: filter,
         likes: {
-          ...likes.value,
+          ...likes,
           // A newer server may add item kinds this client cannot render.
-          feed: likes.value.feed.filter(isLikedItem),
+          feed: likes.feed.filter(isLikedItem),
         },
       }
     }
@@ -109,10 +119,10 @@ export async function load({ params, url, fetch, route }) {
       )
       return { comments, commentPosts }
     }
-    const [profile, comments] = await Promise.all([
+    const [profile, comments] = await withProfile(
       profileRequest,
       loadComments(),
-    ])
+    )
     return { profile, tab: 'comments' as const, ...comments }
   }).load({
     actor: params.handle,

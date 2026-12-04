@@ -412,6 +412,44 @@ describe('profile loader', () => {
     })
   })
 
+  // Same race on the posts and comments tabs: a missing account 404s every
+  // call, so the tab call settling first must not turn the profile 404 into a 500.
+  it.each([
+    ['getActorPosts', mockCovesMethods.getActorPosts, ''] as const,
+    [
+      'getActorComments',
+      mockCovesMethods.getActorComments,
+      '?type=comments',
+    ] as const,
+  ])(
+    'keeps the profile 404 when %s rejects with 404 first',
+    async (_name, method, query) => {
+      mockCovesMethods.getProfile.mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            setTimeout(
+              () =>
+                reject(new XrpcError(404, 'ProfileNotFound', 'user not found')),
+              10,
+            )
+          }),
+      )
+      method.mockRejectedValue(
+        new XrpcError(404, 'ActorNotFound', 'actor not found'),
+      )
+
+      const thrown = await rejection(
+        load(makeArgs('ghost.coves.social', query)),
+      )
+
+      expect(isHttpError(thrown)).toBe(true)
+      expect(thrown).toMatchObject({
+        status: 404,
+        body: { message: 'couldnt_find_person' },
+      })
+    },
+  )
+
   // B1 — an upstream 404 must reach the router as a 404 whose message is the
   // i18n key `couldnt_find_person`. The key shape is load-bearing: `errorMessage`
   // in src/lib/app/util/error.ts only translates messages matching /^[\w-]+$/, so a

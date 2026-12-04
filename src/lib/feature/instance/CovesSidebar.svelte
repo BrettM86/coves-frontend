@@ -112,7 +112,7 @@
         </div>
       {:else if siteStats.loading}
         <div class="flex justify-center py-4">
-          <Spinner width={20} />
+          <Spinner width={20} label={$t('aria.loading')} />
         </div>
       {/if}
     {/if}

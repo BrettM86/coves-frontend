@@ -13,6 +13,8 @@
     noresults?: import('svelte').Snippet
     /** Shown in place of the results when the search callback rejects. */
     errorLabel?: string
+    /** Accessible name of the spinner shown while a search is running. */
+    loadingLabel?: string
     /**
      * Reports a rejected search to the caller. `ui/kit` is a leaf that may not
      * import `$lib/app`, so it cannot reach the logger itself — the caller
@@ -60,6 +62,7 @@
     input,
     noresults,
     errorLabel = 'Search failed.',
+    loadingLabel,
     children,
     onselect,
     oninput,
@@ -135,7 +138,7 @@
     {/snippet}
     {#if searching}
       <div class="w-full h-24 grid place-items-center">
-        <Spinner width={24} />
+        <Spinner width={24} label={loadingLabel} />
       </div>
     {:else if searchError}
       <div

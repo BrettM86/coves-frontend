@@ -3,6 +3,7 @@
   import { getClient } from '$lib/api/legacy-client'
   import type { ListingType, Person } from '$lib/api/types'
   import Avatar from '$lib/ui/generic/Avatar.svelte'
+  import { t } from '$lib/app/state/i18n'
   import { log } from '$lib/app/util/log'
   import { MenuButton, Search } from '$lib/ui/kit'
   import { Icon, CircleX } from '$lib/ui/kit/icon'
@@ -32,6 +33,7 @@
 </script>
 
 <Search
+  loadingLabel={$t('aria.loading')}
   onerror={(err) => log.error('[Search] search failed', err)}
   search={async (q) => {
     const users = (

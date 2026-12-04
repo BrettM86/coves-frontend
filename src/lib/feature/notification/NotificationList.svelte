@@ -180,8 +180,7 @@
   {#if list.laterPageStatus === 'loading'}
     <div role="status" class="flex justify-center py-6">
       <span class="sr-only">{$t('routes.notifications.loadingMore')}</span>
-      <!-- The kit Spinner is itself a status region; hide it so this region is the only one. -->
-      <span aria-hidden="true"><Spinner width={24} /></span>
+      <Spinner width={24} />
     </div>
   {:else if list.laterPageStatus === 'error'}
     <div class="flex flex-col items-start gap-2 py-3">
@@ -194,7 +193,7 @@
 
   {#if list.status === 'loading'}
     <div class="flex justify-center py-6">
-      <Spinner width={24} />
+      <Spinner width={24} label={$t('aria.loading')} />
     </div>
   {:else if list.status === 'empty'}
     <Placeholder

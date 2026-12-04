@@ -140,7 +140,7 @@ describe('ToastContainer announcements', () => {
     if (message === undefined) throw new Error('toast message not rendered')
     expect(hiddenInsideRegion(message)).toBe(false)
 
-    const spinner = region.querySelector('svg[role="status"]')
+    const spinner = region.querySelector('svg.animate-spin')
     if (spinner === null) throw new Error('loading spinner not rendered')
     expect(hiddenInsideRegion(spinner)).toBe(true)
 

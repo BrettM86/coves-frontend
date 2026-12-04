@@ -701,7 +701,7 @@
       </Material>
     {:else if hasMore}
       <div bind:this={sentinel} class="w-full h-32 grid place-items-center">
-        <Spinner width={24} />
+        <Spinner width={24} label={$t('aria.loading')} />
       </div>
     {:else}
       <div style="border-top-width: 0">

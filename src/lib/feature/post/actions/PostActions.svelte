@@ -98,7 +98,7 @@
         {#if open}
           {#await import('./PostActionsMenu.svelte')}
             <div class="p-8 w-full h-full grid place-items-center">
-              <Spinner width={20} />
+              <Spinner width={20} label={$t('aria.loading')} />
             </div>
           {:then { default: PostActionsMenu }}
             <PostActionsMenu {post} {onPostRefreshed} />

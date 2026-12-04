@@ -2,6 +2,7 @@
   import { coves } from '$lib/api/client.svelte'
   import type { CommunityView } from '$lib/api/coves/types'
   import { communityAddress } from '$lib/app/util/community'
+  import { t } from '$lib/app/state/i18n'
   import { log } from '$lib/app/util/log'
   import { MenuButton, Search, toast } from '$lib/ui/kit'
   import { Icon, CircleX } from '$lib/ui/kit/icon'
@@ -29,6 +30,7 @@
 </script>
 
 <Search
+  loadingLabel={$t('aria.loading')}
   onerror={(err) => log.error('[Search] search failed', err)}
   search={async (q) => {
     searchError = false

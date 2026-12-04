@@ -177,7 +177,7 @@ function checkbox(label: string): HTMLInputElement {
   return input
 }
 
-const spinner = () => target.querySelector('[role="status"]')
+const spinner = () => target.querySelector('svg.animate-spin')
 
 /** The text of every live status region the page shows. */
 const statusTexts = () =>

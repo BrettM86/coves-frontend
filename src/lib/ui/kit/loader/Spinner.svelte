@@ -1,9 +1,11 @@
 <script lang="ts">
   interface Props {
     width?: number
+    /** Names the spinner as a status; without it the spinner is decorative. */
+    label?: string
   }
 
-  let { width = 16, ...rest }: Props = $props()
+  let { width = 16, label, ...rest }: Props = $props()
 </script>
 
 <svg
@@ -18,8 +20,9 @@
   stroke-linejoin="round"
   class="animate-spin"
   xmlns="http://www.w3.org/2000/svg"
-  aria-live="polite"
-  role="status"
+  role={label ? 'status' : undefined}
+  aria-label={label || undefined}
+  aria-hidden={label ? undefined : 'true'}
 >
   <line x1="12" y1="2" x2="12" y2="6"></line>
   <line x1="12" y1="18" x2="12" y2="22"></line>

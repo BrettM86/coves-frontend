@@ -3,6 +3,7 @@
   import { afterNavigate, replaceState } from '$app/navigation'
   import { page } from '$app/state'
   import { tick } from 'svelte'
+  import { authReturnTarget } from '$lib/app/util/login-url'
   import { t } from '$lib/app/state/i18n'
   import {
     DEFAULT_INSTANCE_URL,
@@ -41,12 +42,14 @@
   }
 
   let { children }: Props = $props()
-  let returnTarget = $derived(page.url.searchParams.get('redirect') ?? '/')
+  let returnTarget = $derived(
+    authReturnTarget(page.url.searchParams.get('redirect')),
+  )
   let signupHref = $derived.by(() => {
     const redirect = page.url.searchParams.get('redirect')
     return redirect === null
       ? '/signup'
-      : `/signup?redirect=${encodeURIComponent(redirect)}`
+      : `/signup?redirect=${encodeURIComponent(authReturnTarget(redirect))}`
   })
   let errorCode = $state<string | null>(null)
 

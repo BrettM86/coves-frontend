@@ -1,6 +1,7 @@
 <script lang="ts">
   import { dev } from '$app/environment'
   import { page } from '$app/state'
+  import { authReturnTarget } from '$lib/app/util/login-url'
   import { env } from '$env/dynamic/public'
   import { coves } from '$lib/api/client.svelte'
   import { t } from '$lib/app/state/i18n'
@@ -42,7 +43,7 @@
       value.startsWith('/\\')
     )
       return '/'
-    return value
+    return authReturnTarget(value)
   }
 
   const params = page.url.searchParams

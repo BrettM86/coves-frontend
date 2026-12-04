@@ -971,14 +971,13 @@ export interface CreateVoteInput {
  * and `internal/api/handlers/vote/create_vote.go`, where both are tagged
  * `omitempty` with that case called out).
  *
- * Optional here so the compiler forces callers to handle it: an absent `uri`
- * means the viewer's vote is now GONE server-side, which is the opposite of
- * what a caller assuming success would render.
+ * The two are present together or absent together. The union forces callers
+ * to check `uri` before using either: an absent `uri` means the viewer's vote
+ * is now GONE server-side, which is the opposite of what a caller assuming
+ * success would render.
  */
-export interface CreateVoteOutput {
-  uri?: AtUri
-  cid?: CID
-}
+export type CreateVoteOutput =
+  { uri: AtUri; cid: CID } | { uri?: undefined; cid?: undefined }
 
 export interface DeleteVoteInput {
   subject: StrongRef

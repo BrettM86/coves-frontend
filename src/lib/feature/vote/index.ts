@@ -5,7 +5,7 @@ export {
   type VoteApi,
   type VoteViewer,
 } from './cast'
-export { nextVoteState, toggleUpvote, type VoteCounts } from './vote'
+export { applyUpvotePress, type UpvotePress, type VoteCounts } from './vote'
 export {
   EMPTY_COMMENT_STATS,
   EMPTY_COMMENT_VIEWER,

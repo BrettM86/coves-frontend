@@ -19,7 +19,7 @@ import type {
 } from '$lib/api/coves/types'
 import { XrpcError } from '$lib/api/coves/xrpc'
 import { log } from '$lib/app/util/log'
-import { nextVoteState, toggleUpvote, type VoteCounts } from './vote'
+import { applyUpvotePress, type VoteCounts } from './vote'
 
 export interface VoteViewer {
   vote?: 'up' | 'down'
@@ -75,7 +75,7 @@ export type CastUpvoteOutcome =
  * Applies a vote press optimistically, sends it, and reconciles.
  *
  * Toggle-off deletes; anything else creates the requested direction. A switch
- * atomically replaces the record on the backend; see `toggleUpvote`.
+ * atomically replaces the record on the backend; see `applyUpvotePress`.
  */
 export async function castUpvote<
   TStats extends VoteCounts,
@@ -92,15 +92,11 @@ export async function castUpvote<
   const prevStats = before.stats ? { ...before.stats } : undefined
   const prevViewer = before.viewer ? { ...before.viewer } : undefined
 
-  // `toggleUpvote` owns the three vote counters only; spread it over the
+  // `applyUpvotePress` owns the three vote counters only; spread it over the
   // caller's typed base to carry commentCount/replyCount etc. through.
   const baseStats: TStats = before.stats ?? ctx.emptyStats
-  const { counts } = toggleUpvote(
+  const { counts, vote, voteUri } = applyUpvotePress(
     baseStats,
-    before.viewer?.vote,
-    requestedDirection,
-  )
-  const { vote, voteUri } = nextVoteState(
     before.viewer?.vote,
     requestedDirection,
   )

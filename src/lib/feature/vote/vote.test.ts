@@ -1,5 +1,6 @@
-import { describe, it, expect } from 'vitest'
-import { nextVoteState, toggleUpvote, type VoteCounts } from './vote'
+import { describe, it, expect, expectTypeOf } from 'vitest'
+import * as voteModule from './vote'
+import { applyUpvotePress, type UpvotePress, type VoteCounts } from './vote'
 
 // ---------------------------------------------------------------------------
 // Optimistic vote state
@@ -14,6 +15,12 @@ import { nextVoteState, toggleUpvote, type VoteCounts } from './vote'
 // Every expectation is a literal number. Asserting `score === upvotes -
 // downvotes` would be self-fulfilling: it holds for any implementation that is
 // internally consistent, including one that moves the wrong counter.
+//
+// One call computes the whole press: the counters, the vote left behind, and
+// the record URI that vote is backed by. The URI is undefined on every branch:
+// toggling off deletes the record, a switch replaces it under a new key, and a
+// first vote never had one, so the replacement is unknown until the server
+// answers.
 // ---------------------------------------------------------------------------
 
 const baseCounts: VoteCounts = {
@@ -22,66 +29,68 @@ const baseCounts: VoteCounts = {
   score: 8,
 }
 
-type VoteDirection = 'up' | 'down'
-type DirectionalToggle = (
-  counts: VoteCounts,
-  currentVote: VoteDirection | undefined,
-  requestedVote?: VoteDirection,
-) => { counts: VoteCounts; vote: VoteDirection | undefined }
-type DirectionalNextState = (
-  currentVote: VoteDirection | undefined,
-  requestedVote?: VoteDirection,
-) => {
-  vote: VoteDirection | undefined
-  voteUri: ReturnType<typeof nextVoteState>['voteUri']
-}
+describe('vote module surface', () => {
+  // A single function computes a vote press; the two half-press helpers it
+  // replaced must not linger as alternative entry points.
+  it('no longer exports the split toggleUpvote and nextVoteState helpers', () => {
+    expect(Object.keys(voteModule)).not.toContain('toggleUpvote')
+    expect(Object.keys(voteModule)).not.toContain('nextVoteState')
+    expect(typeof voteModule.applyUpvotePress).toBe('function')
+  })
 
-// Passing an optional direction is the smallest generalization of today's
-// helpers. JavaScript lets the current implementation run by ignoring it, so
-// RED fails on downvote behavior rather than on an absent export.
-const toggleVote: DirectionalToggle = toggleUpvote
-const nextDirectionalVoteState: DirectionalNextState = nextVoteState
+  it('types the press voteUri as exactly undefined', () => {
+    expectTypeOf<UpvotePress['voteUri']>().toEqualTypeOf<undefined>()
+  })
+})
 
-describe('toggleUpvote', () => {
+describe('applyUpvotePress', () => {
   // V1 — was "like from no vote increments upvotes and sets score to upvotes",
   // which expected score 11 against a fixture carrying two downvotes.
   // Corrected to 9.
   it('upvoting from no vote increments upvotes and the score', () => {
-    const result = toggleUpvote(baseCounts, undefined)
-
-    expect(result.counts).toEqual({ upvotes: 11, downvotes: 2, score: 9 })
-    expect(result.vote).toBe('up')
+    expect(applyUpvotePress(baseCounts, undefined)).toEqual({
+      counts: { upvotes: 11, downvotes: 2, score: 9 },
+      vote: 'up',
+      voteUri: undefined,
+    })
   })
 
   // V2 — was "toggling off like decrements upvotes and sets score to upvotes",
-  // which expected score 9. Corrected to 7.
-  it('toggling off an existing upvote decrements upvotes and the score', () => {
-    const result = toggleUpvote(baseCounts, 'up')
-
-    expect(result.counts).toEqual({ upvotes: 9, downvotes: 2, score: 7 })
-    expect(result.vote).toBeUndefined()
+  // which expected score 9. Corrected to 7. Toggling off also drops the record
+  // URI along with the vote.
+  it('toggling off an existing upvote decrements upvotes and the score and drops the vote URI', () => {
+    expect(applyUpvotePress(baseCounts, 'up')).toEqual({
+      counts: { upvotes: 9, downvotes: 2, score: 7 },
+      vote: undefined,
+      voteUri: undefined,
+    })
   })
 
   // V3 — the backend treats a direction switch as delete-then-create: the
   // replacement is a new record under a new key, so the old downvote is gone
   // (internal/core/votes/service_impl_test.go:343). The optimistic counts must
-  // release the downvote, not merely add an upvote alongside it.
-  it('switching from a downvote releases the downvote as it adds the upvote', () => {
-    const result = toggleUpvote(baseCounts, 'down')
-
-    expect(result.counts).toEqual({ upvotes: 11, downvotes: 1, score: 10 })
-    expect(result.vote).toBe('up')
+  // release the downvote, not merely add an upvote alongside it, and the old
+  // downvote's record URI must not be carried into the switched upvote — that
+  // is the URI a subsequent toggle-off would send.
+  it('switching from a downvote releases the downvote and does not carry its record URI', () => {
+    expect(applyUpvotePress(baseCounts, 'down')).toEqual({
+      counts: { upvotes: 11, downvotes: 1, score: 10 },
+      vote: 'up',
+      voteUri: undefined,
+    })
   })
 
   // V4 — a round trip. Mutation testing showed this kills nothing V1-V3 miss
   // (the ±2 mutant it was written for dies to V1, V2 and V3 alike); it is kept
   // only because composing the function with itself is how callers use it.
   it('upvoting and toggling straight back off restores the original counts', () => {
-    const applied = toggleUpvote(baseCounts, undefined)
-    const reverted = toggleUpvote(applied.counts, applied.vote)
+    const applied = applyUpvotePress(baseCounts, undefined)
 
-    expect(reverted.counts).toEqual(baseCounts)
-    expect(reverted.vote).toBeUndefined()
+    expect(applyUpvotePress(applied.counts, applied.vote)).toEqual({
+      counts: { upvotes: 10, downvotes: 2, score: 8 },
+      vote: undefined,
+      voteUri: undefined,
+    })
   })
 
   // Counters are rendered straight to the user, so they must never go negative
@@ -89,17 +98,23 @@ describe('toggleUpvote', () => {
   // had voted — a stale `viewer.vote` against zeroed counts otherwise produces
   // a downvote count of -1, which inflates the score above the upvote count.
   it('clamps downvotes at zero when switching from a stale downvote', () => {
-    const result = toggleUpvote({ upvotes: 0, downvotes: 0, score: 0 }, 'down')
-
-    expect(result.counts).toEqual({ upvotes: 1, downvotes: 0, score: 1 })
-    expect(result.vote).toBe('up')
+    expect(
+      applyUpvotePress({ upvotes: 0, downvotes: 0, score: 0 }, 'down'),
+    ).toEqual({
+      counts: { upvotes: 1, downvotes: 0, score: 1 },
+      vote: 'up',
+      voteUri: undefined,
+    })
   })
 
   it('clamps upvotes at zero when toggling off a stale upvote', () => {
-    const result = toggleUpvote({ upvotes: 0, downvotes: 0, score: 0 }, 'up')
-
-    expect(result.counts).toEqual({ upvotes: 0, downvotes: 0, score: 0 })
-    expect(result.vote).toBeUndefined()
+    expect(
+      applyUpvotePress({ upvotes: 0, downvotes: 0, score: 0 }, 'up'),
+    ).toEqual({
+      counts: { upvotes: 0, downvotes: 0, score: 0 },
+      vote: undefined,
+      voteUri: undefined,
+    })
   })
 
   // V5 — ported from "does not mutate the original stats". Callers hold the
@@ -110,14 +125,14 @@ describe('toggleUpvote', () => {
     (currentVote) => {
       const counts: VoteCounts = { ...baseCounts }
 
-      toggleUpvote(counts, currentVote)
+      applyUpvotePress(counts, currentVote)
 
       expect(counts).toEqual({ upvotes: 10, downvotes: 2, score: 8 })
     },
   )
 })
 
-describe('requested downvote transitions', () => {
+describe('applyUpvotePress requested downvote', () => {
   it.each([
     [
       'adds a downvote from no vote',
@@ -150,56 +165,13 @@ describe('requested downvote transitions', () => {
   ] as const)('%s', (_, initial, currentVote, expectedCounts, expectedVote) => {
     const counts: VoteCounts = { ...initial }
 
-    const result = toggleVote(counts, currentVote, 'down')
+    const result = applyUpvotePress(counts, currentVote, 'down')
 
     expect(counts).toEqual(initial)
-    expect(result.counts).toEqual(expectedCounts)
-    expect(result.vote).toBe(expectedVote)
-  })
-})
-
-// ---------------------------------------------------------------------------
-// nextVoteState()
-//
-// Viewer-side state transition for a vote press, including switching from a
-// downvote (which must clear the deleted record's URI).
-// ---------------------------------------------------------------------------
-
-describe('nextVoteState', () => {
-  it('drops the vote and its record URI when toggling off an upvote', () => {
-    expect(nextVoteState('up')).toEqual({
-      vote: undefined,
+    expect(result).toEqual({
+      counts: expectedCounts,
+      vote: expectedVote,
       voteUri: undefined,
     })
-  })
-
-  it('records an upvote when there was no previous vote', () => {
-    expect(nextVoteState(undefined)).toEqual({
-      vote: 'up',
-      voteUri: undefined,
-    })
-  })
-
-  // The switch is delete-then-create on the backend, so the downvote's record
-  // is already gone. Carrying its URI forward — what the components do today —
-  // leaves the optimistic state claiming a vote of 'up' backed by a record the
-  // backend has deleted, which is the URI a subsequent toggle-off would send.
-  it('does not carry the old downvote record URI into the switched upvote', () => {
-    const result = nextVoteState('down')
-
-    expect(result.vote).toBe('up')
-    expect(result.voteUri).toBeUndefined()
-  })
-
-  it('uses the requested downvote direction and always drops the old vote URI', () => {
-    expect(
-      ([undefined, 'down', 'up'] as const).map((currentVote) =>
-        nextDirectionalVoteState(currentVote, 'down'),
-      ),
-    ).toEqual([
-      { vote: 'down', voteUri: undefined },
-      { vote: undefined, voteUri: undefined },
-      { vote: 'down', voteUri: undefined },
-    ])
   })
 })

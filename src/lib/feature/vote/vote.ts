@@ -8,15 +8,14 @@
 // their own typed base to keep the fields it does not know about.
 // ---------------------------------------------------------------------------
 
-import type { AtUri, VoteCounts } from '$lib/api/coves/types'
+import type { VoteCounts } from '$lib/api/coves/types'
 import { log } from '$lib/app/util/log'
 
 type VoteDirection = 'up' | 'down'
 
 // Re-exported so vote logic imports its counter type from the module that
 // operates on it. It is declared in the API types module because `PostStats`
-// and `CommentStats` extend it there, and this module already depends on that
-// one for `AtUri`.
+// and `CommentStats` extend it there.
 export type { VoteCounts }
 
 /**
@@ -41,69 +40,52 @@ function decrement(count: number, counter: string): number {
   return count - 1
 }
 
+/** The optimistic result of a vote press: counters, viewer vote and record URI. */
+export interface UpvotePress {
+  counts: VoteCounts
+  vote: VoteDirection | undefined
+  voteUri: undefined
+}
+
 /**
- * Applies a vote press to `counts`, returning the optimistic counters.
+ * Applies a vote press, returning the optimistic counters and viewer state.
  *
  * `score` is always recomputed as `upvotes - downvotes`, the backend's
  * invariant. Stating it is deliberate: the implementation this replaced set
- * `score = upvotes` and dropped downvotes from the display entirely. The
- * invariant is pinned locally by `vote.test.ts`; upstream it is visible in the
- * Coves backend's vote fixtures and end-to-end journey assertions.
+ * `score = upvotes` and dropped downvotes from the display entirely.
  *
  * Switching direction releases the old vote and adds the new one. The
  * backend atomically replaces the record under a new rkey, so a rejected
  * replacement leaves the original vote intact for the caller's rollback.
  *
+ * `voteUri` is undefined on every branch. Toggling off deletes the record,
+ * switching replaces it under a different rkey, and a first vote never had
+ * one, so the URI the caller held is stale the moment the press is made and
+ * the replacement is not knowable until the server answers. Carrying the old
+ * one forward would leave the optimistic state backed by a deleted record,
+ * which is the URI a subsequent toggle-off would send.
+ *
  * Pure: `counts` is never mutated.
  */
-export function toggleUpvote(
+export function applyUpvotePress(
   counts: VoteCounts,
   currentVote: VoteDirection | undefined,
   requestedDirection: VoteDirection = 'up',
-): { counts: VoteCounts; vote: VoteDirection | undefined } {
-  const isToggleOff = currentVote === requestedDirection
+): UpvotePress {
+  const vote =
+    currentVote === requestedDirection ? undefined : requestedDirection
   let upvotes = counts.upvotes
   let downvotes = counts.downvotes
 
   if (currentVote === 'up') upvotes = decrement(upvotes, 'upvotes')
   if (currentVote === 'down') downvotes = decrement(downvotes, 'downvotes')
 
-  if (!isToggleOff) {
-    if (requestedDirection === 'up') upvotes += 1
-    if (requestedDirection === 'down') downvotes += 1
-  }
+  if (vote === 'up') upvotes += 1
+  if (vote === 'down') downvotes += 1
 
   return {
     counts: { upvotes, downvotes, score: upvotes - downvotes },
-    vote: isToggleOff ? undefined : requestedDirection,
-  }
-}
-
-/**
- * The viewer half of a vote press: the vote it leaves behind, and the record
- * URI that vote is backed by.
- *
- * `voteUri` is undefined on every branch, and that is the substance of this
- * function rather than an oversight. Toggling off deletes the record; switching
- * from the opposite direction atomically replaces it under a different rkey; a first vote never had one. In all three cases the URI the
- * caller was holding is stale the moment the press is made, and the replacement
- * is not knowable until the server answers. Carrying the old one forward —
- * which the pre-extraction components did inline — leaves the optimistic state
- * claiming a vote backed by a record the backend has already deleted, and that
- * is the URI a subsequent toggle-off would send.
- *
- * The caller's current URI is therefore not a parameter: there is no branch on
- * which it could be returned, so taking it would only imply otherwise.
- */
-export function nextVoteState(
-  currentVote: VoteDirection | undefined,
-  requestedDirection: VoteDirection = 'up',
-): {
-  vote: VoteDirection | undefined
-  voteUri: AtUri | undefined
-} {
-  return {
-    vote: currentVote === requestedDirection ? undefined : requestedDirection,
+    vote,
     voteUri: undefined,
   }
 }

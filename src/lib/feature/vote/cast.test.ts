@@ -20,6 +20,7 @@ const SUBJECT = {
   cid: 'bafy1' as CID,
 }
 const NEW_VOTE_URI = 'at://did:plc:me/social.coves.vote/9' as AtUri
+const NEW_VOTE_CID = 'bafyvote9' as CID
 const OLD_VOTE_URI = 'at://did:plc:me/social.coves.vote/1' as AtUri
 
 const EMPTY_STATS: PostStats = {
@@ -51,7 +52,7 @@ function harness(
   let current = true
   const writes: Snap[] = []
   const createVote = vi.fn(
-    api.createVote ?? (async () => ({ uri: NEW_VOTE_URI })),
+    api.createVote ?? (async () => ({ uri: NEW_VOTE_URI, cid: NEW_VOTE_CID })),
   )
   const deleteVote = vi.fn(api.deleteVote ?? (async () => undefined))
   return {
@@ -281,7 +282,7 @@ describe('castUpvote requested downvote', () => {
 
     const outcome = h.run()
     const optimistic = h.writes[0]
-    response.resolve({ uri: NEW_VOTE_URI })
+    response.resolve({ uri: NEW_VOTE_URI, cid: NEW_VOTE_CID })
 
     expect(optimistic).toEqual({
       stats: { upvotes: 0, downvotes: 1, score: -1, commentCount: 0 },

@@ -20,9 +20,7 @@
   } from '$lib/feature/signup/flow.svelte'
   import { navigateDocument } from '$lib/feature/signup/navigate'
   import Turnstile from '$lib/feature/signup/Turnstile.svelte'
-  import { Header } from '$lib/ui/layout'
   import { Button } from '$lib/ui/kit'
-  import PageDots from '$lib/ui/generic/PageDots.svelte'
   import {
     AtSign,
     Check,
@@ -178,14 +176,14 @@
 {/snippet}
 
 <div class="max-w-sm w-full mx-auto h-max mt-6 sm:mt-10 flex flex-col gap-4">
-  <div class="flex flex-col gap-1">
-    <Header size="sm" class="font-semibold">{$t('signup.title')}</Header>
-    <PageDots
-      count={3}
-      index={flow.card - 1}
-      label={$t('signup.step', { step: flow.card })}
-      class="self-start mt-1"
-    />
+  <div class="mb-4 flex flex-col gap-1.5">
+    <p
+      data-step
+      class="text-[13px] font-medium text-slate-600 dark:text-zinc-400"
+    >
+      {$t('signup.step', { step: flow.card })}
+    </p>
+    <h1 class="text-2xl font-semibold tracking-tight">{$t('signup.title')}</h1>
   </div>
 
   <div class="overflow-hidden">

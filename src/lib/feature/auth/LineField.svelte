@@ -32,9 +32,6 @@
 <div class="flex flex-col gap-1">
   <label for={name} class={labelClass}>
     {label}
-    {#if rest.required}<span class="text-red-600 dark:text-red-400">
-        *
-      </span>{/if}
   </label>
   <div class={lineClass}>
     <Icon src={icon} size="20" class={iconClass} />

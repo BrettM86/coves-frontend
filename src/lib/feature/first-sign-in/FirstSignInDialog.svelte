@@ -10,7 +10,9 @@
   import { needsEmailVerification } from '$lib/feature/email-verification/needs'
   import AvatarCropper from '$lib/feature/profile-edit/AvatarCropper.svelte'
   import { ProfileFormError } from '$lib/feature/profile-edit/profile-form'
-  import { Button, Modal, TextInput } from '$lib/ui/kit'
+  import { Button, Modal } from '$lib/ui/kit'
+  import { UserRound } from '$lib/ui/kit/icon'
+  import LineField from '$lib/feature/auth/LineField.svelte'
   import { Upload } from '$lib/ui/kit/icon'
   import { onDestroy, untrack } from 'svelte'
   import { firstSignInProfileInput } from './profile-input'
@@ -163,8 +165,10 @@
         <p class="text-sm text-slate-600 dark:text-zinc-400">
           {$t('firstSignIn.profileDescription')}
         </p>
-        <TextInput
+        <LineField
           label={$t('form.profile.displayName')}
+          name="display-name"
+          icon={UserRound}
           bind:value={displayName}
           placeholder={$t('form.profile.optional')}
           disabled={saving}

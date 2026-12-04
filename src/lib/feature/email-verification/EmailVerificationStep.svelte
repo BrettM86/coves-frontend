@@ -1,6 +1,8 @@
 <script lang="ts">
   import { t } from '$lib/app/state/i18n'
-  import { Button, TextInput } from '$lib/ui/kit'
+  import { Button } from '$lib/ui/kit'
+  import { KeyRound } from '$lib/ui/kit/icon'
+  import LineField from '$lib/feature/auth/LineField.svelte'
   import type { EmailVerificationFlow } from './flow.svelte'
 
   /** The send-code and enter-code steps, shared by the verify-email dialogs. */
@@ -19,8 +21,10 @@
       void flow.confirmCode()
     }}
   >
-    <TextInput
+    <LineField
       label={$t('emailVerification.codeLabel')}
+      name="verify-email-code"
+      icon={KeyRound}
       bind:value={flow.code}
       data-testid="verify-email-code"
       inputmode="numeric"

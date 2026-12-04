@@ -393,6 +393,19 @@ async function typeInto(id: string, value: string): Promise<void> {
   await settle()
 }
 
+/** The welcome card's slot for a profile field, a button in this dialog. */
+function cardSlot(field: string): HTMLElement {
+  return (
+    required(`first-sign-in-card`).querySelector<HTMLElement>(
+      `[data-pick="${field}"]`,
+    ) ?? fail(`Missing the ${field} card slot`)
+  )
+}
+
+function fail(message: string): never {
+  throw new Error(message)
+}
+
 /** The profile step the card flow is on (its form's data-step). */
 function profileStep(): string | undefined {
   return byTestId('first-sign-in-profile')?.dataset.step
@@ -831,6 +844,88 @@ describe('FirstSignIn profile step', () => {
       })
     })
 
+    it('opens the avatar chooser from the card on the review, in the same click, and saves the crop', async () => {
+      await openAt(['email'], 'first-sign-in-profile')
+      await goToStep('review')
+      const avatarInput = required<HTMLInputElement>(
+        'first-sign-in-avatar-input',
+      )
+      const opened: EventTarget[] = []
+      vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(
+        function (this: HTMLInputElement) {
+          opened.push(this)
+        },
+      )
+
+      cardSlot('avatar').click()
+
+      // Synchronously, inside the click: browsers only open a file chooser
+      // during the user gesture.
+      expect(opened).toEqual([avatarInput])
+      expect(profileStep()).toBe('avatar')
+
+      await settle()
+      const cropDialog = await chooseAvatar(
+        new File(['source-avatar'], 'portrait.png', { type: 'image/png' }),
+      )
+      await applyCrop(
+        cropDialog,
+        new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], {
+          type: 'image/webp',
+        }),
+      )
+      expect(cardSlot('avatar').getAttribute('aria-label')).toBe(
+        'profileCard.changeAvatar',
+      )
+
+      await saveFlow()
+
+      await vi.waitFor(() =>
+        expect(mocks.api.updateProfile).toHaveBeenCalledOnce(),
+      )
+      expect(mocks.api.updateProfile.mock.calls[0]?.[0]).toStrictEqual({
+        avatarBlob: 'UklGRg==',
+        avatarMimeType: 'image/webp',
+      })
+    })
+
+    it('opens the banner chooser from the card on the first step and crops a banner', async () => {
+      await openAt(['email'], 'first-sign-in-profile')
+      const bannerInput = required<HTMLInputElement>(
+        'first-sign-in-banner-input',
+      )
+      const opened: EventTarget[] = []
+      vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(
+        function (this: HTMLInputElement) {
+          opened.push(this)
+        },
+      )
+
+      cardSlot('banner').click()
+
+      expect(opened).toEqual([bannerInput])
+      expect(profileStep()).toBe('banner')
+
+      await settle()
+      const cropDialog = await chooseAvatar(
+        new File(['source-banner'], 'banner.png', { type: 'image/png' }),
+        'first-sign-in-banner-input',
+        'form.profile.cropBanner',
+      )
+      await applyCrop(
+        cropDialog,
+        new Blob([new Uint8Array([0x52, 0x49, 0x46, 0x46])], {
+          type: 'image/webp',
+        }),
+      )
+      expect(cardSlot('banner').getAttribute('aria-label')).toBe(
+        'profileCard.changeBanner',
+      )
+      expect(
+        cardSlot('banner').querySelector('img')?.getAttribute('src'),
+      ).toMatch(/^blob:first-sign-in-/)
+    })
+
     it('keeps the flow open and drops the avatar when cropping is cancelled', async () => {
       await openAt(['email'], 'first-sign-in-profile')
       const cropDialog = await chooseAvatar(
@@ -864,6 +959,76 @@ describe('FirstSignIn profile card steps', () => {
     const slot = card().querySelector<HTMLElement>('[data-active]')
     return slot?.className.match(/\[grid-area:(\w+)\]/)?.[1]
   }
+
+  it('makes every card slot a keyboard-reachable button marked with a plus while empty', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+
+    const slots = ['avatar', 'banner', 'displayName', 'description'].map(
+      cardSlot,
+    )
+    for (const slot of slots) {
+      expect(slot.tagName).toBe('BUTTON')
+      expect(slot.getAttribute('type')).toBe('button')
+      expect(slot.tabIndex).toBe(0)
+    }
+    expect(cardSlot('avatar').getAttribute('aria-label')).toBe(
+      'profileCard.addAvatar',
+    )
+    expect(cardSlot('banner').getAttribute('aria-label')).toBe(
+      'profileCard.addBanner',
+    )
+    expect(cardSlot('displayName').textContent?.trim()).toBe(
+      'profileCard.addDisplayName',
+    )
+    expect(cardSlot('description').textContent?.trim()).toBe(
+      'profileCard.addBio',
+    )
+    for (const slot of slots) expect(slot.querySelector('svg')).not.toBeNull()
+  })
+
+  it('drops the plus from a text slot once it is filled and names it for editing', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+    await goToStep('displayName')
+    await typeInto('first-sign-in-display-name', 'Mari')
+    await goToStep('description')
+    await typeInto('first-sign-in-bio', 'Likes boats')
+
+    const name = cardSlot('displayName')
+    expect(name.querySelector('svg')).toBeNull()
+    expect(name.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'profileCard.editDisplayName: Mari',
+    )
+    const bioSlot = cardSlot('description')
+    expect(bioSlot.querySelector('svg')).toBeNull()
+    expect(bioSlot.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'profileCard.editBio: Likes boats',
+    )
+  })
+
+  it('jumps from the review to the display name and focuses it when its slot is clicked', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+    await goToStep('displayName')
+    await typeInto('first-sign-in-display-name', 'Mari')
+    await goToStep('review')
+
+    cardSlot('displayName').click()
+
+    expect(profileStep()).toBe('displayName')
+    const input = required<HTMLInputElement>('first-sign-in-display-name')
+    expect(document.activeElement).toBe(input)
+    expect(input.value).toBe('Mari')
+  })
+
+  it('jumps from the avatar step to the bio and focuses it when its slot is clicked', async () => {
+    await openAt(['email'], 'first-sign-in-profile')
+
+    cardSlot('description').click()
+
+    expect(profileStep()).toBe('description')
+    expect(document.activeElement).toBe(required('first-sign-in-bio'))
+    await settle()
+    expect(activeSlot()).toBe('bio')
+  })
 
   it('starts on the avatar with a card that is empty except the handle', async () => {
     await openAt(['email'], 'first-sign-in-profile')

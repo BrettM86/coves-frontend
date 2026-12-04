@@ -3,6 +3,8 @@
   import covesMascotUrl from '$lib/assets/lil_dude.svg'
   import Avatar from '$lib/ui/generic/Avatar.svelte'
   import Blobs from '$lib/ui/generic/Blobs.svelte'
+  import { Icon, Plus } from '$lib/ui/kit/icon'
+  import { t } from '$lib/app/state/i18n'
   import { profileCardArea, type ProfileCardField } from './areas'
   import { collapseBlankLines } from './bio-preview'
 
@@ -29,6 +31,11 @@
     active?: ProfileCardField
     /** CSS animation for the fields that have a value. */
     animation?: string
+    /**
+     * Makes every slot a button that calls this with its field, and marks
+     * empty slots with a plus. Without it the card is a read-only preview.
+     */
+    onpick?: (field: ProfileCardField) => void
     class?: string
   }
 
@@ -45,6 +52,7 @@
     accountAvatar,
     active,
     animation,
+    onpick,
     class: className = '',
     ...rest
   }: Props = $props()
@@ -59,7 +67,30 @@
         (field === 'avatar'
           ? 'ring-2 ring-slate-900 dark:ring-zinc-100'
           : 'ring-2 ring-inset ring-slate-900 dark:ring-zinc-100'),
+      !!onpick && 'cursor-pointer text-left focus-visible:outline-2',
+      !!onpick &&
+        (field === 'avatar'
+          ? 'focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400'
+          : 'focus-visible:-outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400'),
+      !!onpick &&
+        field !== 'avatar' &&
+        'hover:bg-slate-100 dark:hover:bg-zinc-900',
     ]
+  }
+
+  /** What makes a slot a button when the card is pickable; nothing otherwise. */
+  function pickable(
+    field: ProfileCardField,
+    label?: string,
+  ): Record<string, unknown> {
+    if (!onpick) return {}
+    const pick = onpick
+    return {
+      type: 'button',
+      'aria-label': label,
+      'data-pick': field,
+      onclick: () => pick(field),
+    }
   }
 </script>
 
@@ -83,28 +114,41 @@
     {/if}
   </span>
 
-  <div
-    class={[slot('banner'), 'overflow-hidden']}
+  <svelte:element
+    this={onpick ? 'button' : 'div'}
+    class={[slot('banner'), 'relative overflow-hidden']}
     data-active={active === 'banner' ? '' : undefined}
+    {...pickable(
+      'banner',
+      $t(banner ? 'profileCard.changeBanner' : 'profileCard.addBanner'),
+    )}
   >
     {#if banner}
       <img src={banner} alt="" class="size-full object-cover" style:animation />
     {:else if placeholders}
       <span class="block size-full bg-slate-200 dark:bg-zinc-800"></span>
     {:else}
-      <div class="size-full scale-150">
+      <span class="block size-full scale-150">
         <Blobs seed={handle ?? did ?? 'coves'} />
-      </div>
+      </span>
     {/if}
-  </div>
+    {#if onpick && !banner}
+      {@render plusBadge('absolute top-2 right-2')}
+    {/if}
+  </svelte:element>
 
-  <span
+  <svelte:element
+    this={onpick ? 'button' : 'span'}
     class={[
       slot('avatar'),
       'relative border-3 border-slate-50 dark:border-zinc-950',
       !placeholders && 'shadow-md',
     ]}
     data-active={active === 'avatar' ? '' : undefined}
+    {...pickable(
+      'avatar',
+      $t(avatar ? 'profileCard.changeAvatar' : 'profileCard.addAvatar'),
+    )}
   >
     {#if avatar}
       <img
@@ -127,18 +171,28 @@
         class="size-[50px]! md:size-[74px]!"
       />
     {/if}
-  </span>
+    {#if onpick && !avatar}
+      {@render plusBadge('absolute -right-1.5 -bottom-1.5')}
+    {/if}
+  </svelte:element>
 
-  <span
+  <svelte:element
+    this={onpick ? 'button' : 'span'}
     class={[
       slot('displayName'),
       'min-w-0 truncate text-xl leading-7 font-bold tracking-tight',
     ]}
     data-active={active === 'displayName' ? '' : undefined}
     style:animation={displayName ? animation : undefined}
+    {...pickable('displayName')}
   >
     {#if displayName}
+      {#if onpick}
+        <span class="sr-only">{$t('profileCard.editDisplayName')}:</span>
+      {/if}
       {displayName}
+    {:else if onpick}
+      {@render addText($t('profileCard.addDisplayName'))}
     {:else if placeholders}
       <span
         class="mt-3 block h-4 w-32 max-w-full rounded bg-slate-200 md:mt-2 dark:bg-zinc-800"
@@ -146,8 +200,8 @@
     {:else if handle}
       @{handle}
     {/if}
-  </span>
-  {#if handle && (displayName || placeholders)}
+  </svelte:element>
+  {#if handle && (displayName || placeholders || onpick)}
     <span
       class="min-w-0 truncate pr-4 pl-3 text-sm leading-5 text-slate-600 [grid-area:handle] md:pt-0.5 dark:text-zinc-400"
       style:animation={displayName ? animation : undefined}
@@ -162,17 +216,24 @@
     </span>
   {/if}
 
-  <span
+  <svelte:element
+    this={onpick ? 'button' : 'span'}
     class={[slot('description'), 'min-w-0']}
     data-active={active === 'description' ? '' : undefined}
+    {...pickable('description')}
   >
     {#if bio}
+      {#if onpick}
+        <span class="sr-only">{$t('profileCard.editBio')}:</span>
+      {/if}
       <span
         class="line-clamp-2 text-sm leading-5 whitespace-pre-wrap break-words md:line-clamp-3"
         style:animation
       >
         {collapseBlankLines(bio)}
       </span>
+    {:else if onpick}
+      {@render addText($t('profileCard.addBio'))}
     {:else if placeholders}
       <span class="flex flex-col gap-2 pt-0.5 md:pt-1">
         <span
@@ -183,5 +244,26 @@
         ></span>
       </span>
     {/if}
-  </span>
+  </svelte:element>
 </div>
+
+{#snippet plusBadge(position: string)}
+  <span
+    class={[
+      position,
+      'grid size-6 place-items-center rounded-full bg-slate-900 text-white shadow ring-2 ring-slate-50 dark:bg-zinc-100 dark:text-zinc-900 dark:ring-zinc-950',
+    ]}
+    aria-hidden="true"
+  >
+    <Icon src={Plus} size="16" />
+  </span>
+{/snippet}
+
+{#snippet addText(text: string)}
+  <span
+    class="inline-flex items-center gap-1 py-1 text-sm leading-5 font-semibold tracking-normal text-slate-500 dark:text-zinc-400"
+  >
+    <Icon src={Plus} size="16" />
+    {text}
+  </span>
+{/snippet}

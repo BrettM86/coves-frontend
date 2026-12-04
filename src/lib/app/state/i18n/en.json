@@ -1736,5 +1736,15 @@
         "back": "Back",
         "save": "Save",
         "skip": "Skip"
+    },
+    "profileCard": {
+        "addAvatar": "Add avatar",
+        "changeAvatar": "Change avatar",
+        "addBanner": "Add banner",
+        "changeBanner": "Change banner",
+        "addDisplayName": "Add display name",
+        "editDisplayName": "Edit display name",
+        "addBio": "Add bio",
+        "editBio": "Edit bio"
     }
 }

@@ -1053,6 +1053,10 @@ describe('BlueskyImportDialog drag to import', () => {
     expect(card.textContent).toContain('@alice.test')
     expect(card.textContent).toContain('<b>x</b>')
     expect(covesTarget()).not.toBeNull()
+    // The Coves card here is a read-only preview: no slot is a button.
+    expect(covesTarget().querySelectorAll('button, [data-pick]')).toHaveLength(
+      0,
+    )
 
     const names = ['displayName', 'description', 'avatar', 'banner'].map(
       (field) => accessibleName(fieldBox(field)),
@@ -1384,6 +1388,7 @@ describe('BlueskyImportDialog drag to import', () => {
     expect(mirror.textContent).toContain('@alice.test')
     expect(mirror.textContent).toContain('<b>x</b>')
     expect(mirror.querySelector('b')).toBeNull()
+    expect(mirror.querySelectorAll('button, [data-pick]')).toHaveLength(0)
     expect(
       [...mirror.querySelectorAll('img')].map((image) =>
         image.getAttribute('src'),

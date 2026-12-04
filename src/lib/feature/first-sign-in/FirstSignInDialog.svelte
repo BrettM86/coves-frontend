@@ -14,6 +14,7 @@
     profileFormErrorKey,
   } from '$lib/feature/profile-edit/profile-form'
   import CovesProfileCard from '$lib/feature/profile-card/CovesProfileCard.svelte'
+  import type { ProfileCardField } from '$lib/feature/profile-card/areas'
   import { Button, Modal } from '$lib/ui/kit'
   import { FileText, Icon, Upload, UserRound } from '$lib/ui/kit/icon'
   import LineField from '$lib/feature/auth/LineField.svelte'
@@ -23,7 +24,7 @@
     labelClass,
     lineClass,
   } from '$lib/feature/auth/line-field'
-  import { onDestroy, untrack } from 'svelte'
+  import { flushSync, onDestroy, untrack } from 'svelte'
   import { firstSignInProfileInput } from './profile-input'
   import {
     nextProfileStep,
@@ -66,6 +67,8 @@
   let bannerPreviewUrl = $state<string>()
   let pendingBannerFile = $state<File>()
   let bannerInput = $state<HTMLInputElement>()
+  let profileForm = $state<HTMLFormElement>()
+  let bioInput = $state<HTMLTextAreaElement>()
   let saving = $state(false)
   let saveError = $state<string>()
   // The session refresh waits until the dialog closes: invalidate resets
@@ -113,6 +116,23 @@
     bannerPreviewUrl = URL.createObjectURL(file)
     bannerFile = file
     pendingBannerFile = undefined
+  }
+
+  /**
+   * Jumps to the step that fills a card slot the viewer clicked. Images open
+   * the file chooser and text fields take focus while the click is still the
+   * current user gesture, which browsers require for both.
+   */
+  function pickSlot(field: ProfileCardField): void {
+    if (saving) return
+    flushSync(() => (profileStep = field))
+    if (field === 'avatar') avatarInput?.click()
+    else if (field === 'banner') bannerInput?.click()
+    else if (field === 'description') bioInput?.focus()
+    else
+      profileForm
+        ?.querySelector<HTMLInputElement>('input[name="display-name"]')
+        ?.focus()
   }
 
   /** Leaves the current slot empty and moves on. */
@@ -210,6 +230,7 @@
       </Button>
     {:else}
       <form
+        bind:this={profileForm}
         data-testid="first-sign-in-profile"
         data-step={profileStep}
         class="flex flex-col gap-4"
@@ -247,23 +268,43 @@
             displayName={displayName.trim() || undefined}
             bio={bio.trim() || undefined}
             active={profileStepField(profileStep)}
+            onpick={pickSlot}
           />
         </div>
 
+        <!-- Always present so a click on a card slot can open the chooser
+             from any step, within the same user gesture. -->
+        <input
+          bind:this={avatarInput}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          disabled={saving}
+          data-testid="first-sign-in-avatar-input"
+          onchange={(event) => {
+            const selected = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (selected) pendingAvatarFile = selected
+          }}
+          tabindex="-1"
+          aria-hidden="true"
+          class="sr-only"
+        />
+        <input
+          bind:this={bannerInput}
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          disabled={saving}
+          data-testid="first-sign-in-banner-input"
+          onchange={(event) => {
+            const selected = event.currentTarget.files?.[0]
+            event.currentTarget.value = ''
+            if (selected) pendingBannerFile = selected
+          }}
+          tabindex="-1"
+          aria-hidden="true"
+          class="sr-only"
+        />
         {#if profileStep === 'avatar'}
-          <input
-            bind:this={avatarInput}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            disabled={saving}
-            data-testid="first-sign-in-avatar-input"
-            onchange={(event) => {
-              const selected = event.currentTarget.files?.[0]
-              event.currentTarget.value = ''
-              if (selected) pendingAvatarFile = selected
-            }}
-            class="sr-only"
-          />
           <Button
             size="lg"
             icon={Upload}
@@ -294,6 +335,7 @@
             <div class="{lineClass} items-start">
               <Icon src={FileText} size="20" class="{iconClass} mt-3" />
               <textarea
+                bind:this={bioInput}
                 id="first-sign-in-bio"
                 name="bio"
                 rows="3"
@@ -306,19 +348,6 @@
             </div>
           </div>
         {:else if profileStep === 'banner'}
-          <input
-            bind:this={bannerInput}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            disabled={saving}
-            data-testid="first-sign-in-banner-input"
-            onchange={(event) => {
-              const selected = event.currentTarget.files?.[0]
-              event.currentTarget.value = ''
-              if (selected) pendingBannerFile = selected
-            }}
-            class="sr-only"
-          />
           <Button
             size="lg"
             icon={Upload}

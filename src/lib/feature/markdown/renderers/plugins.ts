@@ -1,4 +1,4 @@
-import type { Lexer, MarkedExtension } from 'marked'
+import type { Lexer, MarkedExtension, Tokens } from 'marked'
 import markedLinkifyIt from 'marked-linkify-it'
 import { PUBLIC_INSTANCE_ORIGIN } from '$lib/app/state/instance/domain'
 import { instanceOrigin } from '$lib/app/state/instance/resolve'
@@ -24,6 +24,53 @@ interface LinkifyMatch {
   url: string
 }
 
+/**
+ * The `name@host` shape the '!' rule recognises. Looser than the
+ * /c/[handle=handle] route matcher; isValidCommunityAddress decides whether a
+ * match becomes a link.
+ */
+const communityAddressPattern = /^([a-z0-9_.-]+)@([\da-z.-]+)\.([a-z]{2,63})/i
+
+/**
+ * The full `!name@host` text of a mention the route would reject, when `src`
+ * starts with one.
+ */
+const rejectedCommunityMentionAt = (src: string): string | undefined => {
+  if (!src.startsWith('!')) return undefined
+  const address = src.slice(1).match(communityAddressPattern)?.[0]
+  if (address === undefined || isValidCommunityAddress(address)) {
+    return undefined
+  }
+  return `!${address}`
+}
+
+/**
+ * Keeps a `!name@host` mention the '!' rule rejects as one plain text token.
+ * Without it the rejected text falls through to marked's GFM email autolinker
+ * (`!<a href="mailto:my_comm@lemmy.world">`) and to linkify-it's fuzzyLink
+ * (`!<a href="http://rust.rs">rust.rs</a>@lemmy.world`). Inline extension
+ * tokenizers run before marked's built-in ones, and the lexer is only ever at
+ * a '!' where linkify-it would also try the '!' schema, so this consumes
+ * exactly the mentions the validator turned down.
+ */
+const rejectedCommunityMention = {
+  name: 'rejectedCommunityMention',
+  level: 'inline' as const,
+  start(src: string): number | undefined {
+    for (let index = src.indexOf('!'); index !== -1;) {
+      if (rejectedCommunityMentionAt(src.slice(index)) !== undefined) {
+        return index
+      }
+      index = src.indexOf('!', index + 1)
+    }
+    return undefined
+  },
+  tokenizer(src: string): Tokens.Text | undefined {
+    const raw = rejectedCommunityMentionAt(src)
+    return raw === undefined ? undefined : { type: 'text', raw, text: raw }
+  },
+}
+
 // Both validators used to carry a `pos >= 2 && tail[pos - 2] === '!'` branch
 // meant to reject a doubled prefix ("!!community", "@@mention"). It was
 // removed because it corrupted ordinary mentions: `tail` is text.slice(pos),
@@ -32,7 +79,9 @@ interface LinkifyMatch {
 // pos > 1. When the preceding text happened to be (mention body length + 2)
 // characters and a '!' followed, the mention was rejected here and marked's
 // GFM autolinker turned it into a mailto: link instead — the same handle
-// resolving in one sentence and breaking in the next.
+// resolving in one sentence and breaking in the next. (A mention the '!'
+// validator does reject is now kept as plain text by
+// rejectedCommunityMention above, so it never falls through to mailto:.)
 //
 // It never rejected a doubled prefix either; "!!tech@x" and "@@alice@x" still
 // link their inner mention, pinned under "linkify - doubled prefixes are not
@@ -41,23 +90,19 @@ interface LinkifyMatch {
 // which sweeps prefix lengths for both handlers — if a doubled-prefix rule is
 // ever wanted, it has to be written against `text`, not `tail`, and pass that
 // sweep.
-export const linkify: MarkedExtension = markedLinkifyIt(
+const linkifyMentions: MarkedExtension = markedLinkifyIt(
   {
     '!': {
-      validate: function (
-        text: string,
-        pos: number,
-        self: LinkifySelf,
-      ): number | false {
+      validate: function (text: string, pos: number): number | false {
         const tail = text.slice(pos)
 
-        if (!self.re.community) {
-          self.re.community = new RegExp(
-            /^([a-z0-9_.-]+)@([\da-z.-]+)\.([a-z]{2,63})/i,
-          )
-        }
-        if (self.re.community.test(tail)) {
-          return tail.match(self.re.community)?.[0]?.length ?? 0
+        const address = tail.match(communityAddressPattern)?.[0]
+        // The pattern is looser than the /c/[handle=handle] route matcher, so
+        // a name it rejects (underscore, dot, leading hyphen, over-long) would
+        // link to a 404. Decline those; rejectedCommunityMention keeps them
+        // as plain text.
+        if (address && isValidCommunityAddress(address)) {
+          return address.length
         }
         return 0
       },
@@ -98,6 +143,11 @@ export const linkify: MarkedExtension = markedLinkifyIt(
     fuzzyEmail: false,
   },
 )
+
+export const linkify: MarkedExtension = {
+  ...linkifyMentions,
+  extensions: [...(linkifyMentions.extensions ?? []), rejectedCommunityMention],
+}
 
 const regexes = {
   user: /^https:\/\/([a-zA-Z0-9.-]+)(\/u\/)([a-zA-Z0-9._@-]+)$/i,

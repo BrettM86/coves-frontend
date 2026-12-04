@@ -989,6 +989,88 @@ describe('linkify - c/ and u/ prefixes are not matched', () => {
 })
 
 // ---------------------------------------------------------------------------
+// linkify - a !community@instance link must land on a route that exists
+//
+// REGRESSION. The '!' rule matched names with its own [a-z0-9_.-] class, so
+// `!my_comm@lemmy.world` linked to /c/my_comm@lemmy.world, which the
+// /c/[handle=handle] matcher rejects: a 404. A name the matcher rejects must
+// render as plain text under both gfm settings: not a /c/ link, not a mailto:
+// link from marked's GFM email autolinker, and not a fuzzy link to a
+// domain-shaped name such as `rust.rs`.
+// ---------------------------------------------------------------------------
+
+describe('linkify - community mention names the route rejects are not linked', () => {
+  it.each([
+    { src: '!my_comm@lemmy.world', href: null },
+    { src: '!a.b@lemmy.world', href: null },
+    { src: '!rust.rs@lemmy.world', href: null },
+    { src: '!my-community@lemmy.world', href: '/c/my-community@lemmy.world' },
+    { src: '!tech@lemmy.world', href: '/c/tech@lemmy.world' },
+  ])('$src links to $href', ({ src, href }) => {
+    if (href === null) {
+      expect(shapeOf(src)).toEqual([['text', src]])
+      expect(shapeOf(src, false)).toEqual([['text', src]])
+    } else {
+      expect(shapeOf(src, false)).toEqual([['link', href]])
+      expect(shapeOf(src)).toEqual([['link', href]])
+    }
+  })
+
+  // Text tokens are not merged across the mention, so a sentence lexes as
+  // adjacent text tokens. It must contain nothing else and lose no characters.
+  it.each([true, false])(
+    'leaves a rejected mention in a sentence as plain text (gfm: %s)',
+    (gfm) => {
+      const src = 'see !my_comm@lemmy.world here'
+      const tokens = inlineTokens(src, gfm)
+      expect(tokens.map((token) => token.type)).toEqual(
+        tokens.map(() => 'text'),
+      )
+      expect(tokens.map((token) => token.raw).join('')).toBe(src)
+    },
+  )
+})
+
+const COMMUNITY_MENTION_CORPUS: readonly string[] = [
+  '!my_comm@lemmy.world',
+  '!a.b@lemmy.world',
+  '!my-community@lemmy.world',
+  '!tech@lemmy.world',
+  '!Tech@lemmy.world',
+  '!-tech@lemmy.world',
+  `!${'a'.repeat(64)}@lemmy.world`,
+  '!tech-@lemmy.world',
+  '!tech@-lemmy.world',
+  '!tech@lemmy..world',
+  '!tech@lemmy-.world',
+  'see !my_comm@lemmy.world here',
+  'see !tech@lemmy.world here',
+]
+
+const communityLinkHrefs = (): { src: string; href: string }[] =>
+  COMMUNITY_MENTION_CORPUS.flatMap((src) =>
+    [false, true].flatMap((gfm) =>
+      inlineTokens(src, gfm)
+        .filter((token) => token.type === 'link')
+        .map((token) => ({ src, href: token.href ?? '' }))
+        .filter(({ href }) => href.startsWith('/c/')),
+    ),
+  )
+
+describe('linkify - every community mention link is routable', () => {
+  it('never produces a /c/ link its route param matcher rejects', () => {
+    const unroutable = communityLinkHrefs().filter(
+      ({ href }) => !isRoutablePath(href),
+    )
+    expect(unroutable).toEqual([])
+  })
+
+  it('produces at least one /c/ link, so the invariant is not vacuous', () => {
+    expect(communityLinkHrefs()).not.toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
 // linkify - fuzzyEmail and plain URLs
 // ---------------------------------------------------------------------------
 

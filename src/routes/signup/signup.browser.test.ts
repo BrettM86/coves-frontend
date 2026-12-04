@@ -160,13 +160,24 @@ beforeEach(async () => {
   svelte = await import('svelte')
   target = document.createElement('div')
   document.body.appendChild(target)
+  vi.useFakeTimers({
+    toFake: ['Date', 'setInterval', 'clearInterval'],
+    shouldAdvanceTime: true,
+  })
 })
 afterEach(async () => {
+  vi.useRealTimers()
   if (mounted) await svelte.unmount(mounted, { outro: false })
   mounted = undefined
   target.remove()
   vi.unstubAllGlobals()
 })
+
+/** Moves the clock past the one-minute Resend cooldown. */
+function passResendCooldown(): void {
+  vi.advanceTimersByTime(61_000)
+  svelte.flushSync()
+}
 
 async function mountSignup(url: string) {
   pageState.url = new URL(url)
@@ -326,6 +337,7 @@ describe('signup page', () => {
     const consumed = action('resend')
     expect(consumed === null || consumed.disabled).toBe(true)
 
+    passResendCooldown()
     solveTurnstile()
     expect(action('resend')?.disabled).toBe(false)
     press('resend')
@@ -490,6 +502,7 @@ describe('signup page review fixes', () => {
     expect(action('code-submit')?.disabled).toBe(true)
     expect(alertOn('3')?.textContent).toContain('can no longer be used')
 
+    passResendCooldown()
     solveTurnstile()
     press('resend')
     await vi.waitFor(() =>
@@ -630,6 +643,7 @@ describe('signup page review fixes', () => {
     await fillAccountCard('alice')
     await requestCode()
 
+    passResendCooldown()
     solveTurnstile()
     expect(action('resend')?.disabled).toBe(false)
     press('change-email')
@@ -726,4 +740,24 @@ describe('signup page second review fixes', () => {
       expect(alertOn('3')?.getAttribute('data-error')).toBe('setupIncomplete')
     },
   )
+})
+
+describe('Resend cooldown', () => {
+  it('keeps Resend off for a minute after a code is sent, with a countdown', async () => {
+    reply(EMAIL_CODE, codeSent('ticket-1'))
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    await requestCode()
+    solveTurnstile()
+
+    expect(action('resend')?.disabled).toBe(true)
+    expect(action('resend')?.textContent).toContain('1:00')
+
+    vi.advanceTimersByTime(30_000)
+    svelte.flushSync()
+    expect(action('resend')?.textContent).toContain('0:30')
+
+    passResendCooldown()
+    expect(action('resend')?.disabled).toBe(false)
+  })
 })

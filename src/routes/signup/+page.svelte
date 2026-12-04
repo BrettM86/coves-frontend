@@ -17,6 +17,7 @@
     PASSWORD_MIN_LENGTH,
     SignupFlow,
     looksLikeEmail,
+    resendWaitSeconds,
     type SignupCard,
   } from '$lib/feature/signup/flow.svelte'
   import { navigateDocument } from '$lib/feature/signup/navigate'
@@ -57,6 +58,19 @@
     mobileRedirectUri:
       params.get('mobile') === '1' ? params.get('redirect_uri') : null,
   })
+  // Ticks once a second while a Resend cooldown is running.
+  let now = $state(Date.now())
+  let resendWait = $derived(resendWaitSeconds(flow.codeSentAt, now))
+  $effect(() => {
+    if (flow.codeSentAt === null) return
+    now = Date.now()
+    const timer = setInterval(() => {
+      now = Date.now()
+      if (resendWaitSeconds(flow.codeSentAt, now) === 0) clearInterval(timer)
+    }, 1000)
+    return () => clearInterval(timer)
+  })
+
   // The email format message waits until the field is left once, so it
   // does not flash while the address is still being typed.
   let emailTouched = $state(false)
@@ -419,10 +433,17 @@
             <div class="flex flex-wrap gap-2">
               <Button
                 data-action="resend"
-                disabled={token === null || flow.busy || flow.finished}
+                disabled={token === null ||
+                  resendWait > 0 ||
+                  flow.busy ||
+                  flow.finished}
                 onclick={() => sendCode(resendWidget)}
               >
-                {$t('signup.resend')}
+                {resendWait > 0
+                  ? $t('signup.resendIn', {
+                      time: `${Math.floor(resendWait / 60)}:${String(resendWait % 60).padStart(2, '0')}`,
+                    })
+                  : $t('signup.resend')}
               </Button>
               <Button
                 data-action="change-email"

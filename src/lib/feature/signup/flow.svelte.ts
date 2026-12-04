@@ -1,5 +1,7 @@
 export const SIGNUP_TERMS_VERSION = '2026-11-14'
 export const PASSWORD_MIN_LENGTH = 8
+/** How long Resend stays off after a code is sent. */
+export const RESEND_COOLDOWN_MS = 60_000
 /** The PDS's limit on the name in front of the domain. */
 export const USERNAME_MAX_LENGTH = 18
 export const AVAILABILITY_DEBOUNCE_MS = 400
@@ -91,6 +93,8 @@ export class SignupFlow {
   email = $state('')
   emailCode = $state('')
   availability = $state<Availability>({ state: 'idle' })
+  /** When the last code was sent, for the Resend cooldown. */
+  codeSentAt = $state<number | null>(null)
   error = $state<SignupError | null>(null)
   busy = $state(false)
 
@@ -264,6 +268,7 @@ export class SignupFlow {
         email,
       }
       this.#codeSentTo = body.verification === 'codeSent' ? email : null
+      this.codeSentAt = body.verification === 'codeSent' ? Date.now() : null
       this.error = null
       if (body.verification === 'skipped') return this.#createAccount()
       this.card = 3
@@ -455,4 +460,13 @@ const EMAIL_PATTERN =
 
 export function looksLikeEmail(value: string): boolean {
   return EMAIL_PATTERN.test(value.trim())
+}
+
+/** Whole seconds until Resend is allowed again; 0 when it is allowed now. */
+export function resendWaitSeconds(
+  codeSentAt: number | null,
+  now: number,
+): number {
+  if (codeSentAt === null) return 0
+  return Math.max(0, Math.ceil((codeSentAt + RESEND_COOLDOWN_MS - now) / 1000))
 }

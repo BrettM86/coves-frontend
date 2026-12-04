@@ -1669,6 +1669,7 @@
         "code": "Code",
         "createButton": "Create account",
         "resend": "Resend code",
+        "resendIn": "Resend in {{time}}",
         "resendHint": "Complete the check below to send a new code.",
         "changeEmail": "Change email",
         "error": {

@@ -67,7 +67,7 @@
         (field === 'avatar'
           ? 'ring-2 ring-slate-900 dark:ring-zinc-100'
           : 'ring-2 ring-inset ring-slate-900 dark:ring-zinc-100'),
-      !!onpick && 'cursor-pointer text-left focus-visible:outline-2',
+      !!onpick && 'group cursor-pointer text-left focus-visible:outline-2',
       !!onpick &&
         (field === 'avatar'
           ? 'focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400'
@@ -132,8 +132,11 @@
         <Blobs seed={handle ?? did ?? 'coves'} />
       </span>
     {/if}
+    {#if onpick}
+      {@render hoverShade('')}
+    {/if}
     {#if onpick && !banner}
-      {@render plusBadge('absolute top-2 right-2')}
+      {@render plusBadge()}
     {/if}
   </svelte:element>
 
@@ -171,8 +174,11 @@
         class="size-[50px]! md:size-[74px]!"
       />
     {/if}
+    {#if onpick}
+      {@render hoverShade('rounded-full')}
+    {/if}
     {#if onpick && !avatar}
-      {@render plusBadge('absolute -right-1.5 -bottom-1.5')}
+      {@render plusBadge()}
     {/if}
   </svelte:element>
 
@@ -247,12 +253,20 @@
   </svelte:element>
 </div>
 
-{#snippet plusBadge(position: string)}
+{#snippet hoverShade(shape: string)}
+  <!-- Darkens the picture on hover so the slot reads as clickable. -->
   <span
     class={[
-      position,
-      'grid size-6 place-items-center rounded-full bg-slate-900 text-white shadow ring-2 ring-slate-50 dark:bg-zinc-100 dark:text-zinc-900 dark:ring-zinc-950',
+      shape,
+      'pointer-events-none absolute inset-0 bg-black/0 transition-colors group-hover:bg-black/25',
     ]}
+    aria-hidden="true"
+  ></span>
+{/snippet}
+
+{#snippet plusBadge()}
+  <span
+    class="absolute top-1/2 left-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-slate-900/80 text-white shadow ring-2 ring-white/70 transition-colors group-hover:bg-blue-600 group-hover:ring-white dark:bg-zinc-100/90 dark:text-zinc-900 dark:group-hover:bg-blue-500 dark:group-hover:text-white"
     aria-hidden="true"
   >
     <Icon src={Plus} size="16" />

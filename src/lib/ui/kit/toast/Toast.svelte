@@ -50,7 +50,7 @@
   out:scale={{ start: 0.97, easing: expoOut }}
 >
   {#if toast.loading}
-    <div class="shrink-0 mt-px"><Spinner width={20} /></div>
+    <div class="shrink-0 mt-px" aria-hidden="true"><Spinner width={20} /></div>
   {:else}
     <Icon size="20" class="shrink-0 mt-px" src={icons[toast.type]} />
   {/if}

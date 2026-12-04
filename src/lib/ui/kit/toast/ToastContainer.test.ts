@@ -113,4 +113,40 @@ describe('ToastContainer announcements', () => {
     expect(target.querySelector('[aria-live="polite"]')).toBe(region)
     expect(region?.textContent?.trim()).toBe('')
   })
+
+  it('exposes no nested live or status region for a loading toast', () => {
+    const region = target.querySelector('[aria-live="polite"]')
+    if (region === null) throw new Error('live region not rendered')
+
+    toast({ type: 'info', content: 'Saving post', loading: true })
+    client.flushSync()
+
+    // aria-hidden on an element between `element` and the region, excluding
+    // the region itself; the region and its ancestors are checked separately.
+    const hiddenInsideRegion = (element: Element): boolean => {
+      let current: Element | null = element
+      while (current !== null && current !== region) {
+        if (current.getAttribute('aria-hidden') === 'true') return true
+        current = current.parentElement
+      }
+      return false
+    }
+
+    expect(region.closest('[aria-hidden="true"]')).toBeNull()
+
+    const message = Array.from(region.querySelectorAll('p')).find(
+      (element) => element.textContent?.trim() === 'Saving post',
+    )
+    if (message === undefined) throw new Error('toast message not rendered')
+    expect(hiddenInsideRegion(message)).toBe(false)
+
+    const spinner = region.querySelector('svg[role="status"]')
+    if (spinner === null) throw new Error('loading spinner not rendered')
+    expect(hiddenInsideRegion(spinner)).toBe(true)
+
+    const exposedNestedRegions = Array.from(
+      region.querySelectorAll('[aria-live], [role="status"], [role="alert"]'),
+    ).filter((element) => !hiddenInsideRegion(element))
+    expect(exposedNestedRegions.length).toBe(0)
+  })
 })

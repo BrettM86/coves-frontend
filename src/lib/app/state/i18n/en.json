@@ -1635,6 +1635,12 @@
         "createAccount": "Create account",
         "noAccount": "New to Coves?",
         "haveAccount": "Already have an account?",
+        "agreement": {
+            "before": "By creating an account you agree to the",
+            "terms": "Terms of Service",
+            "and": "and",
+            "privacy": "Privacy Policy"
+        },
         "logIn": "Log in",
         "step": "Step {{step}} of 3",
         "username": "Username",

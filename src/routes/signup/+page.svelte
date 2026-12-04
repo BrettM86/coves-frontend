@@ -405,4 +405,18 @@
       {$t('signup.logIn')}
     </a>
   </p>
+  <p
+    data-agreement
+    class="text-xs text-center text-slate-600 dark:text-zinc-400"
+  >
+    {$t('signup.agreement.before')}
+    <a href="/terms" data-sveltekit-reload class={linkClass}>
+      {$t('signup.agreement.terms')}
+    </a>
+    {$t('signup.agreement.and')}
+    <a href="/privacy" data-sveltekit-reload class={linkClass}>
+      {$t('signup.agreement.privacy')}
+    </a>
+    .
+  </p>
 </div>

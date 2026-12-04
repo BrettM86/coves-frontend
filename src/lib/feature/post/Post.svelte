@@ -22,10 +22,8 @@
     mediaType,
     postTextFallback,
   } from './helpers'
-  import {
-    imageLayout,
-    removePlacedText,
-  } from '$lib/feature/richtext/image-layout'
+  import { imageLayout } from '$lib/feature/richtext/image-layout'
+  import { previewText } from '$lib/feature/richtext/preview-text'
   import { titleDuplicatesBlueskyEmbed } from './media/bluesky-card'
   import { type MetaTag, parseTags } from './tags'
   import { isSensitivePost } from './content-labels'
@@ -182,11 +180,7 @@
     view == 'compact' && !concealed
       ? postTextFallback(
           post.record?.content &&
-            removePlacedText(
-              post.embed,
-              post.record.content,
-              post.record.facets,
-            ),
+            previewText(post.embed, post.record.content, post.record.facets),
         )
       : undefined,
   )

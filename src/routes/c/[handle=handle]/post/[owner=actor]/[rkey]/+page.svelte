@@ -15,7 +15,7 @@
   import { openPostRestore } from '$lib/feature/post/post-restore'
   import { freshPostImageUrls } from '$lib/feature/post/fresh-post'
   import { revokeLocalImageUrl } from '$lib/feature/image-upload/local-image-urls'
-  import { removePlacedText } from '$lib/feature/richtext/image-layout'
+  import { previewText } from '$lib/feature/richtext/preview-text'
   import {
     isThreadRootGoneError,
     logThreadRootGone,
@@ -367,30 +367,24 @@
     </title>
   {:else if data.data.value?.post}
     {@const headPost = data.data.value.post}
+    {@const headText =
+      headPost.record?.content &&
+      previewText(
+        headPost.embed,
+        headPost.record.content,
+        headPost.record.facets,
+      )}
     {@const headTitle =
       headPost.record?.title ??
-      postTextFallback(
-        headPost.record?.content &&
-          removePlacedText(
-            headPost.embed,
-            headPost.record.content,
-            headPost.record.facets,
-          ),
-        80,
-      ) ??
+      postTextFallback(headText, 80) ??
       `Post by @${headPost.author.handle}`}
+    {@const headDescription = headText?.slice(0, 200) ?? ''}
     <title>
       {headTitle}
     </title>
-    <meta
-      name="description"
-      content={headPost.record?.content?.slice(0, 200) ?? ''}
-    />
+    <meta name="description" content={headDescription} />
     <meta property="og:title" content={headTitle} />
-    <meta
-      property="og:description"
-      content={headPost.record?.content?.slice(0, 200) ?? ''}
-    />
+    <meta property="og:description" content={headDescription} />
     {#if headPost.moderation?.state !== 'removed'}
       <meta name="at:canonical" content={headPost.uri} />
       <meta name="at:author" content={didAtUri(headPost.author.did)} />

@@ -10,6 +10,7 @@
   import CommentProvider from '$lib/feature/comment/CommentProvider.svelte'
   import { commentLink, Post, postLink } from '$lib/feature/post'
   import { openPostRestore } from '$lib/feature/post/post-restore'
+  import { previewText } from '$lib/feature/richtext/preview-text'
   import PostUnavailable, {
     unavailableTitleKey,
   } from '$lib/feature/post/PostUnavailable.svelte'
@@ -143,23 +144,24 @@
       )}
     </title>
   {:else if post}
+    {@const description =
+      (post.record?.content &&
+        previewText(post.embed, post.record.content, post.record.facets).slice(
+          0,
+          200,
+        )) ??
+      ''}
     <title>
       {post.record?.title ?? $t('comment.permalink.postFallback')} · {$t(
         'comment.permalink.title',
       )}
     </title>
-    <meta
-      name="description"
-      content={post.record?.content?.slice(0, 200) ?? ''}
-    />
+    <meta name="description" content={description} />
     <meta
       property="og:title"
       content={post.record?.title ?? $t('comment.permalink.postFallback')}
     />
-    <meta
-      property="og:description"
-      content={post.record?.content?.slice(0, 200) ?? ''}
-    />
+    <meta property="og:description" content={description} />
     {#if focused && !data.data.value.focusedWithheld && post.moderation?.state !== 'removed'}
       <meta name="at:canonical" content={focused.uri} />
       <meta name="at:author" content={didAtUri(parseAtUri(focused.uri).did)} />

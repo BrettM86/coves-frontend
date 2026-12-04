@@ -311,8 +311,38 @@ const AT_TAGS_MODERATION_REMOVED_POST_URI =
 const atTagsSentinelUri = (rkey: string) =>
   `at://did:plc:attagsauthorabcdefghijk/social.coves.community.postv2/${rkey}`
 
+/** Text a spoiler facet hides; no plaintext preview of the post may show it. */
+export const SPOILER_PHRASE = 'SECRET-SPOILER-PHRASE'
+/** The spoiler post's second line, outside the spoiler. */
+export const SPOILER_POST_VISIBLE_LINE = 'Visible second line of the review'
+export const SPOILER_POST_URI =
+  'at://did:plc:attagsauthorabcdefghijk/social.coves.community.postv2/spoilerpost'
+const SPOILER_POST_REF = {
+  uri: SPOILER_POST_URI,
+  cid: 'bafyreiattagspostaaaaaa',
+}
+
+/** An untitled post whose first line (bytes 0-40) is a `#spoiler` facet. */
+const SPOILER_POST = {
+  ...atTagsPostView(SPOILER_POST_URI, ''),
+  record: {
+    $type: 'social.coves.community.post',
+    community: AT_TAGS_COMMUNITY_DID,
+    author: AT_TAGS_AUTHOR_DID,
+    createdAt: '2026-10-01T00:00:00.000Z',
+    content: `${SPOILER_PHRASE} happens at the end\n${SPOILER_POST_VISIBLE_LINE}`,
+    facets: [
+      {
+        index: { byteStart: 0, byteEnd: 40 },
+        features: [{ $type: 'social.coves.richtext.facet#spoiler' }],
+      },
+    ],
+  },
+}
+
 /** `post.get` answers keyed by URI; any other URI is `notFound`. */
 const AT_TAGS_POSTS: Record<string, unknown> = {
+  [SPOILER_POST_URI]: SPOILER_POST,
   [AT_TAGS_POST_URI]: atTagsPostView(AT_TAGS_POST_URI, 'At-tags ordinary post'),
   [AT_TAGS_LEGACY_POST_URI]: atTagsPostView(
     AT_TAGS_LEGACY_POST_URI,
@@ -455,11 +485,26 @@ const AT_TAGS_MODERATION_REMOVED_POST_COMMENTS: Record<string, unknown> = {
   }),
 }
 
+/** Focused comments under `SPOILER_POST_URI`. */
+const SPOILER_POST_COMMENTS: Record<string, unknown> = {
+  spoilercomment: atTagsComment('spoilercomment', {
+    record: {
+      $type: 'social.coves.community.comment',
+      content: 'A reply to the spoiler post.',
+      reply: { root: SPOILER_POST_REF, parent: SPOILER_POST_REF },
+      createdAt: '2026-10-02T00:00:00.000Z',
+    },
+    post: SPOILER_POST_REF,
+    parent: SPOILER_POST_REF,
+  }),
+}
+
 /** Focused-comment maps keyed by the post URI they sit under. */
 const AT_TAGS_COMMENTS_BY_POST: Record<string, Record<string, unknown>> = {
   [AT_TAGS_POST_URI]: AT_TAGS_COMMENTS,
   [AT_TAGS_MODERATION_REMOVED_POST_URI]:
     AT_TAGS_MODERATION_REMOVED_POST_COMMENTS,
+  [SPOILER_POST_URI]: SPOILER_POST_COMMENTS,
 }
 
 /**
@@ -519,7 +564,13 @@ const RSS_FIXTURES: Record<string, (query: URLSearchParams) => unknown> = {
   '/xrpc/social.coves.communityFeed.getCommunity': (query) =>
     (query.get('community') ?? '') in AT_TAGS_COMMUNITIES
       ? { feed: [] }
-      : { feed: [{ post: RSS_POST }, { post: RSS_IMAGE_POST }] },
+      : {
+          feed: [
+            { post: RSS_POST },
+            { post: RSS_IMAGE_POST },
+            { post: SPOILER_POST },
+          ],
+        },
   '/xrpc/social.coves.community.get': (query) =>
     AT_TAGS_COMMUNITIES[query.get('community') ?? ''] ??
     (query.get('community') === ADMIN_COMMUNITY_DID

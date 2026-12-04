@@ -2,6 +2,7 @@
 /**
  * A profile's Comments tab conceals NSFW comments the same way the thread
  * does: body and placed images behind one reveal control while nsfwBlur is on.
+ * It also renders a comment's facets, so spoilers stay hidden and links link.
  */
 import {
   afterEach,
@@ -254,5 +255,55 @@ describe('flagged profile comment with nsfwBlur off', () => {
 
     expectShown(body)
     expect(target.querySelector('button[aria-expanded]')).toBeNull()
+  })
+})
+
+describe('profile comment with facets', () => {
+  it('hides spoiler text and renders a link', () => {
+    const SPOILER = 'Snape kills Dumbledore'
+    const content = `Ending: ${SPOILER}. Read example.com`
+    // The replaced record carries no self-label, so nothing is concealed.
+    const view: CommentView = {
+      ...comment({ flag: 'self-label', body: 'markdown' }),
+      record: {
+        $type: 'social.coves.community.comment',
+        content,
+        facets: [
+          facetOver(content, SPOILER, {
+            $type: 'social.coves.richtext.facet#spoiler',
+          }),
+          facetOver(content, 'example.com', {
+            $type: 'social.coves.richtext.facet#link',
+            uri: 'https://example.com',
+          }),
+        ],
+        reply: { root: postRef, parent: postRef },
+        createdAt: '2026-09-01T00:00:00Z',
+      },
+    }
+    mountComment(view)
+
+    const hidden = [
+      ...target.querySelectorAll<HTMLElement>('[aria-hidden="true"][inert]'),
+    ]
+    expect(
+      hidden.some((element) => element.textContent?.includes(SPOILER)),
+      'spoiler text sits in an inert, aria-hidden span',
+    ).toBe(true)
+    const visibleText = [...target.querySelectorAll('article')]
+      .map((article) => {
+        const copy = article.cloneNode(true)
+        if (!(copy instanceof HTMLElement)) return ''
+        copy
+          .querySelectorAll('[aria-hidden="true"]')
+          .forEach((element) => element.remove())
+        return copy.textContent ?? ''
+      })
+      .join('')
+    expect(visibleText).toContain('Ending:')
+    expect(visibleText).not.toContain(SPOILER)
+    expect(
+      target.querySelector('a[href="https://example.com"]')?.textContent,
+    ).toBe('example.com')
   })
 })

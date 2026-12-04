@@ -149,29 +149,36 @@ export function placedImageIndexes(
 /**
  * `content` without the covered text of accepted placements, for preview
  * text. A placement on a line of its own takes the blank line after it too,
- * so the paragraphs around it keep a single blank line between them.
+ * so the paragraphs around it keep a single blank line between them. Each
+ * of `spoilers` (byte ranges into `content`, sorted and disjoint) becomes the
+ * literal `[spoiler]`; a range already passed by an earlier cut is skipped.
  */
 export function removePlacedText(
   embed: PostEmbed | undefined,
   content: string,
   facets: unknown[] | undefined,
+  spoilers: readonly Range[] = [],
 ): string {
   const accepted = acceptedPlacements(
     embedImages(embed).length,
     content,
     facets,
   )
-  if (accepted.length === 0) return content
+  if (accepted.length === 0 && spoilers.length === 0) return content
+  const cuts = [
+    ...accepted.map((range) => ({ ...range, spoiler: false })),
+    ...spoilers.map((range) => ({ ...range, spoiler: true })),
+  ].sort((a, b) => a.start - b.start)
   const bytes = new TextEncoder().encode(content)
   const decoder = new TextDecoder()
   let text = ''
   let cursor = 0
-  for (const placement of accepted) {
-    text += decoder.decode(
-      bytes.subarray(cursor, Math.max(cursor, placement.start)),
-    )
-    cursor = Math.max(cursor, placement.end)
-    if (text === '' || text.endsWith('\n')) {
+  for (const cut of cuts) {
+    if (cut.spoiler && cut.end <= cursor) continue
+    text += decoder.decode(bytes.subarray(cursor, Math.max(cursor, cut.start)))
+    cursor = Math.max(cursor, cut.end)
+    if (cut.spoiler) text += '[spoiler]'
+    else if (text === '' || text.endsWith('\n')) {
       while (bytes[cursor] === 0x0a) cursor++
     }
   }

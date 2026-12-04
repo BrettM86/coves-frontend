@@ -7,10 +7,8 @@ import {
   postTextFallback,
 } from '$lib/feature/post/helpers'
 import { hasFacets } from '$lib/feature/richtext/facets'
-import {
-  imageLayout,
-  removePlacedText,
-} from '$lib/feature/richtext/image-layout'
+import { imageLayout } from '$lib/feature/richtext/image-layout'
+import { previewText } from '$lib/feature/richtext/preview-text'
 import type { RssItem } from './document'
 import {
   escapeHtml,
@@ -147,11 +145,9 @@ function embedHtml(
 function postTitle(post: PostView): string {
   const content = post.record?.content
   const facets = post.record?.facets
-  // Text covered by a placed image is drawn as the image, not read as text.
-  const text =
-    content && hasFacets(facets)
-      ? removePlacedText(post.embed, content, facets)
-      : content
+  // Text covered by a placed image is drawn as the image, not read as text,
+  // and spoiler text stays hidden.
+  const text = content && previewText(post.embed, content, facets)
   const excerpt = isSensitivePost(post) ? '' : postTextFallback(text, 80)
   return post.record?.title || excerpt || `Post by @${post.author.handle}`
 }

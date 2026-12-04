@@ -246,7 +246,7 @@ function mentionHref(did: unknown, mentionText: string): string | null {
 /** Snap a byte range inward to UTF-8 codepoint boundaries so no decode can
  * split a multi-byte sequence (which would render U+FFFD replacement
  * characters). Returns null when nothing whole remains. */
-function snapToCodepoints(
+export function snapToCodepoints(
   bytes: Uint8Array,
   start: number,
   end: number,

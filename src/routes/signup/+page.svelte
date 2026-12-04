@@ -338,8 +338,17 @@
                 {$t('signup.terms.termsOfService')}
               </a>
               {$t('signup.terms.and')}
-              <!-- prettier-ignore -->
-              <a href="/community-guidelines" target="_blank" class={linkClass}>{$t('signup.terms.communityGuidelines')}</a>.
+              <!-- inline-flex drops the space before the full stop -->
+              <span class="inline-flex">
+                <a
+                  href="/community-guidelines"
+                  target="_blank"
+                  class={linkClass}
+                >
+                  {$t('signup.terms.communityGuidelines')}
+                </a>
+                <span>.</span>
+              </span>
             </span>
           </label>
           {#if flow.card === 2}
@@ -456,7 +465,11 @@
       {$t('signup.agreement.terms')}
     </a>
     {$t('signup.agreement.and')}
-    <!-- prettier-ignore -->
-    <a href="/privacy" data-sveltekit-reload class={linkClass}>{$t('signup.agreement.privacy')}</a>.
+    <span class="inline-flex">
+      <a href="/privacy" data-sveltekit-reload class={linkClass}>
+        {$t('signup.agreement.privacy')}
+      </a>
+      <span>.</span>
+    </span>
   </p>
 </div>

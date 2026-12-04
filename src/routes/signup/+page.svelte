@@ -459,8 +459,8 @@
     class="text-xs text-center text-slate-600 dark:text-zinc-400"
   >
     {$t('signup.agreement.before')}
-    <a href="/terms" data-sveltekit-reload class={linkClass}>
-      {$t('signup.agreement.terms')}
+    <a href="/community-guidelines" data-sveltekit-reload class={linkClass}>
+      {$t('signup.agreement.guidelines')}
     </a>
     {$t('signup.agreement.and')}
     <span class="inline-flex">

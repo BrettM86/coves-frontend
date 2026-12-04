@@ -1637,7 +1637,7 @@
         "haveAccount": "Already have an account?",
         "agreement": {
             "before": "By creating an account you agree to the",
-            "terms": "Terms of Service",
+            "guidelines": "Community Guidelines",
             "and": "and",
             "privacy": "Privacy Policy"
         },

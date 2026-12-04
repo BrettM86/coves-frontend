@@ -1388,3 +1388,19 @@ describe('disallowedHandleCharacters', () => {
     expect(disallowedHandleCharacters(username)).toBe(expected)
   })
 })
+
+describe('username length', () => {
+  it('flags a username over 18 characters without asking the server', () => {
+    const checkAvailability = vi.fn()
+    const flow = new SignupFlow({
+      handleSuffix: '.coves.social',
+      checkAvailability,
+    } as unknown as SignupDeps)
+    flow.setUsername('a'.repeat(19))
+    expect(flow.availability).toEqual({ state: 'tooLong' })
+    expect(flow.canContinueAccount).toBe(false)
+    flow.setUsername('a'.repeat(18))
+    expect(flow.availability.state).toBe('checking')
+    flow.dispose()
+  })
+})

@@ -9,6 +9,8 @@
     label: string
     name: string
     icon: LucideIcon
+    /** Grey text that follows the typed value, such as a handle's domain. */
+    suffix?: string
     value?: string
     children?: Snippet
   }
@@ -17,6 +19,7 @@
     label,
     name,
     icon,
+    suffix,
     value = $bindable(''),
     children,
     ...rest
@@ -32,7 +35,37 @@
   </label>
   <div class={lineClass}>
     <Icon src={icon} size="20" class={iconClass} />
-    <input id={name} {name} bind:value class={inputClass} {...rest} />
+    {#if suffix}
+      <!-- The hidden mirror sizes the input to its text, so the suffix sits
+           right after what was typed. -->
+      <span class="flex min-w-0 flex-1 items-center overflow-hidden">
+        <span class="inline-grid min-w-0">
+          <span
+            aria-hidden="true"
+            class="invisible col-start-1 row-start-1 whitespace-pre py-2 text-base"
+          >
+            {value || rest.placeholder || ''}
+          </span>
+          <input
+            id={name}
+            {name}
+            bind:value
+            size={1}
+            class="{inputClass} col-start-1 row-start-1 w-full min-w-[1ch] flex-none"
+            {...rest}
+          />
+        </span>
+        <label
+          for={name}
+          data-suffix
+          class="flex-1 cursor-text whitespace-nowrap py-2 text-base text-slate-500 dark:text-zinc-500"
+        >
+          {suffix}
+        </label>
+      </span>
+    {:else}
+      <input id={name} {name} bind:value class={inputClass} {...rest} />
+    {/if}
   </div>
   {@render children?.()}
 </div>

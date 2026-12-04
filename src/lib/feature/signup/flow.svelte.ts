@@ -1,5 +1,7 @@
 export const SIGNUP_TERMS_VERSION = '2026-11-14'
 export const PASSWORD_MIN_LENGTH = 8
+/** The PDS's limit on the name in front of the domain. */
+export const USERNAME_MAX_LENGTH = 18
 export const AVAILABILITY_DEBOUNCE_MS = 400
 
 export type SignupCard = 1 | 2 | 3
@@ -8,6 +10,7 @@ export type Availability =
   | { state: 'idle' | 'checking' | 'available' | 'taken' | 'unknown' }
   | { state: 'invalid'; message: string }
   | { state: 'invalidCharacters'; characters: string }
+  | { state: 'tooLong' }
 
 export type SignupErrorCode =
   | 'handleTaken'
@@ -105,6 +108,10 @@ export class SignupFlow {
     this.#deps = deps
   }
 
+  get handleSuffix(): string {
+    return this.#deps.handleSuffix
+  }
+
   get handle(): string {
     return this.username.trim().toLowerCase() + this.#deps.handleSuffix
   }
@@ -146,6 +153,7 @@ export class SignupFlow {
       state !== 'taken' &&
       state !== 'invalid' &&
       state !== 'invalidCharacters' &&
+      state !== 'tooLong' &&
       this.password.length >= PASSWORD_MIN_LENGTH
     )
   }
@@ -161,6 +169,10 @@ export class SignupFlow {
     const characters = disallowedHandleCharacters(value)
     if (characters !== '') {
       this.availability = { state: 'invalidCharacters', characters }
+      return
+    }
+    if (value.trim().length > USERNAME_MAX_LENGTH) {
+      this.availability = { state: 'tooLong' }
       return
     }
     this.availability = { state: 'checking' }

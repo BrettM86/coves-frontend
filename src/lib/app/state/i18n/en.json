@@ -1635,6 +1635,7 @@
         "createAccount": "Create account",
         "noAccount": "New to Coves?",
         "haveAccount": "Already have an account?",
+        "usernamePlaceholder": "yourname",
         "agreement": {
             "before": "By creating an account you agree to the",
             "terms": "Terms of Service",
@@ -1672,6 +1673,7 @@
         "error": {
             "handleTaken": "That handle is already taken. Choose another username.",
             "handleInvalid": "That username can’t be used.",
+            "handleTooLong": "Usernames can be at most 18 characters.",
             "handleCharacters": "Usernames can’t contain {{characters}}. Use letters, numbers and hyphens.",
             "weakPassword": "Choose a stronger password.",
             "invalidEmail": "That email address can’t be used.",

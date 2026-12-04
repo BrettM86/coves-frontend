@@ -176,6 +176,8 @@
               label={$t('signup.username')}
               name="username"
               icon={AtSign}
+              suffix={flow.handleSuffix}
+              placeholder={$t('signup.usernamePlaceholder')}
               value={flow.username}
               oninput={(event) => flow.setUsername(event.currentTarget.value)}
               autocomplete="username"
@@ -183,14 +185,9 @@
               spellcheck="false"
               required
             />
-            <p class="text-sm text-slate-600 dark:text-zinc-400">
+            <p class="sr-only">
               {$t('signup.yourHandle')}:
-              <span
-                data-handle-preview
-                class="font-medium text-slate-900 dark:text-zinc-100"
-              >
-                {flow.handle}
-              </span>
+              <span data-handle-preview>{flow.handle}</span>
             </p>
             <p
               data-availability
@@ -202,7 +199,8 @@
                   'text-green-700 dark:text-green-400',
                 (flow.availability.state === 'taken' ||
                   flow.availability.state === 'invalid' ||
-                  flow.availability.state === 'invalidCharacters') &&
+                  flow.availability.state === 'invalidCharacters' ||
+                  flow.availability.state === 'tooLong') &&
                   'text-red-700 dark:text-red-400',
               ]}
             >
@@ -210,6 +208,8 @@
                 {$t('signup.error.handleCharacters', {
                   characters: flow.availability.characters,
                 })}
+              {:else if flow.availability.state === 'tooLong'}
+                {$t('signup.error.handleTooLong')}
               {:else if flow.availability.state === 'invalid'}
                 {flow.availability.message || $t('signup.error.handleInvalid')}
               {:else if flow.availability.state !== 'idle'}

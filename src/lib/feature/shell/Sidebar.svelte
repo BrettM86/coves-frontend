@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state'
-  import { loginUrl } from '$lib/app/util/login-url'
+  import { loginUrl, signupUrl } from '$lib/app/util/login-url'
   import { profile } from '$lib/app/state/auth.svelte'
   import { t } from '$lib/app/state/i18n'
   import { LINKED_INSTANCE_URL } from '$lib/app/state/instance.svelte'
@@ -19,6 +19,7 @@
     Settings,
     Sun,
     SwatchBook,
+    UserPlus,
   } from '$lib/ui/kit/icon'
   import type { ClassValue } from 'svelte/elements'
   import EndPlaceholder from '$lib/ui/layout/EndPlaceholder.svelte'
@@ -39,35 +40,35 @@
   {style}
 >
   <SidebarButton href="/" label={$t('nav.home')} icon={House} exact />
-  <Button
-    href={profile.current.type === 'authenticated'
-      ? `/profile/${encodeURIComponent(profile.current.handle)}`
-      : loginUrl(page.url)}
-    color="tertiary"
-    alignment="left"
-    size="md"
-    rounding="xl"
-    class="flex flex-row gap-2! items-center"
-  >
-    {#snippet prefix()}
-      <Avatar
-        url={profile.current.avatar}
-        did={profile.current.did}
-        alt={profile.current.handle}
-        width={24}
-      />
-    {/snippet}
-    <div class="flex-1">
-      <div class="font-medium">
-        {profile.current.handle ?? $t('account.guest')}
-      </div>
-      {#if !LINKED_INSTANCE_URL}
-        <div class="text-xs text-slate-500 dark:text-zinc-500">
-          {profile.current.instance}
+  {#if profile.current.type === 'authenticated'}
+    <Button
+      href={`/profile/${encodeURIComponent(profile.current.handle)}`}
+      color="tertiary"
+      alignment="left"
+      size="md"
+      rounding="xl"
+      class="flex flex-row gap-2! items-center"
+    >
+      {#snippet prefix()}
+        <Avatar
+          url={profile.current.avatar}
+          did={profile.current.did}
+          alt={profile.current.handle}
+          width={24}
+        />
+      {/snippet}
+      <div class="flex-1">
+        <div class="font-medium">
+          {profile.current.handle ?? $t('account.guest')}
         </div>
-      {/if}
-    </div>
-  </Button>
+        {#if !LINKED_INSTANCE_URL}
+          <div class="text-xs text-slate-500 dark:text-zinc-500">
+            {profile.current.instance}
+          </div>
+        {/if}
+      </div>
+    </Button>
+  {/if}
   <EndPlaceholder margin="sm" size="xs">{$t('profile.profile')}</EndPlaceholder>
   {#if profile.current.type === 'authenticated'}
     <SidebarButton
@@ -80,6 +81,12 @@
       href={loginUrl(page.url)}
       label={$t('account.login')}
       icon={LogIn}
+    />
+    <SidebarButton
+      href={signupUrl(page.url)}
+      label={$t('account.signUp')}
+      icon={UserPlus}
+      data-sveltekit-reload
     />
   {/if}
   <EndPlaceholder margin="sm" size="xs">{$t('nav.menu.app')}</EndPlaceholder>

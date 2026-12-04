@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import type { PostView } from '$lib/api/coves/types'
 import { actionNames, leafWithText, renderPost } from './Post.feed-card.render'
 import {
   GIF_CID,
@@ -269,6 +270,74 @@ describe('Post feed card images', () => {
         /^\[&>\*\]:(block|flex|grid|inline)/.test(token),
       ),
     ).toEqual([])
+  })
+})
+
+describe('Post feed card hostile native image', () => {
+  it.each(['cozy', 'compact'] as const)(
+    'renders a %s post with a file: image as text only',
+    (view) => {
+      const hostile = 'file:///etc/passwd'
+      const post: PostView = {
+        ...imagePost(),
+        embed: {
+          $type: 'social.coves.embed.images#view',
+          images: [{ thumb: hostile, fullsize: hostile, alt: 'A cat' }],
+        },
+      }
+      const article = renderPost(post, { view })
+      // The header's community avatar is the only image a text post shows.
+      const imagesOutsideHeader = [...article.querySelectorAll('img')]
+        .filter((image) => !image.closest('header'))
+        .map((image) => image.getAttribute('src'))
+
+      expect(imagesOutsideHeader).toEqual([])
+      expect(article.querySelectorAll('[data-gallery-tile]')).toHaveLength(0)
+      expect(article.textContent).not.toContain('Image unavailable')
+      expect(leafWithText(article, 'nap time')).toHaveLength(1)
+    },
+  )
+
+  const hostileFirstPost = (): PostView => ({
+    ...imagePost(),
+    embed: {
+      $type: 'social.coves.embed.images#view',
+      images: [
+        {
+          thumb: 'file:///etc/passwd',
+          fullsize: 'file:///etc/passwd',
+          alt: 'A cat',
+        },
+        {
+          thumb: 'https://cdn.example.com/second-thumb.jpg',
+          fullsize: 'https://cdn.example.com/second-full.jpg',
+          alt: 'A dog',
+        },
+      ],
+    },
+  })
+  const imageSourcesOutsideHeader = (article: HTMLElement) =>
+    [...article.querySelectorAll('img')]
+      .filter((image) => !image.closest('header'))
+      .map((image) => image.getAttribute('src'))
+
+  it('keeps a cozy gallery whose first image is hostile and second is https', () => {
+    const article = renderPost(hostileFirstPost(), { view: 'cozy' })
+    const tiles = article.querySelectorAll('[data-gallery-tile]')
+    const sources = imageSourcesOutsideHeader(article)
+
+    expect(tiles).toHaveLength(2)
+    expect(tiles[0]?.textContent).toContain('Image unavailable')
+    expect(sources).toContain('https://cdn.example.com/second-thumb.jpg')
+    expect(sources).not.toContain('file:///etc/passwd')
+  })
+
+  it('shows the compact thumbnail of a hostile first image as unavailable', () => {
+    // The compact thumbnail is always images[0]; the second image is not shown.
+    const article = renderPost(hostileFirstPost(), { view: 'compact' })
+
+    expect(imageSourcesOutsideHeader(article)).toEqual([])
+    expect(article.textContent).toContain('Image unavailable')
   })
 })
 

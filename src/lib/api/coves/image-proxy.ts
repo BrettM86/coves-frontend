@@ -69,11 +69,13 @@ export function deleteLocalImageUrl(url: string): void {
 }
 
 /**
- * Whether an image URL may be rendered: an absolute http(s) URL, or a
- * registered, unrevoked local `blob:` URL.
+ * Whether an image URL may be rendered: an absolute http(s) URL written with
+ * its `//` authority, or a registered, unrevoked local `blob:` URL. A
+ * single-slash `https:/path` parses as http(s) but a browser resolves it
+ * against the page origin, so it is refused.
  */
 export function isImageSourceUrl(url: string): boolean {
-  return isWebUrl(url) || localImageUrls.has(url)
+  return (/^https?:\/\//i.test(url) && isWebUrl(url)) || localImageUrls.has(url)
 }
 
 export type ImageVariant = 'thumb' | 'fullsize'

@@ -33,6 +33,7 @@ import {
   postTextFallback,
   streamableEmbedUrl,
 } from './helpers'
+import { imageUrl } from '$lib/api/coves/image-proxy'
 import { EMBED_FRAME_ORIGINS } from '$lib/app/util/embed-hosts'
 import { INVALID_HANDLE } from '$lib/types/atproto'
 
@@ -201,6 +202,87 @@ describe('mediaType', () => {
       external: { uri },
     }
     expect(mediaType(embed)).toBe('none')
+  })
+})
+
+describe('native image embed with hostile image strings', () => {
+  const nativeImage = (src: string) =>
+    ({
+      $type: 'social.coves.embed.images#view',
+      images: [{ image: src, thumb: src, fullsize: src }],
+    }) as unknown as ImageEmbed
+
+  it.each([
+    ['file:', 'file:///etc/passwd'],
+    ['javascript:', 'javascript:alert(1)'],
+    ['data:', 'data:image/png;base64,AAAA'],
+    ['same-origin path', '/api/auth/logout'],
+    ['single-slash https', 'https:/api/x.png'],
+  ])('is text-only for a %s thumb and fullsize', (_label, src) => {
+    const embed = nativeImage(src)
+    expect(bestImageURL(embed, false, 'thumb')).toBeUndefined()
+    expect(bestImageURL(embed, false, 'fullsize')).toBeUndefined()
+    expect(extractEmbedThumbnail(embed)).toBeUndefined()
+    expect(mediaType(embed)).toBe('none')
+  })
+
+  it('keeps an ordinary https image', () => {
+    const embed = {
+      $type: 'social.coves.embed.images#view',
+      images: [
+        {
+          thumb: 'https://cdn.example.com/ok-thumb.jpg',
+          fullsize: 'https://cdn.example.com/ok-full.jpg',
+        },
+      ],
+    } as unknown as ImageEmbed
+    expect(bestImageURL(embed, false, 'thumb')).toBe(
+      'https://cdn.example.com/ok-thumb.jpg',
+    )
+    expect(bestImageURL(embed, false, 'fullsize')).toBe(
+      'https://cdn.example.com/ok-full.jpg',
+    )
+    expect(mediaType(embed)).toBe('image')
+  })
+
+  it('keeps an image with only an https thumb', () => {
+    const image = { thumb: 'https://cdn.example.com/only-thumb.jpg' }
+    const embed = {
+      $type: 'social.coves.embed.images#view',
+      images: [image],
+    } as unknown as ImageEmbed
+    expect(imageUrl(image, 'thumb')).toBe(
+      'https://cdn.example.com/only-thumb.jpg',
+    )
+    expect(imageUrl(image, 'fullsize')).toBeUndefined()
+    expect(mediaType(embed)).toBe('image')
+  })
+
+  it('keeps an image with a hostile thumb and an https fullsize', () => {
+    const embed = {
+      $type: 'social.coves.embed.images#view',
+      images: [
+        {
+          thumb: 'javascript:alert(1)',
+          fullsize: 'https://cdn.example.com/only-full.jpg',
+        },
+      ],
+    } as unknown as ImageEmbed
+    expect(mediaType(embed)).toBe('image')
+  })
+
+  it('keeps the gallery when a later image is renderable', () => {
+    const embed = {
+      $type: 'social.coves.embed.images#view',
+      images: [
+        { thumb: 'file:///etc/passwd', fullsize: 'file:///etc/passwd' },
+        {
+          thumb: 'https://cdn.example.com/second-thumb.jpg',
+          fullsize: 'https://cdn.example.com/second-full.jpg',
+        },
+      ],
+    } as unknown as ImageEmbed
+    expect(mediaType(embed)).toBe('image')
   })
 })
 
@@ -1725,7 +1807,8 @@ describe('imagesWithAttachment whose first image has unsafe URLs', () => {
           alt: 'Unsafe image',
         },
         {
-          thumb: 'https://img.coves.test/img/content_preview/plain/did:plc:a/two',
+          thumb:
+            'https://img.coves.test/img/content_preview/plain/did:plc:a/two',
           fullsize:
             'https://img.coves.test/img/content_full/plain/did:plc:a/two',
         },
@@ -1749,8 +1832,10 @@ describe('galleryEmbed with every image placed and an external attachment', () =
       $type: 'social.coves.embed.images#view',
       images: [
         {
-          thumb: 'https://img.coves.test/img/content_preview/plain/did:plc:a/one',
-          fullsize: 'https://img.coves.test/img/content_full/plain/did:plc:a/one',
+          thumb:
+            'https://img.coves.test/img/content_preview/plain/did:plc:a/one',
+          fullsize:
+            'https://img.coves.test/img/content_full/plain/did:plc:a/one',
         },
       ],
     },

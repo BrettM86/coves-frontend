@@ -393,7 +393,14 @@ export function mediaType(embed?: PostEmbed): MediaType {
 
   switch (embed.$type) {
     case 'social.coves.embed.images#view':
-      return 'image'
+      // Image URLs are gated like the video URL below: a gallery in which no
+      // image has a renderable variant is text-only. While any image renders,
+      // the gallery stays and an unrenderable image shows as an unavailable tile.
+      return embed.images.some(
+        (img) => imageUrl(img, 'thumb') || imageUrl(img, 'fullsize'),
+      )
+        ? 'image'
+        : 'none'
     case 'social.coves.embed.imagesWithAttachment#view': {
       if (embed.images.images.length > 0) return 'image'
       // Every image placed in the body (see galleryEmbed): what is left is

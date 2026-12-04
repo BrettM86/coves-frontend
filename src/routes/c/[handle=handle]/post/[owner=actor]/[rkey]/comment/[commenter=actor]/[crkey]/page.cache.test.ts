@@ -72,17 +72,19 @@ const COMMENT_COLLECTION = 'social.coves.community.comment'
 const POSTV2_URI = `at://${OWNER_DID}/${POST_COLLECTION}/${RKEY}`
 const LEGACY_URI = `at://${OWNER_DID}/${LEGACY_POST_COLLECTION}/${RKEY}`
 
-function makeArgs(): Parameters<typeof load>[0] {
+function makeArgs(
+  commenter: string = COMMENTER_DID,
+): Parameters<typeof load>[0] {
   return {
     params: {
       handle: COMMUNITY_HANDLE,
       owner: OWNER_DID,
       rkey: RKEY,
-      commenter: COMMENTER_DID,
+      commenter,
       crkey: CRKEY,
     },
     url: new URL(
-      `https://coves.test/c/${COMMUNITY_HANDLE}/post/${OWNER_DID}/${RKEY}/comment/${COMMENTER_DID}/${CRKEY}`,
+      `https://coves.test/c/${COMMUNITY_HANDLE}/post/${OWNER_DID}/${RKEY}/comment/${commenter}/${CRKEY}`,
     ),
     fetch: globalThis.fetch,
     route: {
@@ -198,5 +200,20 @@ describe('comment permalink loader feed cache', () => {
 
     expect(mockCovesMethods.getPosts).toHaveBeenCalledTimes(1)
     expect(mockCovesMethods.getComments.mock.calls.length).toBe(callsAfterFirst)
+  })
+
+  it('404s a cached comment requested under a different commenter segment', async () => {
+    // The first load warms the cache with the comment as its real author
+    // addresses it. The same post and crkey under another repo's segment name
+    // a record that does not exist there, so it must 404 like a cold load —
+    // not be served from the cache and redirected to the real author's URL.
+    await load(makeArgs(COMMENTER_DID))
+
+    const second = load(makeArgs('did:plc:someoneelse789'))
+
+    await expect(second).rejects.toMatchObject({
+      status: 404,
+      body: { message: 'couldnt_find_comment' },
+    })
   })
 })

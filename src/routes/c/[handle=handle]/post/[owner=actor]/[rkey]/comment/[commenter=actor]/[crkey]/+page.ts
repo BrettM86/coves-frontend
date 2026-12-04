@@ -168,12 +168,14 @@ export async function load({ params, url, fetch, route }) {
     }
   })
 
-  // Where the post is expected to live, and the cache key for this load.
+  // Where the post is expected to live. With the commenter, it keys the cache
+  // for this load: the commenter check runs only inside the init.
   const expectedUri = uriParam ?? buildPostAtUri(ownerDid, params.rkey)
 
   const loaded = new ReactiveState(
     await feedData.load({
       postUri: expectedUri as string,
+      commenterDid,
       comments: commentParams(expectedUri),
     }),
   )

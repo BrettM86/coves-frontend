@@ -205,6 +205,9 @@ export interface FeedTypes {
   '/c/[handle=handle]/post/[owner=actor]/[rkey]/comment/[commenter=actor]/[crkey]': [
     {
       postUri: string
+      // Part of the cache key: the init checks the focused comment against
+      // it, so a different commenter segment must not be served from cache.
+      commenterDid: DID
       comments: GetCommentsParams
     },
     // Discriminated on `unavailable`, like the post page: an unavailable post

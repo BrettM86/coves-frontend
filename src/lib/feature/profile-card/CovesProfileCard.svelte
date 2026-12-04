@@ -3,7 +3,7 @@
   import covesMascotUrl from '$lib/assets/lil_dude.svg'
   import Avatar from '$lib/ui/generic/Avatar.svelte'
   import Blobs from '$lib/ui/generic/Blobs.svelte'
-  import { Icon, Plus } from '$lib/ui/kit/icon'
+  import { Icon, Pencil, Plus } from '$lib/ui/kit/icon'
   import { t } from '$lib/app/state/i18n'
   import { profileCardArea, type ProfileCardField } from './areas'
   import { collapseBlankLines } from './bio-preview'
@@ -134,9 +134,7 @@
     {/if}
     {#if onpick}
       {@render hoverShade('')}
-    {/if}
-    {#if onpick && !banner}
-      {@render plusBadge()}
+      {@render imageBadge(!!banner, 'right-2 bottom-2')}
     {/if}
   </svelte:element>
 
@@ -150,7 +148,11 @@
     data-active={active === 'avatar' ? '' : undefined}
     {...pickable(
       'avatar',
-      $t(avatar ? 'profileCard.changeAvatar' : 'profileCard.addAvatar'),
+      $t(
+        avatar || accountAvatar
+          ? 'profileCard.changeAvatar'
+          : 'profileCard.addAvatar',
+      ),
     )}
   >
     {#if avatar}
@@ -176,9 +178,7 @@
     {/if}
     {#if onpick}
       {@render hoverShade('rounded-full')}
-    {/if}
-    {#if onpick && !avatar}
-      {@render plusBadge()}
+      {@render imageBadge(!!(avatar || accountAvatar), 'right-0 bottom-0')}
     {/if}
   </svelte:element>
 
@@ -264,12 +264,12 @@
   ></span>
 {/snippet}
 
-{#snippet plusBadge()}
+{#snippet imageBadge(existing: boolean, position: string)}
   <span
-    class="absolute top-1/2 left-1/2 grid size-7 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-slate-900/80 text-white shadow ring-2 ring-white/70 transition-colors group-hover:bg-blue-600 group-hover:ring-white dark:bg-zinc-100/90 dark:text-zinc-900 dark:group-hover:bg-blue-500 dark:group-hover:text-white"
+    class="absolute {position} grid size-5 place-items-center rounded-full bg-slate-900/80 text-white shadow ring-2 ring-white/70 transition-colors group-hover:bg-blue-600 group-hover:ring-white dark:bg-zinc-100/90 dark:text-zinc-900 dark:group-hover:bg-blue-500 dark:group-hover:text-white"
     aria-hidden="true"
   >
-    <Icon src={Plus} size="16" />
+    <Icon src={existing ? Pencil : Plus} size="12" />
   </span>
 {/snippet}
 

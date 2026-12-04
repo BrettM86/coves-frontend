@@ -396,6 +396,7 @@ describe('profileFromSession', () => {
         handle: MARI.handle,
         instance: ACCOUNT_INSTANCE,
         avatar: MARI.avatar,
+        banner: 'https://cdn.coves.test/banner.webp',
       },
     } as unknown as ServerSession)
 
@@ -407,6 +408,7 @@ describe('profileFromSession', () => {
       did: MARI.did,
       handle: MARI.handle,
       avatar: MARI.avatar,
+      banner: 'https://cdn.coves.test/banner.webp',
     })
   })
 

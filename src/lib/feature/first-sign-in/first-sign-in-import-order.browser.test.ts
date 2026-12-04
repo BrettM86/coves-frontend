@@ -288,15 +288,8 @@ function importDialog(): HTMLElement | null {
 
 /** Waits for the first-sign-in dialog and skips its profile step. */
 async function skipFirstSignIn(): Promise<void> {
-  await vi.waitFor(() =>
-    expect(byTestId('first-sign-in-profile')).not.toBeNull(),
-  )
-  // The card flow ends on a review step, where Skip ends it unsaved.
-  for (let presses = 0; presses < 5; presses++) {
-    if (byTestId('first-sign-in-profile')?.dataset.step === 'review') break
-    await click('first-sign-in-next')
-  }
-  await click('first-sign-in-skip')
+  await vi.waitFor(() => expect(byTestId('first-sign-in-later')).not.toBeNull())
+  await click('first-sign-in-later')
 }
 
 async function expectImportOffered(): Promise<void> {

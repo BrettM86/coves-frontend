@@ -30,6 +30,7 @@ export type SignupErrorCode =
   | 'generic'
 
 export interface SignupError {
+  resend?: true
   card: SignupCard
   code: SignupErrorCode
   message?: string
@@ -218,6 +219,13 @@ export class SignupFlow {
     await this.#run(() => this.#createAccount())
   }
 
+  backToAccount(): void {
+    if (this.card !== 2 || this.busy || this.#finished) return
+    this.#ticket = null
+    this.error = null
+    this.card = 1
+  }
+
   async requestCode(turnstileToken: string): Promise<void> {
     if (this.busy || this.#finished) return
     await this.#run(async () => {
@@ -230,6 +238,13 @@ export class SignupFlow {
       // Cleared as the request starts, so a code typed while it is pending
       // (the new email can land first) survives the reply.
       this.emailCode = ''
+      const fail = (code: SignupErrorCode) => {
+        this.error = {
+          card: this.card,
+          code,
+          ...(this.card === 3 && { resend: true }),
+        }
+      }
       let response: Response
       try {
         response = await this.#post('/api/signup/email-code', {
@@ -238,18 +253,18 @@ export class SignupFlow {
         })
       } catch {
         if (this.#disposed) return true
-        this.#fail(this.card, 'generic')
+        fail('generic')
         return false
       }
       if (this.#disposed) return true
       if (!response.ok) {
         const body = await readError(response)
-        if (response.status === 429) this.#fail(this.card, 'rateLimited')
+        if (response.status === 429) fail('rateLimited')
         else if (body.error === 'InvalidEmail') this.#fail(2, 'invalidEmail')
         else if (body.error === 'InvalidCaptcha')
           // A failed resend keeps card 3: the code already sent still works.
-          this.#fail(this.card === 3 ? 3 : 2, 'captcha')
-        else this.#fail(this.card, 'generic')
+          fail('captcha')
+        else fail('generic')
         return false
       }
       const body: { signupTicket?: unknown; verification?: unknown } =
@@ -259,7 +274,7 @@ export class SignupFlow {
         typeof body.signupTicket !== 'string' ||
         (body.verification !== 'codeSent' && body.verification !== 'skipped')
       ) {
-        this.#fail(this.card, 'generic')
+        fail('generic')
         return false
       }
       this.#ticket = {

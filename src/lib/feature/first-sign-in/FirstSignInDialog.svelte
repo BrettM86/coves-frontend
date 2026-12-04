@@ -8,6 +8,9 @@
   import EmailVerificationStep from '$lib/feature/email-verification/EmailVerificationStep.svelte'
   import { EmailVerificationFlow } from '$lib/feature/email-verification/flow.svelte'
   import { needsEmailVerification } from '$lib/feature/email-verification/needs'
+  import { defaultAvatar } from '$lib/app/util/default-avatar'
+  import { isImageSourceUrl } from '$lib/api/coves/image-proxy'
+  import AvatarPresetPicker from './AvatarPresetPicker.svelte'
   import AvatarCropper from '$lib/feature/profile-edit/AvatarCropper.svelte'
   import {
     ProfileFormError,
@@ -16,7 +19,13 @@
   import CovesProfileCard from '$lib/feature/profile-card/CovesProfileCard.svelte'
   import type { ProfileCardField } from '$lib/feature/profile-card/areas'
   import { Button, Modal } from '$lib/ui/kit'
-  import { FileText, Icon, Upload, UserRound } from '$lib/ui/kit/icon'
+  import {
+    FileText,
+    Icon,
+    LayoutGrid,
+    Upload,
+    UserRound,
+  } from '$lib/ui/kit/icon'
   import LineField from '$lib/feature/auth/LineField.svelte'
   import {
     iconClass,
@@ -48,14 +57,23 @@
   // down; requests still finishing here belong to the account it opened for.
   const accountDid = untrack(() => did)
 
-  let step = $state<'email' | 'profile'>(
-    needsEmailVerification(profile.current) ? 'email' : 'profile',
+  let step = $state<'email' | 'welcome' | 'profile'>(
+    needsEmailVerification(profile.current) ? 'email' : 'welcome',
   )
   let profileStep = $state<ProfileStep>('avatar')
   let previousStep = $derived(previousProfileStep(profileStep))
   let stepNumber = $derived(profileStepNumber(profileStep))
   let account = $derived(
     profile.current.type === 'authenticated' ? profile.current : undefined,
+  )
+  const assignedAvatar = defaultAvatar(accountDid)
+  let avatarSlug = $state(assignedAvatar.slug)
+  let avatarTint = $state(assignedAvatar.tint)
+  let choosingAvatar = $state(false)
+  let accountBanner = $derived(
+    account?.banner && isImageSourceUrl(account.banner)
+      ? account.banner
+      : undefined,
   )
   let displayName = $state('')
   let bio = $state('')
@@ -69,6 +87,9 @@
   let bannerInput = $state<HTMLInputElement>()
   let profileForm = $state<HTMLFormElement>()
   let bioInput = $state<HTMLTextAreaElement>()
+  let hasEdits = $derived(
+    !!(displayName.trim() || bio.trim() || avatarFile || bannerFile),
+  )
   let saving = $state(false)
   let saveError = $state<string>()
   // The session refresh waits until the dialog closes: invalidate resets
@@ -90,7 +111,7 @@
     confirm: (code) => track(coves().confirmEmailVerification(code)),
     onVerified: () => {
       refreshSession = true
-      step = 'profile'
+      step = 'welcome'
     },
   })
 
@@ -104,7 +125,13 @@
     if (bannerPreviewUrl) URL.revokeObjectURL(bannerPreviewUrl)
   })
 
-  function useCroppedAvatar(file: File): void {
+  function useAvatar(
+    file: File,
+    slug = assignedAvatar.slug,
+    tint = assignedAvatar.tint,
+  ): void {
+    avatarSlug = slug
+    avatarTint = tint
     if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl)
     avatarPreviewUrl = URL.createObjectURL(file)
     avatarFile = file
@@ -119,38 +146,20 @@
   }
 
   /**
-   * Jumps to the step that fills a card slot the viewer clicked. Images open
+   * Jumps to the step that fills a card slot the viewer clicked. The banner opens
    * the file chooser and text fields take focus while the click is still the
    * current user gesture, which browsers require for both.
    */
   function pickSlot(field: ProfileCardField): void {
     if (saving) return
     flushSync(() => (profileStep = field))
-    if (field === 'avatar') avatarInput?.click()
+    if (field === 'avatar') choosingAvatar = true
     else if (field === 'banner') bannerInput?.click()
     else if (field === 'description') bioInput?.focus()
     else
       profileForm
         ?.querySelector<HTMLInputElement>('input[name="display-name"]')
         ?.focus()
-  }
-
-  /** Leaves the current slot empty and moves on. */
-  function skipStep(): void {
-    if (profileStep === 'avatar') {
-      if (avatarPreviewUrl) URL.revokeObjectURL(avatarPreviewUrl)
-      avatarPreviewUrl = undefined
-      avatarFile = undefined
-    } else if (profileStep === 'displayName') {
-      displayName = ''
-    } else if (profileStep === 'description') {
-      bio = ''
-    } else if (profileStep === 'banner') {
-      if (bannerPreviewUrl) URL.revokeObjectURL(bannerPreviewUrl)
-      bannerPreviewUrl = undefined
-      bannerFile = undefined
-    }
-    profileStep = nextProfileStep(profileStep)
   }
 
   /** Records the dismissal (complete, skip or close) and ends the flow. */
@@ -210,8 +219,10 @@
 
 <Modal
   bind:open
-  title={$t('firstSignIn.title')}
-  dismissable={!saving && !flow.busy}
+  title={$t(
+    step === 'profile' ? 'firstSignIn.customize' : 'firstSignIn.signedIn',
+  )}
+  dismissable={!saving && !flow.busy && !hasEdits}
   ondismissed={() => void finish()}
 >
   <div data-testid="first-sign-in-dialog" class="flex flex-col gap-4">
@@ -223,11 +234,46 @@
       <Button
         color="tertiary"
         disabled={flow.busy}
-        onclick={() => (step = 'profile')}
+        onclick={() => (step = 'welcome')}
         data-testid="first-sign-in-email-skip"
       >
         {$t('firstSignIn.skipEmail')}
       </Button>
+    {:else if step === 'welcome'}
+      <p class="text-sm text-slate-600 dark:text-zinc-400">
+        {$t('firstSignIn.welcomePrompt')}
+      </p>
+      <div
+        class="overflow-hidden rounded-xl border-2 border-slate-300 dark:border-zinc-700"
+      >
+        <CovesProfileCard
+          label={$t('firstSignIn.cardLabel')}
+          emptyFields="default"
+          handle={account?.handle}
+          did={account?.did}
+          accountAvatar={account?.avatar}
+          banner={accountBanner}
+        />
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button
+          size="lg"
+          class="grow"
+          data-testid="first-sign-in-later"
+          onclick={() => void finish()}
+        >
+          {$t('firstSignIn.later')}
+        </Button>
+        <Button
+          size="lg"
+          class="grow"
+          color="primary"
+          data-testid="first-sign-in-customize"
+          onclick={() => (step = 'profile')}
+        >
+          {$t('firstSignIn.customize')}
+        </Button>
+      </div>
     {:else}
       <form
         bind:this={profileForm}
@@ -259,12 +305,12 @@
                   count: profileFieldStepCount,
                 })
               : undefined}
-            emptyFields={profileStep === 'review' ? 'default' : 'placeholder'}
+            emptyFields="default"
             handle={account?.handle}
             did={account?.did}
             accountAvatar={account?.avatar}
             avatar={avatarPreviewUrl}
-            banner={bannerPreviewUrl}
+            banner={bannerPreviewUrl ?? accountBanner}
             displayName={displayName.trim() || undefined}
             bio={bio.trim() || undefined}
             active={profileStepField(profileStep)}
@@ -305,18 +351,25 @@
           class="sr-only"
         />
         {#if profileStep === 'avatar'}
-          <Button
-            size="lg"
-            icon={Upload}
-            disabled={saving}
-            onclick={() => avatarInput?.click()}
-          >
-            {$t(
-              avatarFile
-                ? 'firstSignIn.replaceAvatar'
-                : 'firstSignIn.changeAvatar',
-            )}
-          </Button>
+          <div class="flex flex-col gap-2">
+            <Button
+              size="lg"
+              icon={LayoutGrid}
+              disabled={saving}
+              onclick={() => (choosingAvatar = true)}
+            >
+              {$t('firstSignIn.changeAvatar')}
+            </Button>
+            <Button
+              size="lg"
+              color="tertiary"
+              icon={Upload}
+              disabled={saving}
+              onclick={() => avatarInput?.click()}
+            >
+              {$t('firstSignIn.uploadAvatar')}
+            </Button>
+          </div>
         {:else if profileStep === 'displayName'}
           <LineField
             label={$t('form.profile.displayName')}
@@ -371,7 +424,16 @@
             {saveError}
           </p>
         {/if}
-        <div class="flex gap-2">
+        <div class="flex flex-wrap gap-2">
+          <Button
+            size="lg"
+            color="tertiary"
+            disabled={saving}
+            onclick={() => void finish()}
+            data-testid="first-sign-in-skip"
+          >
+            {$t(hasEdits ? 'firstSignIn.discard' : 'firstSignIn.later')}
+          </Button>
           {#if previousStep}
             <Button
               size="lg"
@@ -388,15 +450,6 @@
           {/if}
           {#if profileStep === 'review'}
             <Button
-              size="lg"
-              class="flex-1"
-              disabled={saving}
-              onclick={() => void finish()}
-              data-testid="first-sign-in-skip"
-            >
-              {$t('firstSignIn.skip')}
-            </Button>
-            <Button
               submit
               size="lg"
               color="primary"
@@ -408,15 +461,6 @@
               {$t('firstSignIn.save')}
             </Button>
           {:else}
-            <Button
-              size="lg"
-              class="flex-1"
-              disabled={saving}
-              onclick={skipStep}
-              data-testid="first-sign-in-step-skip"
-            >
-              {$t('firstSignIn.skip')}
-            </Button>
             <Button
               submit
               size="lg"
@@ -434,11 +478,23 @@
   </div>
 </Modal>
 
+{#if choosingAvatar}
+  <AvatarPresetPicker
+    initialSlug={avatarSlug}
+    initialTint={avatarTint}
+    oncancel={() => (choosingAvatar = false)}
+    onapply={(file, slug, tint) => {
+      useAvatar(file, slug, tint)
+      choosingAvatar = false
+    }}
+  />
+{/if}
+
 {#if pendingAvatarFile}
   <AvatarCropper
     file={pendingAvatarFile}
     oncancel={() => (pendingAvatarFile = undefined)}
-    oncropped={useCroppedAvatar}
+    oncropped={useAvatar}
   />
 {/if}
 

@@ -78,6 +78,7 @@ export interface AccountSession {
   readonly sealedToken: SealedToken
   /** Optional avatar URL */
   readonly avatar?: string
+  readonly banner?: string
   /** Verified contact methods; present only for viewers hosted on the Coves PDS */
   readonly verifiedMethods?: string[]
 }
@@ -127,6 +128,7 @@ export interface ApiMeResponse {
   did: string
   handle: string
   avatar?: string
+  banner?: string
   verifiedMethods?: string[]
 }
 
@@ -142,6 +144,7 @@ export function toClientAccount(account: AccountSession): ClientAccount {
     handle: account.handle,
     instance: account.instance,
     avatar: account.avatar,
+    banner: account.banner,
     verifiedMethods: account.verifiedMethods,
   }
 }
@@ -165,7 +168,7 @@ export function toClientSession(account: AccountSession | null): ClientSession {
  * Validates that a URL string uses a safe protocol (http: or https:).
  * Rejects javascript:, data:, and other potentially dangerous URI schemes.
  */
-function isSafeAvatarUrl(url: string): boolean {
+function isSafeProfileImageUrl(url: string): boolean {
   try {
     const parsed = new URL(url)
     return parsed.protocol === 'https:' || parsed.protocol === 'http:'
@@ -220,7 +223,7 @@ export function parseApiMeResponse(
 
   let avatar: string | undefined
   if (typeof obj.avatar === 'string') {
-    if (isSafeAvatarUrl(obj.avatar)) {
+    if (isSafeProfileImageUrl(obj.avatar)) {
       avatar = obj.avatar
     } else {
       log.warn(
@@ -249,6 +252,10 @@ export function parseApiMeResponse(
     instance,
     sealedToken,
     avatar,
+    banner:
+      typeof obj.banner === 'string' && isSafeProfileImageUrl(obj.banner)
+        ? obj.banner
+        : undefined,
     verifiedMethods,
   }
 }

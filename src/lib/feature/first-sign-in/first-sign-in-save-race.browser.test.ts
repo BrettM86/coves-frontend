@@ -244,9 +244,11 @@ describe('FirstSignIn profile save', () => {
     await settle()
     await vi.waitFor(() =>
       expect(
-        document.querySelector('[data-testid="first-sign-in-profile"]'),
+        document.querySelector('[data-testid="first-sign-in-customize"]'),
       ).not.toBeNull(),
     )
+    required('first-sign-in-customize').click()
+    await settle()
     await goToStep('displayName')
     const nameInput = required<HTMLInputElement>('first-sign-in-display-name')
     nameInput.value = 'Mari'

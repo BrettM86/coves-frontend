@@ -150,6 +150,14 @@ export interface DefaultAvatar {
   url: string
 }
 
+export function defaultAvatarUrl(
+  slug: string,
+  instanceUrl: string | null | undefined = env.PUBLIC_INSTANCE_URL,
+): string {
+  const origin = instanceOrigin(instanceUrl ?? undefined) ?? ''
+  return `${origin}/img/default-avatars/v1/${slug}.webp`
+}
+
 /** Deterministic default avatar assignment and AppView image URL for a user's DID. */
 export function defaultAvatar(
   did: string,
@@ -159,12 +167,11 @@ export function defaultAvatar(
   const pictureIndex = digestView.getUint32(0) % DEFAULT_AVATAR_POOL.length
   const tintIndex = digestView.getUint32(4) % DEFAULT_AVATAR_TINTS.length
   const slug = DEFAULT_AVATAR_POOL[pictureIndex]
-  const origin = instanceOrigin(instanceUrl ?? undefined) ?? ''
   return {
     pictureIndex,
     slug,
     tintIndex,
     tint: DEFAULT_AVATAR_TINTS[tintIndex],
-    url: `${origin}/img/default-avatars/v1/${slug}.webp`,
+    url: defaultAvatarUrl(slug, instanceUrl),
   }
 }

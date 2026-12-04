@@ -122,6 +122,7 @@ export interface AuthenticatedProfile extends BaseProfile {
   handle: Handle
   /** Optional avatar URL */
   avatar?: string
+  banner?: string
   /** Verified contact methods; absent for viewers not hosted on the Coves PDS */
   verifiedMethods?: string[]
 }
@@ -673,6 +674,7 @@ export function profileFromSession(
     did: session.account.did,
     handle: session.account.handle,
     avatar: session.account.avatar,
+    banner: session.account.banner,
     verifiedMethods: session.account.verifiedMethods,
   }
 }
@@ -701,6 +703,7 @@ export function sessionFromLocals(
       handle: account.handle,
       instance: account.instance,
       avatar: account.avatar,
+      banner: account.banner,
       verifiedMethods: account.verifiedMethods,
     },
   }
@@ -737,6 +740,7 @@ function serializeProfile(profileInfo: ProfileInfo): ProfileInfo {
     did: profileInfo.did,
     handle: profileInfo.handle,
     avatar: profileInfo.avatar,
+    banner: profileInfo.banner,
     verifiedMethods: profileInfo.verifiedMethods,
   }
 }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { page } from '$app/state'
-  import { loginUrl } from '$lib/app/util/login-url'
+  import { loginUrl, signupUrl } from '$lib/app/util/login-url'
   import { profile } from '$lib/app/state/auth.svelte'
   import { t } from '$lib/app/state/i18n'
   import { settings } from '$lib/app/state/settings.svelte'
@@ -32,6 +32,7 @@
     Sun,
     SwatchBook,
     Terminal,
+    UserPlus,
   } from '$lib/ui/kit/icon'
   import { chords } from './commands/CommandsHost.svelte'
 </script>
@@ -56,6 +57,9 @@
 {:else}
   <MenuButton href={loginUrl(page.url)} icon={LogIn}>
     {$t('account.login')}
+  </MenuButton>
+  <MenuButton href={signupUrl(page.url)} icon={UserPlus} data-sveltekit-reload>
+    {$t('account.signUp')}
   </MenuButton>
 {/if}
 <MenuDivider>{$t('nav.menu.app')}</MenuDivider>

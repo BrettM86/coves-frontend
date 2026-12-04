@@ -89,6 +89,21 @@
         : 'ok',
   )
 
+  const titles: Record<SignupCard, string> = {
+    1: 'signup.accountTitle',
+    2: 'signup.emailTitle',
+    3: 'signup.codeTitle',
+  }
+  let heading: HTMLHeadingElement
+  let previousCard: SignupCard = 1
+  let resendOpen = $state(false)
+  let resendMounted = $state(false)
+  $effect(() => {
+    if (flow.card === previousCard) return
+    previousCard = flow.card
+    heading.focus()
+  })
+
   const siteKey = turnstileSiteKey(env, dev)
   $effect(() => () => flow.dispose())
 
@@ -103,8 +118,21 @@
   // carried to the next.
   $effect.pre(() => {
     void flow.card
+    resendOpen = false
+    resendMounted = false
     token = null
     captchaUnavailableCard = null
+  })
+
+  $effect.pre(() => {
+    if (flow.card !== 3) return
+    if (resendOpen) resendMounted = true
+    else if (captchaUnavailableCard === 3) {
+      // Reopening retries a widget that failed to load.
+      resendMounted = false
+      captchaUnavailableCard = null
+      token = null
+    }
   })
 
   function solved(value: string): void {
@@ -116,8 +144,9 @@
     const solved = token
     if (solved === null) return
     token = null
-    widget?.reset()
+    const card = flow.card
     await flow.requestCode(solved)
+    if (flow.card === card && !flow.finished) widget?.reset()
   }
 
   function submit(action: () => unknown) {
@@ -140,7 +169,7 @@
 </script>
 
 <svelte:head>
-  <title>{$t('signup.title')}</title>
+  <title>{$t(titles[flow.card])} · {$t('signup.title')}</title>
 </svelte:head>
 
 {#snippet availabilityMark()}
@@ -164,8 +193,8 @@
   {/if}
 {/snippet}
 
-{#snippet alert(card: SignupCard)}
-  {#if flow.error?.card === card}
+{#snippet alert(card: SignupCard, resend = false)}
+  {#if flow.error?.card === card && !!flow.error.resend === resend}
     <div
       role="alert"
       data-error={flow.error.code}
@@ -187,7 +216,7 @@
       {/if}
     </div>
   {/if}
-  {#if captchaUnavailableCard === card}
+  {#if captchaUnavailableCard === card && (card === 3) === resend}
     <div
       role="alert"
       data-error="captchaUnavailable"
@@ -206,7 +235,13 @@
     >
       {$t('signup.step', { step: flow.card })}
     </p>
-    <h1 class="text-2xl font-semibold tracking-tight">{$t('signup.title')}</h1>
+    <h1
+      bind:this={heading}
+      tabindex="-1"
+      class="text-2xl font-semibold tracking-tight"
+    >
+      {$t(titles[flow.card])}
+    </h1>
   </div>
 
   <div class="overflow-hidden">
@@ -364,18 +399,29 @@
               onError={() => (captchaUnavailableCard = 2)}
             />
           {/if}
-          <Button
-            submit
-            color="primary"
-            size="lg"
-            data-action="email-continue"
-            disabled={token === null ||
-              !looksLikeEmail(flow.email) ||
-              flow.finished}
-            loading={flow.busy}
-          >
-            {$t('signup.continue')}
-          </Button>
+          <div class="flex flex-col gap-2">
+            <Button
+              submit
+              color="primary"
+              size="lg"
+              data-action="email-continue"
+              disabled={token === null ||
+                !looksLikeEmail(flow.email) ||
+                flow.finished}
+              loading={flow.busy}
+            >
+              {$t('signup.continue')}
+            </Button>
+            <Button
+              data-action="email-back"
+              size="lg"
+              color="tertiary"
+              disabled={flow.busy || flow.finished}
+              onclick={() => flow.backToAccount()}
+            >
+              {$t('common.back')}
+            </Button>
+          </div>
         </form>
       </section>
 
@@ -390,10 +436,18 @@
           onsubmit={submit(() => flow.submitCode())}
         >
           <div class="flex flex-col gap-1">
-            <h2 class="font-semibold">{$t('signup.codeTitle')}</h2>
             <p class="text-sm text-slate-600 dark:text-zinc-400">
               {$t('signup.codeSentTo', { email: flow.codeSentTo ?? '' })}
             </p>
+            <button
+              type="button"
+              data-action="change-email"
+              class="self-start text-sm {linkClass}"
+              disabled={flow.busy || flow.finished}
+              onclick={() => flow.changeEmail()}
+            >
+              {$t('signup.changeEmail')}
+            </button>
           </div>
           {@render alert(3)}
           <LineField
@@ -416,45 +470,47 @@
           >
             {$t('signup.createButton')}
           </Button>
-          <div
-            class="flex flex-col gap-3 border-t border-slate-200 dark:border-zinc-800 pt-4"
+          <details
+            bind:open={resendOpen}
+            class="border-t border-slate-200 dark:border-zinc-800 pt-4"
           >
-            <p class="text-sm text-slate-600 dark:text-zinc-400">
-              {$t('signup.resendHint')}
-            </p>
-            {#if flow.card === 3}
-              <Turnstile
-                bind:this={resendWidget}
-                {siteKey}
-                onToken={solved}
-                onExpire={() => (token = null)}
-                onError={() => (captchaUnavailableCard = 3)}
-              />
+            <summary
+              data-action="resend-help"
+              class="cursor-pointer text-sm font-medium"
+            >
+              {$t('signup.resendHelp')}
+            </summary>
+            {#if flow.card === 3 && resendMounted}
+              <div class="mt-3 flex flex-col items-start gap-3">
+                {@render alert(3, true)}
+                <p class="text-sm text-slate-600 dark:text-zinc-400">
+                  {$t('signup.resendHint')}
+                </p>
+                <Turnstile
+                  bind:this={resendWidget}
+                  {siteKey}
+                  onToken={solved}
+                  onExpire={() => (token = null)}
+                  onError={() => (captchaUnavailableCard = 3)}
+                />
+
+                <Button
+                  data-action="resend"
+                  disabled={token === null ||
+                    resendWait > 0 ||
+                    flow.busy ||
+                    flow.finished}
+                  onclick={() => sendCode(resendWidget)}
+                >
+                  {resendWait > 0
+                    ? $t('signup.resendIn', {
+                        time: `${Math.floor(resendWait / 60)}:${String(resendWait % 60).padStart(2, '0')}`,
+                      })
+                    : $t('signup.resend')}
+                </Button>
+              </div>
             {/if}
-            <div class="flex flex-wrap gap-2">
-              <Button
-                data-action="resend"
-                disabled={token === null ||
-                  resendWait > 0 ||
-                  flow.busy ||
-                  flow.finished}
-                onclick={() => sendCode(resendWidget)}
-              >
-                {resendWait > 0
-                  ? $t('signup.resendIn', {
-                      time: `${Math.floor(resendWait / 60)}:${String(resendWait % 60).padStart(2, '0')}`,
-                    })
-                  : $t('signup.resend')}
-              </Button>
-              <Button
-                data-action="change-email"
-                disabled={flow.busy || flow.finished}
-                onclick={() => flow.changeEmail()}
-              >
-                {$t('signup.changeEmail')}
-              </Button>
-            </div>
-          </div>
+          </details>
         </form>
       </section>
     </div>

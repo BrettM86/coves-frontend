@@ -452,7 +452,7 @@ describe('toClientSession', () => {
 // verifiedMethods (email verification state from /api/me)
 // ============================================================================
 
-describe('verifiedMethods from /api/me to the client account', () => {
+describe('optional profile fields from /api/me to the client account', () => {
   const testInstance = asInstanceURL('https://coves.example.com')
   const testToken = asSealedToken('sealed-token-123')
 
@@ -476,6 +476,23 @@ describe('verifiedMethods from /api/me to the client account', () => {
     }
     return session.account
   }
+
+  it.each([
+    [
+      'https://cdn.coves.test/banner.webp',
+      'https://cdn.coves.test/banner.webp',
+    ],
+    ['http://localhost:8080/banner.webp', 'http://localhost:8080/banner.webp'],
+    ['javascript:alert(1)', undefined],
+    ['data:text/html,example', undefined],
+    [22, undefined],
+    [undefined, undefined],
+  ])(
+    'accepts only web URLs for the profile banner (%s)',
+    (banner, expected) => {
+      expect(clientAccountFor({ banner }).banner).toBe(expected)
+    },
+  )
 
   it.each([
     {

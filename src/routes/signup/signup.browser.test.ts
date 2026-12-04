@@ -237,6 +237,17 @@ function solveTurnstile(): void {
   svelte.flushSync()
 }
 
+async function openResendHelp(): Promise<void> {
+  const summary = target.querySelector<HTMLElement>(
+    'section[data-active="true"] summary',
+  )
+  if (!summary) throw new Error('Missing resend help disclosure')
+  if (!summary.closest('details')?.open) summary.click()
+  await vi.waitFor(() =>
+    expect(target.querySelector('[data-turnstile-mock]')).not.toBeNull(),
+  )
+}
+
 async function waitForCard(card: string): Promise<void> {
   await vi.waitFor(() => expect(activeCard()).toBe(card))
 }
@@ -266,6 +277,38 @@ const accountBody = (handle: string) => ({
 })
 
 describe('signup page', () => {
+  it('names each task, moves focus, and preserves credentials when going back', async () => {
+    reply(EMAIL_CODE, codeSent('ticket-1'))
+    await mountSignup('http://127.0.0.1:8090/signup')
+    const heading = () => target.querySelector('h1')
+    expect(heading()?.textContent?.trim()).toBe(
+      'Choose a username and password',
+    )
+    await fillAccountCard('alice')
+    expect(heading()?.textContent?.trim()).toBe('Add your email')
+    expect(document.activeElement).toBe(heading())
+    press('email-back')
+    await waitForCard('1')
+    expect(document.activeElement).toBe(heading())
+    expect(field('username').value).toBe('alice')
+    expect(field('password').value).toBe('correct horse')
+    press('account-continue')
+    await waitForCard('2')
+    await requestCode()
+    expect(heading()?.textContent?.trim()).toBe('Check your inbox')
+    expect(document.activeElement).toBe(heading())
+    const help = target.querySelector('section[data-active="true"] details')
+    expect(help?.querySelector('summary')?.textContent?.trim()).toMatch(
+      /didn[’']t get a code\?/i,
+    )
+    expect(help?.hasAttribute('open')).toBe(false)
+    expect(target.querySelector('[data-turnstile-mock]')).toBeNull()
+    expect(action('change-email')?.closest('details')).toBeNull()
+    press('change-email')
+    await waitForCard('2')
+    expect(field('email').value).toBe('alice@example.com')
+  })
+
   it('creates the account through all three cards and signs in to ?redirect=', async () => {
     reply(EMAIL_CODE, codeSent('ticket-1'))
     reply(ACCOUNT, created)
@@ -337,8 +380,20 @@ describe('signup page', () => {
     const consumed = action('resend')
     expect(consumed === null || consumed.disabled).toBe(true)
 
+    await openResendHelp()
+    const widget = target.querySelector('[data-turnstile-mock]')
+    expect(widget).not.toBeNull()
     passResendCooldown()
     solveTurnstile()
+    expect(action('resend')?.disabled).toBe(false)
+    const summary = action('resend-help')
+    if (!summary) throw new Error('Missing resend disclosure')
+    summary.click()
+    await vi.waitFor(() => expect(summary.closest('details')?.open).toBe(false))
+    // Wait for the native toggle event before opening the disclosure again.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0))
+    await openResendHelp()
+    expect(target.querySelector('[data-turnstile-mock]')).toBe(widget)
     expect(action('resend')?.disabled).toBe(false)
     press('resend')
 
@@ -356,6 +411,12 @@ describe('signup page', () => {
         },
       ]),
     )
+    passResendCooldown()
+    expect(action('resend')?.disabled).toBe(true)
+    press('resend')
+    expect(
+      requests.filter((request) => request.path === '/api/signup/email-code'),
+    ).toHaveLength(2)
     expect(activeCard()).toBe('3')
   })
 
@@ -502,6 +563,7 @@ describe('signup page review fixes', () => {
     expect(action('code-submit')?.disabled).toBe(true)
     expect(alertOn('3')?.textContent).toContain('can no longer be used')
 
+    await openResendHelp()
     passResendCooldown()
     solveTurnstile()
     press('resend')
@@ -536,6 +598,7 @@ describe('signup page review fixes', () => {
     await mountSignup('http://127.0.0.1:8090/signup')
     await fillAccountCard('alice')
     await requestCode()
+    await openResendHelp()
     await submitCodeWith(refusal(500, 'AccountSetupIncomplete'))
     await vi.waitFor(() =>
       expect(alertOn('3')?.getAttribute('data-error')).toBe('setupIncomplete'),
@@ -613,12 +676,33 @@ describe('signup page review fixes', () => {
     await mountSignup('http://127.0.0.1:8090/signup')
     await fillAccountCard('alice')
     await requestCode()
+    await openResendHelp()
 
     turnstileControl('data-turnstile-mock-error')
 
     const alert = alertOn('3')
+    expect(alert?.closest('details')?.open).toBe(true)
+    type('code', '123456')
+    expect(action('code-submit')?.disabled).toBe(false)
     expect(alert?.getAttribute('data-error')).toBe('captchaUnavailable')
     expect(alert?.textContent).toContain('challenges.cloudflare.com')
+  })
+
+  it('shows a failed resend inside help and keeps the current code usable', async () => {
+    reply(EMAIL_CODE, codeSent('ticket-1'), refusal(429, 'RateLimited'))
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    await requestCode()
+    await openResendHelp()
+    passResendCooldown()
+    solveTurnstile()
+    press('resend')
+    await vi.waitFor(() =>
+      expect(alertOn('3')?.dataset.error).toBe('rateLimited'),
+    )
+    expect(alertOn('3')?.closest('details')?.open).toBe(true)
+    type('code', '123456')
+    expect(action('code-submit')?.disabled).toBe(false)
   })
 
   it('F13: in mobile mode the setupIncomplete Log in link starts mobile OAuth', async () => {
@@ -643,6 +727,7 @@ describe('signup page review fixes', () => {
     await fillAccountCard('alice')
     await requestCode()
 
+    await openResendHelp()
     passResendCooldown()
     solveTurnstile()
     expect(action('resend')?.disabled).toBe(false)
@@ -748,6 +833,7 @@ describe('Resend cooldown', () => {
     await mountSignup('http://127.0.0.1:8090/signup')
     await fillAccountCard('alice')
     await requestCode()
+    await openResendHelp()
     solveTurnstile()
 
     expect(action('resend')?.disabled).toBe(true)

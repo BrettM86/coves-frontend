@@ -1666,6 +1666,7 @@
         "error": {
             "handleTaken": "That handle is already taken. Choose another username.",
             "handleInvalid": "That username can’t be used.",
+            "handleCharacters": "Usernames can’t contain {{characters}}. Use letters, numbers and hyphens.",
             "weakPassword": "Choose a stronger password.",
             "invalidEmail": "That email address can’t be used.",
             "captcha": "The verification check failed. Try again.",

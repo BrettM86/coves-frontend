@@ -7,6 +7,7 @@ export type SignupCard = 1 | 2 | 3
 export type Availability =
   | { state: 'idle' | 'checking' | 'available' | 'taken' | 'unknown' }
   | { state: 'invalid'; message: string }
+  | { state: 'invalidCharacters'; characters: string }
 
 export type SignupErrorCode =
   | 'handleTaken'
@@ -144,6 +145,7 @@ export class SignupFlow {
       this.username.trim() !== '' &&
       state !== 'taken' &&
       state !== 'invalid' &&
+      state !== 'invalidCharacters' &&
       this.password.length >= PASSWORD_MIN_LENGTH
     )
   }
@@ -154,6 +156,11 @@ export class SignupFlow {
     const request = ++this.#availabilityRequest
     if (value.trim() === '') {
       this.availability = { state: 'idle' }
+      return
+    }
+    const characters = disallowedHandleCharacters(value)
+    if (characters !== '') {
+      this.availability = { state: 'invalidCharacters', characters }
       return
     }
     this.availability = { state: 'checking' }
@@ -403,4 +410,19 @@ export class SignupFlow {
   #mobileSignInUrl(handle: string, mobileRedirectUri: string): string {
     return `${this.#deps.instanceOrigin}/oauth/mobile/login?handle=${encodeURIComponent(handle)}&redirect_uri=${encodeURIComponent(mobileRedirectUri)}`
   }
+}
+
+/**
+ * The characters a username may not hold, each listed once in typing order.
+ * A username is one handle label: letters, digits and hyphens. Case is
+ * folded before the check, as `handle` lowercases it.
+ */
+export function disallowedHandleCharacters(username: string): string {
+  const found = new Set<string>()
+  for (const character of username.trim().toLowerCase()) {
+    if (!/[a-z0-9-]/.test(character)) found.add(character)
+  }
+  return [...found]
+    .map((character) => (character === ' ' ? 'spaces' : `“${character}”`))
+    .join(', ')
 }

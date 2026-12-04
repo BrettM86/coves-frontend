@@ -184,11 +184,16 @@
                 flow.availability.state === 'available' &&
                   'text-green-700 dark:text-green-400',
                 (flow.availability.state === 'taken' ||
-                  flow.availability.state === 'invalid') &&
+                  flow.availability.state === 'invalid' ||
+                  flow.availability.state === 'invalidCharacters') &&
                   'text-red-700 dark:text-red-400',
               ]}
             >
-              {#if flow.availability.state === 'invalid'}
+              {#if flow.availability.state === 'invalidCharacters'}
+                {$t('signup.error.handleCharacters', {
+                  characters: flow.availability.characters,
+                })}
+              {:else if flow.availability.state === 'invalid'}
                 {flow.availability.message || $t('signup.error.handleInvalid')}
               {:else if flow.availability.state !== 'idle'}
                 {$t(availabilityText[flow.availability.state])}

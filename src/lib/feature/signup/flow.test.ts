@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   SignupFlow,
+  disallowedHandleCharacters,
   type HandleAvailabilityResult,
   type SignupDeps,
 } from './flow.svelte'
@@ -1373,5 +1374,17 @@ describe('R2 a resend goes to the address the code was sent to', () => {
       { email: 'alice@example.com', turnstileToken: 'token-1' },
       { email: 'bob@example.com', turnstileToken: 'token-2' },
     ])
+  })
+})
+
+describe('disallowedHandleCharacters', () => {
+  it.each([
+    ['alice-2', ''],
+    ['Alice', ''],
+    [';lkasdjf0', '“;”'],
+    ['a.b;c;', '“.”, “;”'],
+    ['two words', 'spaces'],
+  ])('%s → %s', (username, expected) => {
+    expect(disallowedHandleCharacters(username)).toBe(expected)
   })
 })

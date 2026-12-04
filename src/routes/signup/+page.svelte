@@ -22,6 +22,7 @@
   import Turnstile from '$lib/feature/signup/Turnstile.svelte'
   import { Header } from '$lib/ui/layout'
   import { Button } from '$lib/ui/kit'
+  import PageDots from '$lib/ui/generic/PageDots.svelte'
   import {
     AtSign,
     Check,
@@ -112,7 +113,7 @@
     unknown: 'signup.availability.unknown',
   }
 
-  const cardClass = 'w-full shrink-0 flex flex-col gap-5 px-1'
+  const cardClass = 'w-full shrink-0 flex flex-col gap-5'
   const linkClass =
     'font-medium underline underline-offset-4 text-primary-900 dark:text-primary-100'
 </script>
@@ -179,21 +180,24 @@
 <div class="max-w-sm w-full mx-auto h-max mt-6 sm:mt-10 flex flex-col gap-4">
   <div class="flex flex-col gap-1">
     <Header size="sm" class="font-semibold">{$t('signup.title')}</Header>
-    <p class="text-sm text-slate-600 dark:text-zinc-400">
-      {$t('signup.step', { step: flow.card })}
-    </p>
+    <PageDots
+      count={3}
+      index={flow.card - 1}
+      label={$t('signup.step', { step: flow.card })}
+      class="self-start mt-1"
+    />
   </div>
 
   <div class="overflow-hidden">
     <div
-      class="flex transition-transform duration-300 motion-reduce:transition-none"
+      class="flex items-start transition-transform duration-300 motion-reduce:transition-none"
       style:transform="translateX(-{(flow.card - 1) * 100}%)"
     >
       <section
         data-card="1"
         data-active={flow.card === 1}
         inert={flow.card !== 1}
-        class={cardClass}
+        class={[cardClass, flow.card !== 1 && 'h-0 overflow-hidden']}
       >
         <form
           class="flex flex-col gap-5"
@@ -300,7 +304,7 @@
         data-card="2"
         data-active={flow.card === 2}
         inert={flow.card !== 2}
-        class={cardClass}
+        class={[cardClass, flow.card !== 2 && 'h-0 overflow-hidden']}
       >
         <form
           class="flex flex-col gap-5"
@@ -334,10 +338,8 @@
                 {$t('signup.terms.termsOfService')}
               </a>
               {$t('signup.terms.and')}
-              <a href="/community-guidelines" target="_blank" class={linkClass}>
-                {$t('signup.terms.communityGuidelines')}
-              </a>
-              .
+              <!-- prettier-ignore -->
+              <a href="/community-guidelines" target="_blank" class={linkClass}>{$t('signup.terms.communityGuidelines')}</a>.
             </span>
           </label>
           {#if flow.card === 2}
@@ -369,7 +371,7 @@
         data-card="3"
         data-active={flow.card === 3}
         inert={flow.card !== 3}
-        class={cardClass}
+        class={[cardClass, flow.card !== 3 && 'h-0 overflow-hidden']}
       >
         <form
           class="flex flex-col gap-5"
@@ -454,9 +456,7 @@
       {$t('signup.agreement.terms')}
     </a>
     {$t('signup.agreement.and')}
-    <a href="/privacy" data-sveltekit-reload class={linkClass}>
-      {$t('signup.agreement.privacy')}
-    </a>
-    .
+    <!-- prettier-ignore -->
+    <a href="/privacy" data-sveltekit-reload class={linkClass}>{$t('signup.agreement.privacy')}</a>.
   </p>
 </div>

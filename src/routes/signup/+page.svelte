@@ -22,7 +22,15 @@
   import Turnstile from '$lib/feature/signup/Turnstile.svelte'
   import { Header } from '$lib/ui/layout'
   import { Button } from '$lib/ui/kit'
-  import { AtSign, KeyRound, Lock, Mail } from '$lib/ui/kit/icon'
+  import {
+    AtSign,
+    Check,
+    Icon,
+    KeyRound,
+    Lock,
+    Mail,
+    X,
+  } from '$lib/ui/kit/icon'
   import LineField from '$lib/feature/auth/LineField.svelte'
 
   /** `?redirect=` when it is a local path; anything else returns home. */
@@ -113,6 +121,27 @@
   <title>{$t('signup.title')}</title>
 </svelte:head>
 
+{#snippet availabilityMark()}
+  {@const state = flow.availability.state}
+  {#if state === 'available'}
+    <Icon
+      src={Check}
+      size="20"
+      data-mark="available"
+      aria-hidden="true"
+      class="shrink-0 text-green-700 dark:text-green-400"
+    />
+  {:else if state === 'taken' || state === 'invalid' || state === 'invalidCharacters' || state === 'tooLong'}
+    <Icon
+      src={X}
+      size="20"
+      data-mark="unavailable"
+      aria-hidden="true"
+      class="shrink-0 text-red-700 dark:text-red-400"
+    />
+  {/if}
+{/snippet}
+
 {#snippet alert(card: SignupCard)}
   {#if flow.error?.card === card}
     <div
@@ -178,6 +207,7 @@
               icon={AtSign}
               suffix={flow.handleSuffix}
               placeholder={$t('signup.usernamePlaceholder')}
+              end={availabilityMark}
               value={flow.username}
               oninput={(event) => flow.setUsername(event.currentTarget.value)}
               autocomplete="username"
@@ -212,8 +242,12 @@
                 {$t('signup.error.handleTooLong')}
               {:else if flow.availability.state === 'invalid'}
                 {flow.availability.message || $t('signup.error.handleInvalid')}
+              {:else if flow.availability.state === 'unknown'}
+                {$t(availabilityText.unknown)}
               {:else if flow.availability.state !== 'idle'}
-                {$t(availabilityText[flow.availability.state])}
+                <span class="sr-only">
+                  {$t(availabilityText[flow.availability.state])}
+                </span>
               {/if}
             </p>
           </div>

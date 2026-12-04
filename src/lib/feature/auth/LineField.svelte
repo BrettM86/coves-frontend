@@ -11,6 +11,8 @@
     icon: LucideIcon
     /** Grey text that follows the typed value, such as a handle's domain. */
     suffix?: string
+    /** Shown at the end of the line, such as a status icon. */
+    end?: Snippet
     value?: string
     children?: Snippet
   }
@@ -20,6 +22,7 @@
     name,
     icon,
     suffix,
+    end,
     value = $bindable(''),
     children,
     ...rest
@@ -66,6 +69,7 @@
     {:else}
       <input id={name} {name} bind:value class={inputClass} {...rest} />
     {/if}
+    {@render end?.()}
   </div>
   {@render children?.()}
 </div>

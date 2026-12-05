@@ -1,7 +1,7 @@
 # Base image pinned by digest (multi-arch index — covers linux/amd64 + linux/arm64).
 # Dependabot (.github/dependabot.yml) bumps it; to bump manually:
 #   docker buildx imagetools inspect node:22-alpine   # copy the top-level Digest
-ARG NODE_IMAGE=node:22-alpine@sha256:ce8d97f7cfc7c5386421eb932df20a29df99b1a7f469f6157d5c9956702ffadc
+ARG NODE_IMAGE=node:22-alpine@sha256:4e5e4d771c83a7427bf92fa7706b43a3bb0e0374ff2583319a4af2e46e05e694
 
 # Build stage — installs with the committed pnpm lockfile for reproducible builds
 FROM ${NODE_IMAGE} AS builder

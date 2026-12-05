@@ -52,7 +52,7 @@
   <div
     data-testid="verify-email-banner"
     role="status"
-    class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+    class="relative z-10 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
   >
     <p>{$t('emailVerification.banner')}</p>
     <div class="flex shrink-0 items-center gap-4">

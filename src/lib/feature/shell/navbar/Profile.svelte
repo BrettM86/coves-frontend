@@ -59,7 +59,7 @@
     {$t('account.login')}
   </MenuButton>
   <MenuButton href={signupUrl(page.url)} icon={UserPlus} data-sveltekit-reload>
-    {$t('account.signUp')}
+    {$t('account.signup')}
   </MenuButton>
 {/if}
 <MenuDivider>{$t('nav.menu.app')}</MenuDivider>

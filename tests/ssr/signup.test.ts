@@ -24,7 +24,7 @@ async function loginSignupLink(path: string): Promise<Element | null> {
   const response = await fetch(`${baseUrl}${path}`)
   expect(response.status).toBe(200)
   const { window } = new JSDOM(renderedMarkup(await response.text()))
-  return window.document.querySelector('a[href^="/signup"]')
+  return window.document.querySelector('main a[href^="/signup"]')
 }
 
 describe('GET /signup', () => {

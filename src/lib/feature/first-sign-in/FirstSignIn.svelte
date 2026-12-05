@@ -5,7 +5,11 @@
   import { profile } from '$lib/app/state/auth.svelte'
   import { log } from '$lib/app/util/log'
   import FirstSignInDialog from './FirstSignInDialog.svelte'
-  import { claimFirstSignInCheck, releaseAfterFirstSignIn } from './gate.svelte'
+  import {
+    claimFirstSignInCheck,
+    importedProfile,
+    importOfferEnded,
+  } from './gate.svelte'
   import { shouldRunFirstSignInOnPath } from './route'
 
   /** The account the server said to show the flow to, until it finishes. */
@@ -20,7 +24,6 @@
   }
 
   function end(did: string): void {
-    releaseAfterFirstSignIn(did)
     if (flowDid === did) {
       flowDid = undefined
       open = false
@@ -39,7 +42,6 @@
       .then(
         (result) => {
           if (result.show && isViewer(did)) flowDid = did
-          else releaseAfterFirstSignIn(did)
         },
         (error: unknown) => {
           // AccountNotFound: no Coves record yet; the server asks again at
@@ -48,18 +50,22 @@
             error instanceof XrpcError && error.errorName === 'AccountNotFound'
           ))
             log.warn('[firstSignIn] check failed', error)
-          releaseAfterFirstSignIn(did)
         },
       )
   })
 
   // The flow belongs to one account: signing out or switching accounts ends
   // it without recording a dismissal. A flow waiting off an allowed page opens
-  // when the viewer is next on one.
+  // when the viewer is next on one, and only after the account's Bluesky
+  // import offer has ended.
   $effect(() => {
     if (!flowDid) return
     if (!isViewer(flowDid)) end(flowDid)
-    else if (!opened && shouldRunFirstSignInOnPath(page.url.pathname)) {
+    else if (
+      !opened &&
+      shouldRunFirstSignInOnPath(page.url.pathname) &&
+      importOfferEnded(flowDid)
+    ) {
       opened = true
       open = true
     }
@@ -71,6 +77,7 @@
     <FirstSignInDialog
       did={flowDid}
       bind:open
+      imported={importedProfile(flowDid)}
       onfinished={end}
     />
   {/key}

@@ -847,3 +847,39 @@ describe('Resend cooldown', () => {
     expect(action('resend')?.disabled).toBe(false)
   })
 })
+
+describe('signup page third review fixes', () => {
+  it('announces a malformed email and ties the message to the field', async () => {
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    const email = field('email')
+    expect(email.getAttribute('aria-invalid')).not.toBe('true')
+
+    type('email', 'testuser.23;@gmail.com')
+    email.dispatchEvent(new FocusEvent('blur'))
+    svelte.flushSync()
+
+    const message = target.querySelector<HTMLElement>('[data-email-invalid]')
+    expect(message?.getAttribute('role')).toBe('alert')
+    expect(email.getAttribute('aria-invalid')).toBe('true')
+    expect(message?.id).toBeTruthy()
+    expect(email.getAttribute('aria-describedby')?.split(' ')).toContain(
+      message?.id,
+    )
+  })
+
+  it('opens the agreement links in a new tab so the form is kept', async () => {
+    await mountSignup('http://127.0.0.1:8090/signup')
+    const links = [
+      ...target.querySelectorAll<HTMLAnchorElement>('[data-agreement] a'),
+    ]
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '/community-guidelines',
+      '/privacy',
+    ])
+    for (const link of links) {
+      expect(link.target).toBe('_blank')
+      expect(link.rel.split(' ')).toContain('noopener')
+    }
+  })
+})

@@ -36,6 +36,8 @@
      * empty slots with a plus. Without it the card is a read-only preview.
      */
     onpick?: (field: ProfileCardField) => void
+    /** Says "No bio yet" where a read-only card has no bio. */
+    showEmptyBio?: boolean
     class?: string
   }
 
@@ -53,6 +55,7 @@
     active,
     animation,
     onpick,
+    showEmptyBio = false,
     class: className = '',
     ...rest
   }: Props = $props()
@@ -88,6 +91,7 @@
     return {
       type: 'button',
       'aria-label': label,
+      'aria-pressed': active === field,
       'data-pick': field,
       onclick: () => pick(field),
     }
@@ -254,7 +258,7 @@
           class="block h-3 w-2/3 rounded bg-slate-200 dark:bg-zinc-800"
         ></span>
       </span>
-    {:else}
+    {:else if showEmptyBio}
       <span class="text-sm leading-5 text-slate-500 dark:text-zinc-500">
         {$t('profileCard.noBio')}
       </span>

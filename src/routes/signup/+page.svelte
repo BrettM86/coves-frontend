@@ -35,17 +35,6 @@
   } from '$lib/ui/kit/icon'
   import LineField from '$lib/feature/auth/LineField.svelte'
 
-  /** `?redirect=` when it is a local path; anything else returns home. */
-  function localRedirect(value: string | null): string {
-    if (
-      !value?.startsWith('/') ||
-      value.startsWith('//') ||
-      value.startsWith('/\\')
-    )
-      return '/'
-    return authReturnTarget(value)
-  }
-
   const params = page.url.searchParams
   const instance = LINKED_INSTANCE_URL ?? DEFAULT_INSTANCE_URL
   const flow = new SignupFlow({
@@ -55,7 +44,7 @@
     handleSuffix: signupHandleSuffix(env, dev),
     instance,
     instanceOrigin: PUBLIC_INSTANCE_ORIGIN ?? instance,
-    redirect: localRedirect(params.get('redirect')),
+    redirect: authReturnTarget(params.get('redirect')),
     mobileRedirectUri:
       params.get('mobile') === '1' ? params.get('redirect_uri') : null,
   })
@@ -375,17 +364,26 @@
             bind:value={flow.email}
             autocomplete="email"
             onblur={() => (emailTouched = true)}
+            aria-invalid={emailInvalid}
+            aria-describedby={emailInvalid
+              ? 'signup-email-invalid'
+              : 'signup-email-hint'}
             required
           >
             {#if emailInvalid}
               <p
+                id="signup-email-invalid"
+                role="alert"
                 data-email-invalid
                 class="text-sm text-red-700 dark:text-red-400"
               >
                 {$t('signup.error.emailFormat')}
               </p>
             {:else}
-              <p class="text-sm text-slate-600 dark:text-zinc-400">
+              <p
+                id="signup-email-hint"
+                class="text-sm text-slate-600 dark:text-zinc-400"
+              >
                 {$t('signup.emailHint')}
               </p>
             {/if}
@@ -528,12 +526,22 @@
       class="text-xs text-center text-slate-600 dark:text-zinc-400"
     >
       {$t('signup.agreement.before')}
-      <a href="/community-guidelines" data-sveltekit-reload class={linkClass}>
+      <a
+        href="/community-guidelines"
+        target="_blank"
+        rel="noopener noreferrer"
+        class={linkClass}
+      >
         {$t('signup.agreement.guidelines')}
       </a>
       {$t('signup.agreement.and')}
       <span class="inline-flex">
-        <a href="/privacy" data-sveltekit-reload class={linkClass}>
+        <a
+          href="/privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          class={linkClass}
+        >
           {$t('signup.agreement.privacy')}
         </a>
         <span>.</span>

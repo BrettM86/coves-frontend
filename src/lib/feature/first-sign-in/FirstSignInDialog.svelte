@@ -34,25 +34,20 @@
     lineClass,
   } from '$lib/feature/auth/line-field'
   import { flushSync, onDestroy, untrack } from 'svelte'
+  import type { ImportedProfileText } from './gate.svelte'
   import { firstSignInProfileInput } from './profile-input'
-  import {
-    nextProfileStep,
-    previousProfileStep,
-    profileFieldStepCount,
-    profileStepField,
-    profileStepNumber,
-    type ProfileStep,
-  } from './steps'
 
   interface Props {
     /** The account this flow belongs to. */
     did: string
     open?: boolean
+    /** Text the Bluesky import copied just before this flow, shown on the card. */
+    imported?: ImportedProfileText
     /** Called with `did` once the flow is over, after any session refresh. */
     onfinished: (did: string) => void
   }
 
-  let { did, open = $bindable(false), onfinished }: Props = $props()
+  let { did, open = $bindable(false), imported, onfinished }: Props = $props()
   // The parent's prop moves on to the next account once this dialog is torn
   // down; requests still finishing here belong to the account it opened for.
   const accountDid = untrack(() => did)
@@ -60,9 +55,7 @@
   let step = $state<'email' | 'welcome' | 'profile'>(
     needsEmailVerification(profile.current) ? 'email' : 'welcome',
   )
-  let profileStep = $state<ProfileStep>('avatar')
-  let previousStep = $derived(previousProfileStep(profileStep))
-  let stepNumber = $derived(profileStepNumber(profileStep))
+  let activeField = $state<ProfileCardField>('avatar')
   let account = $derived(
     profile.current.type === 'authenticated' ? profile.current : undefined,
   )
@@ -85,8 +78,7 @@
   let bannerPreviewUrl = $state<string>()
   let pendingBannerFile = $state<File>()
   let bannerInput = $state<HTMLInputElement>()
-  let profileForm = $state<HTMLFormElement>()
-  let bioInput = $state<HTMLTextAreaElement>()
+  let editor = $state<HTMLDivElement>()
   let hasEdits = $derived(
     !!(displayName.trim() || bio.trim() || avatarFile || bannerFile),
   )
@@ -145,21 +137,10 @@
     pendingBannerFile = undefined
   }
 
-  /**
-   * Jumps to the step that fills a card slot the viewer clicked. The banner opens
-   * the file chooser and text fields take focus while the click is still the
-   * current user gesture, which browsers require for both.
-   */
   function pickSlot(field: ProfileCardField): void {
     if (saving) return
-    flushSync(() => (profileStep = field))
-    if (field === 'avatar') choosingAvatar = true
-    else if (field === 'banner') bannerInput?.click()
-    else if (field === 'description') bioInput?.focus()
-    else
-      profileForm
-        ?.querySelector<HTMLInputElement>('input[name="display-name"]')
-        ?.focus()
+    flushSync(() => (activeField = field))
+    editor?.querySelector<HTMLElement>('input, textarea, button')?.focus()
   }
 
   /** Records the dismissal (complete, skip or close) and ends the flow. */
@@ -253,6 +234,9 @@
           did={account?.did}
           accountAvatar={account?.avatar}
           banner={accountBanner}
+          displayName={imported?.displayName}
+          bio={imported?.bio}
+          showEmptyBio
         />
       </div>
       <div class="flex flex-wrap gap-2">
@@ -274,21 +258,19 @@
       </div>
     {:else}
       <form
-        bind:this={profileForm}
         data-testid="first-sign-in-profile"
-        data-step={profileStep}
+        data-step={activeField}
         class="flex flex-col gap-4"
         onsubmit={(event) => {
           event.preventDefault()
-          if (profileStep === 'review') void save()
-          else profileStep = nextProfileStep(profileStep)
+          void save()
         }}
       >
         <p
           data-testid="first-sign-in-prompt"
           class="text-sm text-slate-600 dark:text-zinc-400"
         >
-          {$t(`firstSignIn.${profileStep}Prompt`)}
+          {$t('firstSignIn.editPrompt')}
         </p>
         <div
           class="overflow-hidden rounded-xl border-2 border-slate-300 dark:border-zinc-700"
@@ -297,27 +279,19 @@
             data-testid="first-sign-in-card"
             class="text-slate-900 dark:text-zinc-100"
             label={$t('firstSignIn.cardLabel')}
-            labelAside={stepNumber
-              ? $t('firstSignIn.stepCount', {
-                  number: stepNumber,
-                  count: profileFieldStepCount,
-                })
-              : undefined}
             emptyFields="default"
             handle={account?.handle}
             did={account?.did}
             accountAvatar={account?.avatar}
             avatar={avatarPreviewUrl}
             banner={bannerPreviewUrl ?? accountBanner}
-            displayName={displayName.trim() || undefined}
-            bio={bio.trim() || undefined}
-            active={profileStepField(profileStep)}
+            displayName={displayName.trim() || imported?.displayName}
+            bio={bio.trim() || imported?.bio}
+            active={activeField}
             onpick={pickSlot}
           />
         </div>
 
-        <!-- Always present so a click on a card slot can open the chooser
-             from any step, within the same user gesture. -->
         <input
           bind:this={avatarInput}
           type="file"
@@ -348,70 +322,71 @@
           aria-hidden="true"
           class="sr-only"
         />
-        {#if profileStep === 'avatar'}
-          <div class="flex flex-col gap-2">
-            <Button
-              size="lg"
-              icon={LayoutGrid}
+        <div bind:this={editor} class="flex flex-col">
+          {#if activeField === 'avatar'}
+            <div class="flex flex-col gap-2">
+              <Button
+                size="lg"
+                icon={LayoutGrid}
+                disabled={saving}
+                onclick={() => (choosingAvatar = true)}
+              >
+                {$t('firstSignIn.changeAvatar')}
+              </Button>
+              <Button
+                size="lg"
+                color="tertiary"
+                icon={Upload}
+                disabled={saving}
+                onclick={() => avatarInput?.click()}
+              >
+                {$t('firstSignIn.uploadAvatar')}
+              </Button>
+            </div>
+          {:else if activeField === 'displayName'}
+            <LineField
+              label={$t('form.profile.displayName')}
+              name="display-name"
+              icon={UserRound}
+              bind:value={displayName}
+              placeholder={$t('form.profile.optional')}
               disabled={saving}
-              onclick={() => (choosingAvatar = true)}
-            >
-              {$t('firstSignIn.changeAvatar')}
-            </Button>
+              data-testid="first-sign-in-display-name"
+            />
+          {:else if activeField === 'description'}
+            <div class="flex flex-col gap-1">
+              <label for="first-sign-in-bio" class={labelClass}>
+                {$t('form.profile.bio')}
+              </label>
+              <div class="{lineClass} items-start">
+                <Icon src={FileText} size="20" class="{iconClass} mt-3" />
+                <textarea
+                  id="first-sign-in-bio"
+                  name="bio"
+                  rows="3"
+                  bind:value={bio}
+                  placeholder={$t('form.profile.optional')}
+                  disabled={saving}
+                  data-testid="first-sign-in-bio"
+                  class="{inputClass} resize-none"
+                ></textarea>
+              </div>
+            </div>
+          {:else if activeField === 'banner'}
             <Button
               size="lg"
-              color="tertiary"
               icon={Upload}
               disabled={saving}
-              onclick={() => avatarInput?.click()}
+              onclick={() => bannerInput?.click()}
             >
-              {$t('firstSignIn.uploadAvatar')}
+              {$t(
+                bannerFile
+                  ? 'firstSignIn.replaceBanner'
+                  : 'firstSignIn.chooseBanner',
+              )}
             </Button>
-          </div>
-        {:else if profileStep === 'displayName'}
-          <LineField
-            label={$t('form.profile.displayName')}
-            name="display-name"
-            icon={UserRound}
-            bind:value={displayName}
-            placeholder={$t('form.profile.optional')}
-            disabled={saving}
-            data-testid="first-sign-in-display-name"
-          />
-        {:else if profileStep === 'description'}
-          <div class="flex flex-col gap-1">
-            <label for="first-sign-in-bio" class={labelClass}>
-              {$t('form.profile.bio')}
-            </label>
-            <div class="{lineClass} items-start">
-              <Icon src={FileText} size="20" class="{iconClass} mt-3" />
-              <textarea
-                bind:this={bioInput}
-                id="first-sign-in-bio"
-                name="bio"
-                rows="3"
-                bind:value={bio}
-                placeholder={$t('form.profile.optional')}
-                disabled={saving}
-                data-testid="first-sign-in-bio"
-                class="{inputClass} resize-none"
-              ></textarea>
-            </div>
-          </div>
-        {:else if profileStep === 'banner'}
-          <Button
-            size="lg"
-            icon={Upload}
-            disabled={saving}
-            onclick={() => bannerInput?.click()}
-          >
-            {$t(
-              bannerFile
-                ? 'firstSignIn.replaceBanner'
-                : 'firstSignIn.chooseBanner',
-            )}
-          </Button>
-        {/if}
+          {/if}
+        </div>
 
         {#if saveError}
           <p
@@ -432,44 +407,17 @@
           >
             {$t(hasEdits ? 'firstSignIn.discard' : 'firstSignIn.later')}
           </Button>
-          {#if previousStep}
-            <Button
-              size="lg"
-              color="tertiary"
-              class="flex-1"
-              disabled={saving}
-              onclick={() => {
-                if (previousStep) profileStep = previousStep
-              }}
-              data-testid="first-sign-in-back"
-            >
-              {$t('firstSignIn.back')}
-            </Button>
-          {/if}
-          {#if profileStep === 'review'}
-            <Button
-              submit
-              size="lg"
-              color="primary"
-              class="flex-1"
-              loading={saving}
-              disabled={saving}
-              data-testid="first-sign-in-save"
-            >
-              {$t('firstSignIn.save')}
-            </Button>
-          {:else}
-            <Button
-              submit
-              size="lg"
-              color="primary"
-              class="flex-1"
-              disabled={saving}
-              data-testid="first-sign-in-next"
-            >
-              {$t('firstSignIn.next')}
-            </Button>
-          {/if}
+          <Button
+            submit
+            size="lg"
+            color="primary"
+            class="flex-1"
+            loading={saving}
+            disabled={saving}
+            data-testid="first-sign-in-save"
+          >
+            {$t('firstSignIn.save')}
+          </Button>
         </div>
       </form>
     {/if}

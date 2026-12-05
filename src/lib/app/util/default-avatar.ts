@@ -44,17 +44,20 @@ export const DEFAULT_AVATAR_POOL: readonly string[] = [
   'whale',
 ]
 
-/** v1 default-avatar tint palette, in assignment order: Peach, Sage, Sky, Lavender, Sand, Seafoam, Rose, Mist. */
-export const DEFAULT_AVATAR_TINTS: readonly string[] = [
-  '#F3D9C7',
-  '#D8E8D4',
-  '#CFE3EC',
-  '#E6DDF0',
-  '#F4E7C1',
-  '#D5E6E3',
-  '#EED6DA',
-  '#DCE0EA',
-]
+/** v1 default-avatar colors, in assignment order. */
+export const DEFAULT_AVATAR_PALETTE = {
+  Peach: '#F3D9C7',
+  Sage: '#D8E8D4',
+  Sky: '#CFE3EC',
+  Lavender: '#E6DDF0',
+  Sand: '#F4E7C1',
+  Seafoam: '#D5E6E3',
+  Rose: '#EED6DA',
+  Mist: '#DCE0EA',
+} as const
+
+export const DEFAULT_AVATAR_TINTS: readonly string[] =
+  Object.values(DEFAULT_AVATAR_PALETTE)
 
 const ROUND_CONSTANTS = new Uint32Array(64).map((_, index) => {
   // First 32 bits of the fractional parts of the cube roots of the first 64 primes.

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { t } from '$lib/app/state/i18n'
+  import { log } from '$lib/app/util/log'
   import {
+    DEFAULT_AVATAR_PALETTE,
     DEFAULT_AVATAR_POOL,
     defaultAvatarUrl,
   } from '$lib/app/util/default-avatar'
@@ -38,7 +40,10 @@
     try {
       const image = new Image()
       image.crossOrigin = 'anonymous'
-      image.src = defaultAvatarUrl(slug)
+      // Same-origin path, so the canvas stays readable when the page is
+      // served from another origin than PUBLIC_INSTANCE_URL. In production
+      // it redirects to the media host, which allows any origin.
+      image.src = defaultAvatarUrl(slug, null)
       await image.decode()
       if (destroyed || !open) return
       const canvas = document.createElement('canvas')
@@ -56,7 +61,8 @@
       if (destroyed || !open) return
       const file = new File([blob], slug + '.png', { type: 'image/png' })
       await close(() => onapply(file, slug, tint))
-    } catch {
+    } catch (error) {
+      log.warn('Preset avatar could not be prepared', error)
       failed = true
       working = false
     }
@@ -83,15 +89,31 @@
         <span class="font-semibold capitalize">
           {slug.replaceAll('-', ' ')}
         </span>
-        <label class="flex cursor-pointer flex-wrap items-center gap-2 text-sm">
-          <input
-            type="color"
-            bind:value={tint}
-            disabled={working}
-            class="h-8 w-10 cursor-pointer"
-          />
-          {$t('firstSignIn.backgroundColor')}
-        </label>
+        <fieldset disabled={working} class="min-w-0">
+          <legend class="text-sm">{$t('firstSignIn.backgroundColor')}</legend>
+          <div class="mt-1 flex flex-wrap gap-1">
+            {#each Object.entries(DEFAULT_AVATAR_PALETTE) as [name, color]}
+              {@const colorName = $t(`firstSignIn.tint${name}`)}
+              <label class="relative cursor-pointer" title={colorName}>
+                <input
+                  type="radio"
+                  name="avatar-tint"
+                  value={color}
+                  bind:group={tint}
+                  aria-label={colorName}
+                  class="peer sr-only"
+                />
+                <span
+                  aria-hidden="true"
+                  style:background-color={color}
+                  class="grid size-7 place-items-center rounded-full border border-black/15 text-slate-900 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600 dark:peer-focus-visible:outline-blue-400"
+                >
+                  {#if tint === color}<Icon src={Check} size="16" />{/if}
+                </span>
+              </label>
+            {/each}
+          </div>
+        </fieldset>
       </div>
     </div>
     <fieldset disabled={working} class="min-w-0">

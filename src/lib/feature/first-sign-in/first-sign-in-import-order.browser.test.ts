@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 /**
- * Both automatic flows mounted together, as in the root layout: the Bluesky
- * import offer waits until the first-sign-in flow has finished or is not
- * shown, including the session refresh that follows a verified email.
+ * Both automatic flows mounted together, as in the root layout: a viewer who
+ * qualifies for the Bluesky import offer sees it first, and the first-sign-in
+ * flow opens once the offer has ended, imported or not. After an import the
+ * welcome card shows the imported profile. Viewers without an offer get the
+ * first-sign-in flow alone.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { XrpcError } from '$lib/api/coves/xrpc'
@@ -16,6 +18,7 @@ type Viewer =
       did: string
       handle: string
       verifiedMethods?: string[]
+      avatar?: string
     }
 
 const mocks = vi.hoisted(() => ({
@@ -30,6 +33,7 @@ const mocks = vi.hoisted(() => ({
   },
   importDismiss: vi.fn(async () => {}),
   invalidate: vi.fn(async (_dependency: string) => {}),
+  invalidateAll: vi.fn(async () => {}),
   logWarn: vi.fn(),
   reactive: {
     read: (_key: 'state' | 'url' | 'viewer'): unknown => undefined,
@@ -65,7 +69,7 @@ vi.mock('$app/state', () => ({
 }))
 vi.mock('$app/navigation', () => ({
   invalidate: mocks.invalidate,
-  invalidateAll: vi.fn(async () => {}),
+  invalidateAll: mocks.invalidateAll,
   goto: vi.fn(async () => {}),
   pushState: (_url: string, state: PageState) =>
     mocks.reactive.write('state', state),
@@ -145,9 +149,13 @@ vi.mock('trap-focus-svelte', () => ({
   trapFocus: () => ({ destroy: () => {} }),
 }))
 
+const importedName = 'Alice Kite'
+const importedBio = 'Kites and tides'
+const importedAvatar =
+  'http://localhost:3001/xrpc/com.atproto.sync.getBlob?did=did:plc:alice&cid=bafkreinewavatar'
 const fields: BlueskyProfileImportField[] = [
-  { field: 'displayName', bluesky: 'Alice', covesIsEmpty: false },
-  { field: 'description', bluesky: 'Kites and tides', covesIsEmpty: true },
+  { field: 'displayName', bluesky: importedName, covesIsEmpty: true },
+  { field: 'description', bluesky: importedBio, covesIsEmpty: true },
 ]
 
 let target: HTMLDivElement
@@ -186,15 +194,27 @@ beforeEach(async () => {
   mocks.api.getBlueskyProfileImport
     .mockReset()
     .mockResolvedValue({ status: 'offer', fields })
-  mocks.api.importBlueskyProfile.mockReset()
+  mocks.api.importBlueskyProfile
+    .mockReset()
+    .mockImplementation(async (input: { fields: string[] }) => ({
+      uri: `at://${did}/social.coves.actor.profile/self`,
+      cid: 'bafyreiprofile',
+      imported: input.fields,
+    }))
   mocks.importDismiss.mockClear()
   mocks.invalidate.mockReset().mockImplementation(sveltekitInvalidate)
+  mocks.invalidateAll.mockReset().mockImplementation(async () => {
+    // The refreshed session carries the avatar the import copied.
+    await sveltekitInvalidate('')
+    signIn(['email'], importedAvatar)
+  })
   mocks.logWarn.mockReset()
   target = document.createElement('div')
   document.body.appendChild(target)
 })
 
 afterEach(async () => {
+  vi.useRealTimers()
   if (mounted) await client.unmount(mounted, { outro: false })
   mounted = undefined
   target.remove()
@@ -226,12 +246,13 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
-function signIn(verifiedMethods: string[] = ['email']): void {
+function signIn(verifiedMethods: string[] = ['email'], avatar?: string): void {
   mocks.reactive.write('viewer', {
     type: 'authenticated',
     did,
     handle: 'alice.coves.social',
     verifiedMethods,
+    avatar,
   })
 }
 
@@ -268,13 +289,6 @@ async function click(id: string): Promise<void> {
   await settle()
 }
 
-async function typeCode(code: string): Promise<void> {
-  const input = required<HTMLInputElement>('verify-email-code')
-  input.value = code
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  await settle()
-}
-
 /** The import offer's dialog, recognised by its field checkboxes. */
 function importDialog(): HTMLElement | null {
   return (
@@ -286,10 +300,17 @@ function importDialog(): HTMLElement | null {
   )
 }
 
-/** Waits for the first-sign-in dialog and skips its profile step. */
-async function skipFirstSignIn(): Promise<void> {
-  await vi.waitFor(() => expect(byTestId('first-sign-in-later')).not.toBeNull())
-  await click('first-sign-in-later')
+function welcomeDialog(): HTMLElement | null {
+  return byTestId('first-sign-in-dialog')
+}
+
+/** A button in an open dialog, found by its (untranslated) label. */
+function buttonLabelled(label: string): HTMLButtonElement {
+  const found = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+  ].find((element) => element.textContent?.trim() === label)
+  if (!found) throw new Error(`Missing button "${label}"`)
+  return found
 }
 
 async function expectImportOffered(): Promise<void> {
@@ -299,171 +320,249 @@ async function expectImportOffered(): Promise<void> {
   await vi.waitFor(() => expect(importDialog()).not.toBeNull())
 }
 
-describe('first sign-in before the Bluesky import offer', () => {
-  it('does not check the import offer while the first-sign-in check is pending', async () => {
-    const check = deferred<{ show: boolean }>()
-    mocks.api.getFirstSignIn.mockReturnValueOnce(check.promise)
+async function expectWelcomeCard(): Promise<HTMLElement> {
+  await vi.waitFor(() => expect(byTestId('first-sign-in-later')).not.toBeNull())
+  return required('first-sign-in-dialog')
+}
+
+async function declineImport(): Promise<void> {
+  buttonLabelled('form.profile.blueskyImport.noThanks').click()
+  await settle()
+}
+
+describe('Bluesky import offer before first sign-in', () => {
+  it('shows the import offer first and holds the welcome dialog while it is open', async () => {
     signIn()
     await mountBoth()
-    await settle()
 
-    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
+    await expectImportOffered()
+    await settle()
+    expect(welcomeDialog()).toBeNull()
     expect(mocks.api.getFirstSignIn).toHaveBeenCalledOnce()
   })
 
-  it('checks the import offer only after the first-sign-in dialog is skipped', async () => {
+  it('holds the welcome dialog while the import check is pending', async () => {
+    const check = deferred<{
+      status: string
+      fields: BlueskyProfileImportField[]
+    }>()
+    mocks.api.getBlueskyProfileImport.mockReturnValueOnce(check.promise)
     signIn()
     await mountBoth()
+    await settle()
+    expect(mocks.api.getFirstSignIn).toHaveBeenCalledOnce()
+    expect(welcomeDialog()).toBeNull()
 
+    check.resolve({ status: 'noBlueskyProfile', fields: [] })
+
+    await expectWelcomeCard()
+    expect(importDialog()).toBeNull()
+  })
+
+  it('after an import, shows the welcome card with the imported profile once the session has refreshed', async () => {
+    const refresh = deferred<undefined>()
+    mocks.invalidateAll.mockImplementation(async () => {
+      await refresh.promise
+      await sveltekitInvalidate('')
+      signIn(['email'], importedAvatar)
+    })
+    signIn()
+    await mountBoth()
+    await expectImportOffered()
+
+    vi.useFakeTimers({
+      toFake: [
+        'setTimeout',
+        'clearTimeout',
+        'requestAnimationFrame',
+        'cancelAnimationFrame',
+      ],
+    })
+    buttonLabelled('form.profile.blueskyImport.importProfile').click()
+    await vi.advanceTimersByTimeAsync(4000)
     await vi.waitFor(() =>
-      expect(byTestId('first-sign-in-dialog')).not.toBeNull(),
+      expect(mocks.api.importBlueskyProfile).toHaveBeenCalledWith({
+        fields: ['displayName', 'description'],
+      }),
     )
+    expect(mocks.invalidateAll).toHaveBeenCalledOnce()
     await settle()
-    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
+    expect(welcomeDialog()).toBeNull()
 
-    await skipFirstSignIn()
+    refresh.resolve(undefined)
+    await vi.advanceTimersByTimeAsync(1000)
+    vi.useRealTimers()
 
-    await expectImportOffered()
-  })
+    await vi.waitFor(() => expect(importDialog()).toBeNull())
+    const welcome = await expectWelcomeCard()
+    expect(welcome.textContent).toContain(importedName)
+    expect(welcome.textContent).toContain(importedBio)
+    expect(welcome.innerHTML).toContain('bafkreinewavatar')
+    expect(mocks.importDismiss).not.toHaveBeenCalled()
+    expect(mocks.api.dismissFirstSignIn).not.toHaveBeenCalled()
 
-  it.each([
-    ['the server says not to show it', () => ({ show: false })],
-    [
-      'the first-sign-in check fails',
-      () => {
-        throw new XrpcError(500, 'InternalServerError', 'boom')
-      },
-    ],
-  ])('checks the import offer when %s', async (_case, answer) => {
-    mocks.api.getFirstSignIn.mockImplementation(async () => answer())
-    signIn()
-    await mountBoth()
-
-    await expectImportOffered()
-    expect(byTestId('first-sign-in-dialog')).toBeNull()
-    expect(mocks.api.getFirstSignIn).toHaveBeenCalledOnce()
-  })
-
-  it('still checks the import offer when recording the dismissal fails', async () => {
-    mocks.api.dismissFirstSignIn.mockRejectedValue(
-      new XrpcError(500, 'InternalServerError', 'boom'),
-    )
-    signIn()
-    await mountBoth()
-
-    await skipFirstSignIn()
-
+    await click('first-sign-in-later')
     await vi.waitFor(() =>
       expect(mocks.api.dismissFirstSignIn).toHaveBeenCalledOnce(),
     )
-    await expectImportOffered()
   })
 
-  it('waits for the session refresh after a verified email before checking the import offer', async () => {
-    const refresh = deferred<undefined>()
-    mocks.invalidate.mockImplementation(async (dependency: string) => {
-      await refresh.promise
-      await sveltekitInvalidate(dependency)
-      if (dependency === 'app:session') signIn(['email'])
+  it('after the offer is declined, shows the welcome card without imported values', async () => {
+    signIn()
+    await mountBoth()
+    await expectImportOffered()
+
+    await declineImport()
+
+    expect(mocks.importDismiss).toHaveBeenCalledOnce()
+    const welcome = await expectWelcomeCard()
+    expect(importDialog()).toBeNull()
+    expect(welcome.textContent).not.toContain(importedName)
+    expect(mocks.api.importBlueskyProfile).not.toHaveBeenCalled()
+    expect(mocks.api.dismissFirstSignIn).not.toHaveBeenCalled()
+  })
+
+  it('opens the welcome dialog only after the closed offer has left browser history', async () => {
+    let pendingBack: (() => void) | undefined
+    vi.mocked(window.history.back).mockImplementation(() => {
+      pendingBack = () => mocks.reactive.write('state', {})
+    })
+    signIn()
+    await mountBoth()
+    await expectImportOffered()
+
+    await declineImport()
+    await settle()
+    expect(importDialog()).toBeNull()
+    expect(welcomeDialog()).toBeNull()
+
+    pendingBack?.()
+    await expectWelcomeCard()
+  })
+
+  it.each([
+    ['noBlueskyProfile', async () => ({ status: 'noBlueskyProfile', fields })],
+    ['nothingToImport', async () => ({ status: 'nothingToImport', fields })],
+    ['dismissed', async () => ({ status: 'dismissed', fields })],
+    ['complete', async () => ({ status: 'complete', fields })],
+    [
+      'a failed check',
+      async () => {
+        throw new XrpcError(500, 'PDSError', 'unreachable')
+      },
+    ],
+  ])(
+    'shows only the welcome card when the import check answers %s',
+    async (_case, answer) => {
+      mocks.api.getBlueskyProfileImport.mockImplementation(answer)
+      signIn()
+      await mountBoth()
+
+      await expectWelcomeCard()
+      expect(importDialog()).toBeNull()
+      expect(mocks.api.getBlueskyProfileImport).toHaveBeenCalledOnce()
+      expect(mocks.api.getFirstSignIn).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('keeps the email step first for an unverified viewer without an offer', async () => {
+    mocks.api.getBlueskyProfileImport.mockResolvedValue({
+      status: 'noBlueskyProfile',
+      fields: [],
     })
     signIn([])
     await mountBoth()
 
     await vi.waitFor(() => expect(byTestId('verify-email-send')).not.toBeNull())
-    await click('verify-email-send')
-    await vi.waitFor(() =>
-      expect(mocks.api.requestEmailVerification).toHaveBeenCalled(),
-    )
-    await settle()
-    await typeCode('123456')
-    await click('verify-email-confirm')
-    await vi.waitFor(() =>
-      expect(mocks.api.confirmEmailVerification).toHaveBeenCalledWith('123456'),
-    )
-    await skipFirstSignIn()
+    expect(importDialog()).toBeNull()
 
-    await vi.waitFor(() =>
-      expect(mocks.invalidate).toHaveBeenCalledWith('app:session'),
-    )
-    await settle()
-    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
-
-    refresh.resolve(undefined)
-    await settle()
-
-    await expectImportOffered()
-    await settle()
-    expect(importDialog()).not.toBeNull()
+    await click('first-sign-in-email-skip')
+    await expectWelcomeCard()
+    expect(importDialog()).toBeNull()
   })
 
-  it('does not check the import offer on /signup before the first-sign-in check has run', async () => {
+  it('shows the welcome card without a check when the offer was checked earlier this tab session', async () => {
+    sessionStorage.setItem(`coves.blueskyImportChecked:${did}`, '1')
+    signIn()
+    await mountBoth()
+
+    await expectWelcomeCard()
+    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
+  })
+
+  it('runs neither flow on /signup, then offers the import first on an allowed page', async () => {
     navigate('/signup')
     signIn()
     await mountBoth()
     await settle()
-
     expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
+    expect(mocks.api.getFirstSignIn).not.toHaveBeenCalled()
 
     navigate('/')
-    await settle()
-    await vi.waitFor(() =>
-      expect(byTestId('first-sign-in-dialog')).not.toBeNull(),
-    )
-    await settle()
-    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
-
-    await skipFirstSignIn()
-
     await expectImportOffered()
+    await settle()
+    expect(welcomeDialog()).toBeNull()
+
+    await declineImport()
+    await expectWelcomeCard()
   })
 
-  it('does not check the import offer while the first-sign-in check is pending when the offer is mounted first', async () => {
-    const check = deferred<{ show: boolean }>()
-    mocks.api.getFirstSignIn.mockReturnValueOnce(check.promise)
+  it('orders the flows the same when the offer is mounted first', async () => {
     signIn()
     await mountImportFirst()
+    await expectImportOffered()
+    await settle()
+    expect(welcomeDialog()).toBeNull()
+
+    await declineImport()
+    await expectWelcomeCard()
+  })
+
+  it('opens no welcome dialog for the old account when the viewer switches accounts during the offer', async () => {
+    mocks.api.getBlueskyProfileImport
+      .mockResolvedValueOnce({ status: 'offer', fields })
+      .mockResolvedValue({ status: 'complete', fields })
+    mocks.api.getFirstSignIn
+      .mockResolvedValueOnce({ show: true })
+      .mockResolvedValue({ show: false })
+    signIn()
+    await mountBoth()
+    await expectImportOffered()
+
+    mocks.reactive.write('viewer', {
+      type: 'authenticated',
+      did: `${did}other`,
+      handle: 'bob.coves.social',
+      verifiedMethods: ['email'],
+    })
+    await settle()
+    await vi.waitFor(() =>
+      expect(mocks.api.getBlueskyProfileImport).toHaveBeenCalledTimes(2),
+    )
+    await settle()
+
+    expect(importDialog()).toBeNull()
+    expect(welcomeDialog()).toBeNull()
+    expect(mocks.importDismiss).not.toHaveBeenCalled()
+    expect(mocks.api.dismissFirstSignIn).not.toHaveBeenCalled()
+  })
+
+  it('checks each flow once per account in a page load', async () => {
+    signIn()
+    await mountBoth()
+    await expectImportOffered()
+    await declineImport()
+    await expectWelcomeCard()
+    await click('first-sign-in-later')
+
+    navigate('/c/foo')
+    await settle()
+    navigate('/')
     await settle()
 
     expect(mocks.api.getFirstSignIn).toHaveBeenCalledOnce()
-    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
-  })
-
-  it('waits for a confirm still in flight when the dialog is closed with Back, then for the session refresh', async () => {
-    const confirm = deferred<undefined>()
-    mocks.api.confirmEmailVerification.mockReturnValueOnce(confirm.promise)
-    const refresh = deferred<undefined>()
-    mocks.invalidate.mockImplementation(async (dependency: string) => {
-      await refresh.promise
-      await sveltekitInvalidate(dependency)
-      if (dependency === 'app:session') signIn(['email'])
-    })
-    signIn([])
-    await mountBoth()
-
-    await vi.waitFor(() => expect(byTestId('verify-email-send')).not.toBeNull())
-    await click('verify-email-send')
-    await vi.waitFor(() => expect(byTestId('verify-email-code')).not.toBeNull())
-    await typeCode('123456')
-    await click('verify-email-confirm')
-    await vi.waitFor(() =>
-      expect(mocks.api.confirmEmailVerification).toHaveBeenCalledWith('123456'),
-    )
-
-    window.history.back()
-    await settle()
-    expect(byTestId('first-sign-in-dialog')).toBeNull()
-    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
-
-    confirm.resolve(undefined)
-    await vi.waitFor(() =>
-      expect(mocks.invalidate).toHaveBeenCalledWith('app:session'),
-    )
-    await settle()
-    expect(mocks.api.getBlueskyProfileImport).not.toHaveBeenCalled()
-
-    refresh.resolve(undefined)
-    await settle()
-
-    await expectImportOffered()
+    expect(mocks.api.getBlueskyProfileImport).toHaveBeenCalledOnce()
+    expect(welcomeDialog()).toBeNull()
+    expect(importDialog()).toBeNull()
   })
 })

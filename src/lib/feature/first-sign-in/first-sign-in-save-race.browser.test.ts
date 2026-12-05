@@ -81,6 +81,11 @@ vi.mock('$lib/app/state/auth.svelte', () => ({
     meta: {},
   },
 }))
+// The flow alone: no Bluesky import offer is mounted to wait for.
+vi.mock('./gate.svelte', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./gate.svelte')>()),
+  importOfferEnded: () => true,
+}))
 vi.mock('$lib/app/util/log', () => ({
   log: { warn: mocks.logWarn, error: vi.fn(), info: vi.fn(), debug: vi.fn() },
 }))
@@ -220,17 +225,6 @@ function required<T extends HTMLElement = HTMLElement>(id: string): T {
   return element
 }
 
-/** Presses Next until the card flow reaches `step`. */
-async function goToStep(step: string): Promise<void> {
-  const form = () =>
-    document.querySelector<HTMLElement>('[data-testid="first-sign-in-profile"]')
-  for (let presses = 0; form()?.dataset.step !== step; presses++) {
-    if (presses > 5) throw new Error(`Never reached the ${step} step`)
-    required('first-sign-in-next').click()
-    await settle()
-  }
-}
-
 describe('FirstSignIn profile save', () => {
   it('sends no profile update when the viewer switches accounts while the input is being prepared', async () => {
     const preparation = deferred<UpdateProfileInput | null>()
@@ -249,12 +243,16 @@ describe('FirstSignIn profile save', () => {
     )
     required('first-sign-in-customize').click()
     await settle()
-    await goToStep('displayName')
+    const nameSlot = required(
+      'first-sign-in-card',
+    ).querySelector<HTMLButtonElement>('[data-pick="displayName"]')
+    if (!nameSlot) throw new Error('Missing display name button')
+    nameSlot.click()
+    await settle()
     const nameInput = required<HTMLInputElement>('first-sign-in-display-name')
     nameInput.value = 'Mari'
     nameInput.dispatchEvent(new Event('input', { bubbles: true }))
     await settle()
-    await goToStep('review')
     required('first-sign-in-save').click()
     await settle()
     await vi.waitFor(() => expect(mocks.profileInput).toHaveBeenCalledOnce())

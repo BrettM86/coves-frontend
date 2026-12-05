@@ -84,7 +84,7 @@
     />
     <SidebarButton
       href={signupUrl(page.url)}
-      label={$t('account.signUp')}
+      label={$t('account.signup')}
       icon={UserPlus}
       data-sveltekit-reload
     />

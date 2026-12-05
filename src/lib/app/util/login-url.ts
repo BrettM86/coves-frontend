@@ -1,15 +1,31 @@
 const AUTH_PAGES = new Set(['/login', '/signup'])
 
+/** A same-site path: starts with one `/` and is not protocol-relative. */
+function isLocalPath(value: string): boolean {
+  return (
+    value.startsWith('/') && !value.startsWith('//') && !value.startsWith('/\\')
+  )
+}
+
 /**
  * The page to return to after signing in or up. A destination that is itself
  * the log-in or sign-up page is unwrapped to that page's own `redirect`, so
- * hopping between the two never sends the user back to an auth page.
+ * hopping between the two never sends the user back to an auth page. Anything
+ * that is not a local path, at any hop, returns home.
  */
 export function authReturnTarget(destination: string | null): string {
   let target = destination ?? '/'
   for (let hop = 0; hop < 10; hop++) {
-    const url = new URL(target, 'http://local.invalid')
-    if (!AUTH_PAGES.has(url.pathname)) return target
+    if (!isLocalPath(target)) return '/'
+    let url: URL
+    try {
+      url = new URL(target, 'http://local.invalid')
+    } catch {
+      return '/'
+    }
+    if (url.origin !== 'http://local.invalid') return '/'
+    const pathname = url.pathname.replace(/\/+$/, '') || '/'
+    if (!AUTH_PAGES.has(pathname)) return target
     target = url.searchParams.get('redirect') ?? '/'
   }
   return '/'

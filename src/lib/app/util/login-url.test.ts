@@ -51,7 +51,28 @@ describe('authReturnTarget', () => {
       '/c/gardening',
     ],
     ['/signup', '/'],
+    ['/login/?redirect=%2Fc%2Fgardening', '/c/gardening'],
+    ['/signup/?redirect=%2Fc%2Fgardening', '/c/gardening'],
+    ['https://evil.example.invalid/c/gardening', '/'],
+    ['//evil.example.invalid/c/gardening', '/'],
+    ['/\\evil.example.invalid', '/'],
+    ['c/gardening', '/'],
+    ['/login?redirect=%2F%2Fevil.example.invalid', '/'],
+    ['/login?redirect=https%3A%2F%2Fevil.example.invalid', '/'],
+    ['/login?redirect=%2F%5Cevil.example.invalid', '/'],
   ])('%s → %s', (destination, expected) => {
     expect(authReturnTarget(destination)).toBe(expected)
+  })
+})
+
+describe('authReturnTarget with malformed input', () => {
+  it.each([
+    '//[',
+    '/login?redirect=//[',
+    'http://[',
+    '/login?redirect=%E0%A4%A',
+  ])('returns home instead of throwing for %s', (destination) => {
+    expect(() => authReturnTarget(destination)).not.toThrow()
+    expect(authReturnTarget(destination)).toBe('/')
   })
 })

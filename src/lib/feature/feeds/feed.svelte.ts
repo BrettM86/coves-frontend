@@ -1,6 +1,7 @@
 import { browser } from '$app/environment'
 import type {
   AtUri,
+  CommunityModerationActionToken,
   CommunityRef,
   CommunityView as CovesCommunityView,
   CommunityViewDetailed,
@@ -182,6 +183,7 @@ export interface FeedTypes {
           unavailable: PostUnavailableKind
           community?: CommunityRef
           moderation?: ModerationActionToken[]
+          communityModeration?: CommunityModerationActionToken[]
         }
     ) & {
       // `{ unavailable: true }` when the post was removed between the post
@@ -234,6 +236,7 @@ export interface FeedTypes {
           unavailable: PostUnavailableKind
           community?: CommunityRef
           moderation?: ModerationActionToken[]
+          communityModeration?: CommunityModerationActionToken[]
           focused?: never
           commentAuthor?: never
           focusedWithheld?: never

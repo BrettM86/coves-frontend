@@ -21,7 +21,14 @@ vi.mock('$app/environment', () => ({
 const mockCovesMethods = vi.hoisted(() => ({
   getCommunityFeed: vi.fn(),
   getCommunity: vi.fn(),
+  getModerators: vi.fn(),
+  getProfile: vi.fn(),
 }))
+
+// Keeps `error` as well: the feed cache logs its own fetch failures.
+const mockLog = vi.hoisted(() => ({ warn: vi.fn(), error: vi.fn() }))
+
+vi.mock('$lib/app/util/log', () => ({ log: mockLog }))
 
 // Every `func` the loader builds a client with, in call order. The loader calls
 // `coves({ func: fetch })` inside its init closure, so this records which
@@ -60,7 +67,7 @@ vi.mock('$env/dynamic/public', () => ({
 // Extra fields merged into every mocked getCommunity() response, so a test can
 // stand in an AppView that serves `name`/`origin`; reset per test.
 const mockCommunityFields = vi.hoisted(
-  () => ({}) as { name?: string; origin?: string },
+  () => ({}) as { name?: string; origin?: string; originUrl?: string },
 )
 
 // `$lib/api/coves/sort` is deliberately NOT mocked: `resolveFeedSort` is pure and
@@ -92,6 +99,11 @@ function sentinelFetch(): typeof globalThis.fetch {
   return vi.fn() as unknown as typeof globalThis.fetch
 }
 
+/** The page data's `moderators`, read without assuming the key exists. */
+function moderatorsOf(result: object): unknown {
+  return 'moderators' in result ? result.moderators : undefined
+}
+
 function feedResponse(community: string) {
   return {
     feed: [{ post: { rkey: `post-in-${community}` } }],
@@ -107,6 +119,11 @@ describe('community loader', () => {
     mockSettings.defaultSort = { sort: 'hot', timeframe: 'all' }
     delete mockCommunityFields.name
     delete mockCommunityFields.origin
+    delete mockCommunityFields.originUrl
+    mockCovesMethods.getModerators.mockReset()
+    mockCovesMethods.getProfile.mockReset()
+    mockLog.warn.mockReset()
+    mockLog.error.mockReset()
     // The cache is module-level state shared across tests.
     feeds.clear()
 
@@ -180,14 +197,17 @@ describe('community loader', () => {
     const secondFetch = sentinelFetch()
 
     await load(makeArgs('news.coves.social', '', firstFetch))
+    expect(clientFetchArgs).toContain(firstFetch)
+    clientFetchArgs.length = 0
     await load(makeArgs('linux.coves.social', '', secondFetch))
 
     // The cached Feed reruns an init closure, and that closure captures its
     // navigation's `fetch`. Without `setFetch` the stale first closure runs,
     // so the refetch would go out through a fetch belonging to a navigation
-    // SvelteKit has already torn down.
-    expect(clientFetchArgs.at(-1)).toBe(secondFetch)
-    expect(clientFetchArgs).toContain(firstFetch)
+    // SvelteKit has already torn down. Every client the second load builds
+    // (feed refetch and roster alike) must use the second fetch.
+    expect(clientFetchArgs).toContain(secondFetch)
+    expect(clientFetchArgs.filter((func) => func !== secondFetch)).toEqual([])
   })
 
   it('surfaces an XRPC 404 as a routable 404', async () => {
@@ -303,6 +323,105 @@ describe('community loader', () => {
       (await load(makeArgs('news.coves.social', '?sort=hot')))
         .matchesServerRender,
     ).toBe(true)
+  })
+
+  it('B7: reports the invitation marker from the query', async () => {
+    const marked = await load(makeArgs('tech', '?invitation=1'))
+    const unmarked = await load(makeArgs('tech'))
+
+    expect(marked.invitationMarker).toBe(true)
+    expect(unmarked.invitationMarker).toBe(false)
+  })
+
+  it('refetches the community when an invitation link follows a cached visit with the same feed params', async () => {
+    await load(makeArgs('tech'))
+    mockCovesMethods.getCommunity.mockResolvedValueOnce({
+      did: 'did:plc:tech',
+      handle: 'tech',
+      viewer: { invitation: { role: 'moderator' } },
+    })
+
+    const result = await load(makeArgs('tech', '?invitation=1'))
+
+    expect(mockCovesMethods.getCommunity).toHaveBeenCalledTimes(2)
+    expect(result.community).toMatchObject({
+      viewer: { invitation: { role: 'moderator' } },
+    })
+    expect(result.invitationMarker).toBe(true)
+  })
+
+  describe('moderator roster', () => {
+    beforeEach(() => {
+      mockCovesMethods.getModerators.mockResolvedValue({
+        community: 'did:plc:news.coves.social',
+        owner: {
+          subject: 'did:plc:alice',
+          role: 'owner',
+          createdAt: '2026-10-01T00:00:00.000Z',
+        },
+        moderators: [],
+      })
+      mockCovesMethods.getProfile.mockResolvedValue({
+        did: 'did:plc:alice',
+        handle: 'alice.local.coves.dev',
+        createdAt: '2026-01-01T00:00:00.000Z',
+      })
+    })
+
+    it.each([
+      {
+        community: 'a hosted community',
+        originUrl: undefined,
+        moderators: [
+          {
+            did: 'did:plc:alice',
+            role: 'owner',
+            handle: 'alice.local.coves.dev',
+          },
+        ],
+        readsModerators: true,
+      },
+      {
+        community: 'a bridged community',
+        originUrl: 'https://lemmy.world/c/news',
+        moderators: undefined,
+        readsModerators: false,
+      },
+    ])(
+      'for $community, returns moderators $moderators',
+      async ({ originUrl, moderators, readsModerators }) => {
+        if (originUrl) mockCommunityFields.originUrl = originUrl
+
+        const result = await load(makeArgs('news.coves.social'))
+
+        expect(moderatorsOf(result)).toEqual(moderators)
+        if (!readsModerators) {
+          expect(mockCovesMethods.getModerators).not.toHaveBeenCalled()
+        }
+      },
+    )
+
+    it('still renders the page when the roster read fails, logging only the error name', async () => {
+      const failure = new XrpcError(500, 'InternalServerError', 'secret-detail')
+      mockCovesMethods.getModerators.mockRejectedValue(failure)
+
+      const result = await load(makeArgs('news.coves.social'))
+
+      expect(result.community).toMatchObject({ handle: 'news.coves.social' })
+      expect(result.feed).toEqual(feedResponse('news.coves.social').feed)
+      expect(moderatorsOf(result)).toBeUndefined()
+      expect(mockLog.warn).toHaveBeenCalledWith(
+        '[community] moderators read failed',
+        undefined,
+        { errorName: 'InternalServerError' },
+      )
+      const logArguments = [
+        ...mockLog.warn.mock.calls,
+        ...mockLog.error.mock.calls,
+      ].flat()
+      expect(logArguments).not.toContain(failure)
+      expect(JSON.stringify(logArguments)).not.toContain('secret-detail')
+    })
   })
 
   describe('canonical URL redirect', () => {

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PostView } from '$lib/api/coves/types'
+  import type { AtUri, PostView } from '$lib/api/coves/types'
   import { type View, settings } from '$lib/app/state/settings.svelte'
   import { publishedToDate } from '$lib/ui/util/date'
   import type { ClassValue } from 'svelte/elements'
@@ -33,8 +33,13 @@
   import { t } from '$lib/app/state/i18n'
   import { communityDisplayName } from '$lib/feature/community/helpers'
   import { unavailablePosts } from './unavailable-posts.svelte'
-  import { openPostRestore } from './post-restore'
+  import type { PostRefreshResult, UnavailablePostResult } from './post-refresh'
+  import {
+    openTombstoneRestore,
+    tombstoneRestoreAuthority,
+  } from './post-restore'
   import PostRestoreMenu from './PostRestoreMenu.svelte'
+  import CommunityRemovalNotice from './CommunityRemovalNotice.svelte'
   import LabelAttribution from '$lib/feature/moderation/LabelAttribution.svelte'
 
   interface Props {
@@ -51,6 +56,11 @@
     /** Load this post's image first: it is likely the largest paint. */
     priority?: boolean
     onPostRefreshed?: (targetUri: string, refreshed: PostView) => void
+    /**
+     * A live post restored from its menu. The post page reads its thread
+     * again; without it the restore lands like any other refresh.
+     */
+    onPostRestored?: (targetUri: AtUri, restored: PostView) => void
   }
 
   let {
@@ -66,11 +76,12 @@
     navigation,
     priority = false,
     onPostRefreshed,
+    onPostRestored,
   }: Props = $props()
 
   let unavailable = $derived(unavailablePosts.get(post.uri))
   let unavailableDescriptionKey = $derived(
-    unavailable?.reason === 'moderated' &&
+    unavailable &&
       'localState' in unavailable &&
       unavailable.localState === 'RestoredAwaitingRefresh'
       ? 'moderation.adminAction.restore.reloadToSee'
@@ -83,23 +94,29 @@
     onPostRefreshed?.(targetUri, refreshed)
   }
 
+  // The tombstone offers whichever restore the viewer holds, or a choice of
+  // both authorities when both list it.
+  let tombstone = $derived(
+    unavailable?.reason === 'moderated' || unavailable?.reason === 'removed'
+      ? unavailable
+      : undefined,
+  )
+  let restoreAuthority = $derived(tombstoneRestoreAuthority(tombstone))
+
   function restorePost(): void {
     const uri = post.uri
-    const community =
-      unavailable?.reason === 'moderated' ? unavailable.community : undefined
-    openPostRestore(
-      uri,
-      (item) => {
-        if (item.kind === 'live') {
-          if (item.post.uri !== uri) return
-          unavailablePosts.delete(uri)
-          refreshPost(uri, item.post)
-        } else {
-          unavailablePosts.set(uri, item)
-        }
-      },
-      community,
-    )
+    const onRefreshed = (
+      item: PostRefreshResult | UnavailablePostResult,
+    ): void => {
+      if (item.kind === 'live') {
+        if (item.post.uri !== uri) return
+        unavailablePosts.delete(uri)
+        refreshPost(uri, item.post)
+      } else {
+        unavailablePosts.set(uri, item)
+      }
+    }
+    openTombstoneRestore(uri, onRefreshed, tombstone)
   }
 
   let tags = $derived(
@@ -225,7 +242,7 @@
           </p>
         {/if}
       </div>
-      {#if unavailable.reason === 'moderated' && unavailable.moderation?.includes('restore')}
+      {#if restoreAuthority}
         <PostRestoreMenu onRestore={restorePost} />
       {/if}
     </div>
@@ -288,6 +305,13 @@
         {/if}
         <LabelAttribution content={post} />
       </div>
+    {/if}
+    {#if post.communityRemoval}
+      <!-- Outside the sensitive wrapper: the author sees why even while concealed. -->
+      <CommunityRemovalNotice
+        removal={post.communityRemoval}
+        style="grid-area: removal;"
+      />
     {/if}
     <div id={sensitiveContentId} class="contents">
       {#if concealed && nativeImage}
@@ -435,6 +459,7 @@
         bind:post
         style="grid-area: actions;"
         onPostRefreshed={refreshPost}
+        {onPostRestored}
       />
     {/if}
   {/if}
@@ -470,7 +495,7 @@
 
   .list-type {
     display: grid;
-    grid-template-areas: 'meta media' 'title media' 'sensitive media' 'body media' 'embed embed' 'actions actions';
+    grid-template-areas: 'meta media' 'title media' 'sensitive media' 'removal media' 'body media' 'embed embed' 'actions actions';
     grid-template-columns: minmax(0, 1fr) auto;
     width: 100%;
     height: 100%;
@@ -478,21 +503,21 @@
 
   /* Swap media/item positions */
   .list-type.left-align {
-    grid-template-areas: 'media meta' 'media title' 'media sensitive' 'media body' 'embed embed' 'actions actions';
+    grid-template-areas: 'media meta' 'media title' 'media sensitive' 'media removal' 'media body' 'embed embed' 'actions actions';
     grid-template-columns: auto minmax(0, 1fr);
   }
 
   /* Has media on the right for all of them */
   @media (min-width: 480px) {
     .list-type.compact {
-      grid-template-areas: 'meta media' 'title media' 'sensitive media' 'body media' 'embed media' 'actions media';
+      grid-template-areas: 'meta media' 'title media' 'sensitive media' 'removal media' 'body media' 'embed media' 'actions media';
     }
   }
 
   /* Swap above again */
   @media (min-width: 480px) {
     .list-type.compact.left-align {
-      grid-template-areas: 'media meta' 'media title' 'media sensitive' 'media body' 'media embed' 'media actions';
+      grid-template-areas: 'media meta' 'media title' 'media sensitive' 'media removal' 'media body' 'media embed' 'media actions';
     }
   }
 

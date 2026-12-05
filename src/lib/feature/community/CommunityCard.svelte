@@ -9,6 +9,7 @@
   import SidebarButton from '$lib/ui/sidebar/SidebarButton.svelte'
   import {
     action,
+    Button,
     Expandable,
     Menu,
     MenuButton,
@@ -16,7 +17,7 @@
     Spinner,
     toast,
   } from '$lib/ui/kit'
-  import { Ellipsis, Flame, Settings } from '$lib/ui/kit/icon'
+  import { Ellipsis, Flame, Icon, Settings } from '$lib/ui/kit/icon'
   /**
    * Purge a community by DID.
    * Not yet available in the Coves API.
@@ -39,11 +40,14 @@
   import CommunityBlockMenuItem from './CommunityBlockMenuItem.svelte'
   import SubscribeButton from './SubscribeButton.svelte'
   import CommunityOriginLink from './CommunityOriginLink.svelte'
+  import CommunityModerators from './CommunityModerators.svelte'
+  import type { CommunityModeratorRow } from './moderators'
   import CommunitySoftwareLogo from './CommunitySoftwareLogo.svelte'
   import {
     communityDisplayName,
     communityMention,
     communityIdentifier,
+    canOpenModTools,
   } from './helpers'
 
   type HydratedCommunity = CovesCommunityView | CommunityViewDetailed
@@ -65,9 +69,10 @@
   interface Props {
     community: CommunityType | Promise<CommunityType>
     class?: string
+    moderators?: CommunityModeratorRow[]
   }
 
-  let { community, class: clazz = '' }: Props = $props()
+  let { community, class: clazz = '', moderators }: Props = $props()
 
   function hasDescription(c: CommunityType): c is CommunityViewDetailed {
     return 'description' in c && c.description !== undefined
@@ -113,12 +118,23 @@
     {#if isHydratedCommunity(community)}
       <SubscribeButton {community} variant="card" />
     {/if}
-    {#if isHydratedCommunity(community) && profile.isMod(community)}
-      <SidebarButton
+    {#if isHydratedCommunity(community) && canOpenModTools(community.viewer)}
+      <!-- A link out of the card, never the current page, so it skips
+           SidebarButton's selected state. -->
+      <Button
+        color="tertiary"
+        alignment="left"
+        rounding="xl"
+        weight="none"
+        shadow="none"
+        class="text-slate-600 hover:text-slate-900 dark:text-zinc-400 hover:dark:text-zinc-50"
         href="/c/{communityIdentifier(community)}/settings"
-        icon={Settings}
-        label={$t('routes.profile.edit')}
-      />
+      >
+        {#snippet prefix()}
+          <Icon src={Settings} size="18" />
+        {/snippet}
+        {$t('routes.community.settings.modTools')}
+      </Button>
     {/if}
     {#if profile.isAuthenticated && (hasKnownBlockState(community) || profile.isAdmin)}
       <Menu placement="bottom-start">
@@ -193,6 +209,8 @@
           formatted
         />
       </div>
+      <!-- Always mounted: a bridged community shows its notice with no rows. -->
+      <CommunityModerators community={hydrated} {moderators} />
     {/if}
 
     <EndPlaceholder size="xs" margin="sm">

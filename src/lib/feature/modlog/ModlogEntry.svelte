@@ -30,6 +30,7 @@
     RotateCcw,
     type IconSource,
   } from '$lib/ui/kit/icon'
+  import type { DID } from '$lib/types/atproto'
   import { formatRelativeDate } from '$lib/ui/util/RelativeDate.svelte'
   import {
     modlogReasonTextKey,
@@ -38,7 +39,11 @@
   } from './entry-text'
   import type { ModlogNames } from './names'
   import type { ModlogRestoreTarget } from './restore-target'
-  import { modlogSubjectAuthorDid, modlogSubjectView } from './subject'
+  import {
+    modlogEntryCommunityDid,
+    modlogSubjectAuthorDid,
+    modlogSubjectView,
+  } from './subject'
 
   let {
     action,
@@ -146,27 +151,70 @@
       admin?.privateSubject ?? (admin ? action.subject : undefined)
     return authored ? modlogSubjectAuthorDid(authored) : undefined
   })
-  // The whole sentence is one i18n string; split around the actor so the
-  // name can be emphasised without rendering the string as HTML.
-  const actorMarker = '\uE000'
-  let lineParts = $derived(
-    $t(
-      modlogVerbTextKey(action.action, subject?.kind ?? 'other', action.reason),
-      {
-        actor: actorMarker,
-      },
-    ).split(actorMarker),
+  let accountDid = $derived(subject?.accountDid)
+  // An account subject names no record; its community is the entry's own.
+  let sentenceCommunityDid = $derived(
+    accountDid ? modlogEntryCommunityDid(action) : undefined,
   )
+  // The whole sentence is one i18n string; split around the names so each
+  // can be a link without rendering the string as HTML.
+  const markers = {
+    actor: '\uE000',
+    account: '\uE001',
+    community: '\uE002',
+  } as const
+  type LinePart =
+    | { kind: 'text'; text: string }
+    | { kind: 'actor' }
+    | { kind: 'account'; did: DID }
+    | { kind: 'community'; did: DID }
+  let lineParts = $derived.by((): LinePart[] => {
+    const sentence = $t(
+      modlogVerbTextKey(
+        action.action,
+        subject?.kind ?? 'other',
+        action.reason,
+        {
+          ...(action.role === undefined ? {} : { role: action.role }),
+          community: sentenceCommunityDid !== undefined,
+        },
+      ),
+      markers,
+    )
+    return sentence.split(/([\uE000-\uE002])/).flatMap((piece): LinePart[] => {
+      if (piece === markers.actor) return [{ kind: 'actor' }]
+      if (piece === markers.account) {
+        return accountDid ? [{ kind: 'account', did: accountDid }] : []
+      }
+      if (piece === markers.community) {
+        return sentenceCommunityDid
+          ? [{ kind: 'community', did: sentenceCommunityDid }]
+          : []
+      }
+      return piece ? [{ kind: 'text', text: piece }] : []
+    })
+  })
+  // A community-scope entry with no actor is credited to its community, by
+  // name only: with the name unresolved it reads as server admin, never the
+  // community's raw DID.
+  let creditedDid = $derived.by((): DID | undefined => {
+    if (actorDid) return actorDid
+    const communityDid = modlogEntryCommunityDid(action)
+    return communityDid && names?.communityNames[communityDid]
+      ? communityDid
+      : undefined
+  })
   // A community's own removal taking effect here is acted by the community.
   let actorIsCommunity = $derived(
-    actorDid !== undefined && actorDid === action.scope.communityDid,
+    creditedDid !== undefined &&
+      (actorDid === undefined || actorDid === action.scope.communityDid),
   )
   let actorName = $derived(
-    !actorDid
+    !creditedDid
       ? $t('routes.modlog.serverAdmin')
       : actorIsCommunity
-        ? (names?.communityNames[actorDid] ?? actorDid)
-        : nameOf(actorDid),
+        ? (names?.communityNames[creditedDid] ?? creditedDid)
+        : nameOf(creditedDid),
   )
   let reasonKey = $derived(modlogReasonTextKey(action.reason))
 
@@ -290,7 +338,7 @@
       {$t(modlogWithheldTextKey(action.reason))}
     </span>
   {/if}
-  {#if subject}
+  {#if subject && subject.kind !== 'account'}
     <span class="text-[13px] text-slate-500 dark:text-zinc-400">
       {#if communityName}
         <span class="font-medium text-slate-700 dark:text-zinc-300">
@@ -326,21 +374,34 @@
         class="min-w-0 flex-1 text-[15px] leading-snug text-slate-600 dark:text-zinc-400"
       >
         {#each lineParts as part, index (index)}
-          {#if index > 0}{#if actorDid}<a
-                href={actorIsCommunity
-                  ? communityLink({ did: actorDid })
-                  : userLink({
-                      did: actorDid,
-                      handle: names?.actorHandles[actorDid],
-                    })}
-                class="font-semibold break-all hover:underline text-blue-600 dark:text-blue-400"
-              >
-                {actorName}
-              </a>{:else}<span
-                class="font-semibold break-all text-slate-900 dark:text-zinc-100"
-              >
-                {actorName}
-              </span>{/if}{/if}{part}
+          {#if part.kind === 'text'}{part.text}{:else if part.kind === 'account'}<a
+              href={userLink({
+                did: part.did,
+                handle: names?.actorHandles[part.did],
+              })}
+              class="font-semibold break-all hover:underline text-blue-600 dark:text-blue-400"
+            >
+              {nameOf(part.did)}
+            </a>{:else if part.kind === 'community'}<a
+              href={communityLink({ did: part.did })}
+              class="font-semibold break-all hover:underline text-blue-600 dark:text-blue-400"
+            >
+              {names?.communityNames[part.did] ?? part.did}
+            </a>{:else if creditedDid}<a
+              href={actorIsCommunity
+                ? communityLink({ did: creditedDid })
+                : userLink({
+                    did: creditedDid,
+                    handle: names?.actorHandles[creditedDid],
+                  })}
+              class="font-semibold break-all hover:underline text-blue-600 dark:text-blue-400"
+            >
+              {actorName}
+            </a>{:else}<span
+              class="font-semibold break-all text-slate-900 dark:text-zinc-100"
+            >
+              {actorName}
+            </span>{/if}
         {/each}
       </p>
       <span class="relative shrink-0">
@@ -367,7 +428,9 @@
       </span>
     </div>
 
-    {#if subject?.href}
+    {#if subject?.kind === 'account' && !hasPreview}
+      <!-- An account subject is named in the sentence. -->
+    {:else if subject?.href}
       <a
         href={subject.href}
         class="flex flex-col gap-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-[15px] transition-colors hover:border-slate-300 dark:border-zinc-800 dark:bg-zinc-900 dark:hover:border-zinc-700"
@@ -434,6 +497,9 @@
           >
             {action.labelValue}
           </span>
+        {/if}
+        {#if action.adminActing}
+          <span>{$t('routes.modlog.adminActing')}</span>
         {/if}
         {#if reasonKey}
           <span

@@ -1,3 +1,5 @@
+import type { ModlogSubjectKind } from './subject'
+
 /**
  * The system-only reason of the apply-removal/retract-removal pair the AppView
  * logs, with no actor, when a comment moves out of and back into a
@@ -5,15 +7,58 @@
  */
 const reasonSubjectMoved = 'social.coves.moderation.defs#reasonSubjectMoved'
 
+/** A role-specific sentence key segment, or `generic` for any other role. */
+function roleSegment(
+  role: string | undefined,
+  named: readonly string[],
+): string {
+  return role !== undefined && named.includes(role) ? role : 'generic'
+}
+
 /**
  * The "{{actor}} <verb> a <kind>" sentence for an entry. A system
  * subject-moved entry has no actor, so its sentence has no `{{actor}}`.
+ * Account and roster sentences also carry `{{account}}`, and `{{community}}`
+ * when `community` is true (the entry names its community).
  */
 export function modlogVerbTextKey(
   action: string,
-  kind: 'post' | 'comment' | 'other',
+  kind: ModlogSubjectKind,
   reason?: string,
+  context: { role?: string; community: boolean } = { community: false },
 ): string {
+  switch (action) {
+    case 'grant-role':
+      return context.community
+        ? `routes.modlog.verb.grantRole.${roleSegment(context.role, ['moderator', 'owner'])}`
+        : 'routes.modlog.verb.unknown'
+    case 'remove-role':
+      return context.community
+        ? `routes.modlog.verb.removeRole.${roleSegment(context.role, ['moderator', 'owner'])}`
+        : 'routes.modlog.verb.unknown'
+    case 'transfer-ownership':
+      // The role is the one given to the new owner.
+      return context.community
+        ? `routes.modlog.verb.transferOwnership.${roleSegment(context.role, ['owner'])}`
+        : 'routes.modlog.verb.unknown'
+  }
+  if (kind === 'account') {
+    // A community-scope removal of an account is a ban from that community.
+    // An instance-scope `at://<did>` subject may be an account or a community
+    // (the public log carries no subject kind), so it gets neutral wording.
+    switch (action) {
+      case 'remove':
+        return context.community
+          ? 'routes.modlog.verb.ban'
+          : 'routes.modlog.verb.remove.account'
+      case 'restore':
+        return context.community
+          ? 'routes.modlog.verb.unban'
+          : 'routes.modlog.verb.restore.account'
+      default:
+        return 'routes.modlog.verb.unknown'
+    }
+  }
   switch (action) {
     case 'apply-removal':
       return reason === reasonSubjectMoved

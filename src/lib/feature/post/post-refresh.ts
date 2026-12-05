@@ -1,5 +1,6 @@
 import type { CovesClient } from '$lib/api/coves/client'
 import type {
+  CommunityModerationActionToken,
   CommunityRef,
   ModerationActionToken,
   PostView,
@@ -15,8 +16,14 @@ export type PostRefreshResult =
       reason: 'moderated'
       community?: CommunityRef
       moderation: ModerationActionToken[]
+      communityModeration?: CommunityModerationActionToken[]
     }
-  | { kind: 'unavailable'; reason: 'removed' | 'blocked' | 'notFound' }
+  | {
+      kind: 'unavailable'
+      reason: 'removed'
+      communityModeration?: CommunityModerationActionToken[]
+    }
+  | { kind: 'unavailable'; reason: 'blocked' | 'notFound' }
 
 export type UnavailablePostResult =
   | Extract<PostRefreshResult, { kind: 'unavailable' }>
@@ -26,6 +33,13 @@ export type UnavailablePostResult =
       community?: CommunityRef
       localState: 'RestoredAwaitingRefresh'
       moderation?: never
+      communityModeration?: never
+    }
+  | {
+      kind: 'unavailable'
+      reason: 'removed'
+      localState: 'RestoredAwaitingRefresh'
+      communityModeration?: never
     }
 
 export function createPostRefresh(
@@ -40,11 +54,23 @@ export function createPostRefresh(
     }
     if (isHydratedPost(post)) return { kind: 'live', post }
     if (isModeratedPost(post)) {
+      const communityTokens = post.viewer?.communityModeration
       return {
         kind: 'unavailable',
         reason: 'moderated',
         ...(post.community ? { community: post.community } : {}),
         moderation: post.viewer?.moderation ?? [],
+        ...(communityTokens?.length
+          ? { communityModeration: communityTokens }
+          : {}),
+      }
+    }
+    if ('removed' in post) {
+      const tokens = post.viewer?.communityModeration
+      return {
+        kind: 'unavailable',
+        reason: 'removed',
+        ...(tokens?.length ? { communityModeration: tokens } : {}),
       }
     }
     const reason = unavailablePostKind(post)

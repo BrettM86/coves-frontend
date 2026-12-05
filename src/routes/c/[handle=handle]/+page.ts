@@ -6,7 +6,8 @@ import { error, redirect } from '@sveltejs/kit'
 import { resolveFeedSort } from '$lib/api/coves/sort'
 import type { Handle } from '$lib/types/atproto'
 import CommunityCard from '$lib/feature/community/CommunityCard.svelte'
-import { feed } from '$lib/feature/feeds/feed.svelte'
+import { loadCommunityModerators } from '$lib/feature/community/moderators'
+import { feed, feeds } from '$lib/feature/feeds/feed.svelte'
 import {
   canonicalCommunityParam,
   encodeCommunityParam,
@@ -40,6 +41,12 @@ export async function load({ params, fetch, url, route }) {
   const matchesServerRender =
     mapped.sort === serverMapped.sort &&
     mapped.timeframe === serverMapped.timeframe
+
+  // An invitation link must show the invitation as it stands now. The cache
+  // would otherwise replay a community read from before the invitation was
+  // sent, or after it was answered, whenever the feed params are unchanged.
+  const invitationMarker = url.searchParams.has('invitation')
+  if (invitationMarker) feeds.delete(route.id)
 
   let feedData
   try {
@@ -128,9 +135,18 @@ export async function load({ params, fetch, url, route }) {
     redirect(302, `/c/${encodeCommunityParam(canonical)}${url.search}`)
   }
 
+  // Read per navigation from the returned community, never inside the cached
+  // feed callback, so a cached feed cannot carry another community's roster.
+  const moderators = await loadCommunityModerators(
+    coves({ func: fetch }),
+    feedData.community,
+  )
+
   return {
     ...feedData,
+    moderators,
     matchesServerRender,
+    invitationMarker,
     loadFeed: async (params: FeedPaginationParams) => {
       const response = await coves({ func: fetch }).getCommunityFeed({
         ...params,
@@ -143,6 +159,7 @@ export async function load({ params, fetch, url, route }) {
         component: CommunityCard,
         props: {
           community: feedData?.community,
+          moderators,
         },
       },
     },

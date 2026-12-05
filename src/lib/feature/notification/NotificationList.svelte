@@ -9,6 +9,8 @@
     type NotificationList,
     type NotificationListSnapshot,
   } from './list.svelte'
+  import CommunityInvitationRow from './CommunityInvitationRow.svelte'
+  import CommunityReportRow from './CommunityReportRow.svelte'
   import ReplyCard from './ReplyCard.svelte'
   import ModerationOutcomeRow from './ModerationOutcomeRow.svelte'
   import { notificationListReturn } from './return.svelte'
@@ -149,7 +151,11 @@
       {#each list.rows as row (notificationIdentity(row))}
         {@const identity = notificationIdentity(row)}
         <li>
-          {#if row.reason === 'upvote'}
+          {#if row.reason === 'communityInvitation'}
+            <CommunityInvitationRow {row} />
+          {:else if row.reason === 'communityReport'}
+            <CommunityReportRow {row} />
+          {:else if row.reason === 'upvote'}
             <UpvoteRow
               {row}
               revealed={list.isRevealed(identity)}

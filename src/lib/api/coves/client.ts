@@ -1,4 +1,5 @@
 import { XrpcClient } from './xrpc'
+import type { DID } from '$lib/types/atproto'
 import type {
   DenyAppealInput,
   DenyAppealOutput,
@@ -12,6 +13,30 @@ import type {
   LabelContentInput,
   ModerationMutationResult,
   RemoveContentInput,
+  CommunityBanAccountInput,
+  CommunityUnbanAccountInput,
+  CommunityRemoveModeratorInput,
+  CommunityResignModeratorInput,
+  CommunityRosterMutationOutput,
+  CommunityInvitationInput,
+  CommunityInvitationOutput,
+  CommunityListInvitationsOutput,
+  ListViewerInvitationsOutput,
+  CommunityInvitationAnswerInput,
+  DeclineInvitationOutput,
+  ListBansOutput,
+  ListBansParams,
+  ListReportsOutput,
+  ListReportsParams,
+  DismissReportsInput,
+  DismissReportsOutput,
+  CommunityContentMutationOutput,
+  CommunityModerationState,
+  CommunityRemoveCommentInput,
+  CommunityRemovePostInput,
+  CommunityRestoreCommentInput,
+  CommunityRestorePostInput,
+  GetCommunityStateParams,
   RestoreContentInput,
   RetractContentLabelInput,
   BlockCommunityInput,
@@ -25,6 +50,8 @@ import type {
   CreateCommentOutput,
   CreateCommunityInput,
   CreateCommunityResponse,
+  UpdateCommunityInput,
+  UpdateCommunityOutput,
   CreatePostInput,
   CreatePostOutput,
   CreateVoteInput,
@@ -71,6 +98,10 @@ import type {
   ListAdminActionsParams,
   ListAdminActionsOutput,
   ViewerAuthority,
+  ActorRoles,
+  GetActorRolesParams,
+  CommunityModeratorsOutput,
+  GetModeratorsParams,
   UploadImageOutput,
   NotificationPreferences,
   PutNotificationPreferencesInput,
@@ -103,10 +134,13 @@ export const NSID = {
   unblockUser: 'social.coves.actor.unblockUser',
   getBlockedUsers: 'social.coves.actor.getBlockedUsers',
   getCommunity: 'social.coves.community.get',
+  getActorRoles: 'social.coves.community.getActorRoles',
+  getModerators: 'social.coves.community.getModerators',
   resolveHandle: 'com.atproto.identity.resolveHandle',
   listCommunities: 'social.coves.community.list',
   searchCommunities: 'social.coves.community.search',
   createCommunity: 'social.coves.community.create',
+  updateCommunity: 'social.coves.community.update',
   subscribe: 'social.coves.community.subscribe',
   unsubscribe: 'social.coves.community.unsubscribe',
   blockCommunity: 'social.coves.community.blockCommunity',
@@ -123,6 +157,24 @@ export const NSID = {
   labelContent: 'social.coves.moderation.labelContent',
   createReport: 'com.atproto.moderation.createReport',
   retractContentLabel: 'social.coves.moderation.retractContentLabel',
+  getCommunityState: 'social.coves.moderation.getCommunityState',
+  removeComment: 'social.coves.community.removeComment',
+  restoreComment: 'social.coves.community.restoreComment',
+  removePost: 'social.coves.community.removePost',
+  restorePost: 'social.coves.community.restorePost',
+  banAccount: 'social.coves.community.banAccount',
+  unbanAccount: 'social.coves.community.unbanAccount',
+  removeModerator: 'social.coves.community.removeModerator',
+  resignModerator: 'social.coves.community.resignModerator',
+  inviteModerator: 'social.coves.community.inviteModerator',
+  offerOwnership: 'social.coves.community.offerOwnership',
+  listInvitations: 'social.coves.community.listInvitations',
+  listViewerInvitations: 'social.coves.community.listViewerInvitations',
+  acceptInvitation: 'social.coves.community.acceptInvitation',
+  declineInvitation: 'social.coves.community.declineInvitation',
+  listBans: 'social.coves.community.listBans',
+  listReports: 'social.coves.community.listReports',
+  dismissReports: 'social.coves.community.dismissReports',
   listAppeals: 'social.coves.moderation.listAppeals',
   denyAppeal: 'social.coves.moderation.denyAppeal',
   listActions: 'social.coves.moderation.listActions',
@@ -211,6 +263,16 @@ export class CovesClient {
     return this.xrpc.query(NSID.getViewerAuthority)
   }
 
+  getActorRoles(params: GetActorRolesParams): Promise<ActorRoles> {
+    return this.xrpc.query(NSID.getActorRoles, params)
+  }
+
+  getModerators(
+    params: GetModeratorsParams,
+  ): Promise<CommunityModeratorsOutput> {
+    return this.xrpc.query(NSID.getModerators, params)
+  }
+
   getBlueskyProfileImport(): Promise<GetBlueskyProfileImportOutput> {
     return this.xrpc.query(NSID.getBlueskyProfileImport)
   }
@@ -274,6 +336,10 @@ export class CovesClient {
     input: CreateCommunityInput,
   ): Promise<CreateCommunityResponse> {
     return this.xrpc.procedure(NSID.createCommunity, input)
+  }
+
+  updateCommunity(input: UpdateCommunityInput): Promise<UpdateCommunityOutput> {
+    return this.xrpc.procedure(NSID.updateCommunity, input)
   }
 
   subscribe(input: SubscribeCommunityInput): Promise<SubscribeCommunityOutput> {
@@ -365,6 +431,106 @@ export class CovesClient {
 
   removeContent(input: RemoveContentInput): Promise<ModerationMutationResult> {
     return this.xrpc.procedure(NSID.removeContent, input)
+  }
+
+  getCommunityState(
+    params: GetCommunityStateParams,
+  ): Promise<CommunityModerationState> {
+    return this.xrpc.query(NSID.getCommunityState, params)
+  }
+
+  removeComment(
+    input: CommunityRemoveCommentInput,
+  ): Promise<CommunityContentMutationOutput> {
+    return this.xrpc.procedure(NSID.removeComment, input)
+  }
+
+  restoreComment(
+    input: CommunityRestoreCommentInput,
+  ): Promise<CommunityContentMutationOutput> {
+    return this.xrpc.procedure(NSID.restoreComment, input)
+  }
+
+  removePost(
+    input: CommunityRemovePostInput,
+  ): Promise<CommunityContentMutationOutput> {
+    return this.xrpc.procedure(NSID.removePost, input)
+  }
+
+  restorePost(
+    input: CommunityRestorePostInput,
+  ): Promise<CommunityContentMutationOutput> {
+    return this.xrpc.procedure(NSID.restorePost, input)
+  }
+
+  banAccount(
+    input: CommunityBanAccountInput,
+  ): Promise<CommunityContentMutationOutput> {
+    return this.xrpc.procedure(NSID.banAccount, input)
+  }
+
+  unbanAccount(
+    input: CommunityUnbanAccountInput,
+  ): Promise<CommunityContentMutationOutput> {
+    return this.xrpc.procedure(NSID.unbanAccount, input)
+  }
+
+  removeModerator(
+    input: CommunityRemoveModeratorInput,
+  ): Promise<CommunityRosterMutationOutput> {
+    return this.xrpc.procedure(NSID.removeModerator, input)
+  }
+
+  resignModerator(
+    input: CommunityResignModeratorInput,
+  ): Promise<CommunityRosterMutationOutput> {
+    return this.xrpc.procedure(NSID.resignModerator, input)
+  }
+
+  inviteModerator(
+    input: CommunityInvitationInput,
+  ): Promise<CommunityInvitationOutput> {
+    return this.xrpc.procedure(NSID.inviteModerator, input)
+  }
+
+  offerOwnership(
+    input: CommunityInvitationInput,
+  ): Promise<CommunityInvitationOutput> {
+    return this.xrpc.procedure(NSID.offerOwnership, input)
+  }
+
+  listInvitations(params: {
+    community: DID
+  }): Promise<CommunityListInvitationsOutput> {
+    return this.xrpc.query(NSID.listInvitations, params)
+  }
+
+  listViewerInvitations(): Promise<ListViewerInvitationsOutput> {
+    return this.xrpc.query(NSID.listViewerInvitations)
+  }
+
+  acceptInvitation(
+    input: CommunityInvitationAnswerInput,
+  ): Promise<CommunityRosterMutationOutput> {
+    return this.xrpc.procedure(NSID.acceptInvitation, input)
+  }
+
+  declineInvitation(
+    input: CommunityInvitationAnswerInput,
+  ): Promise<DeclineInvitationOutput> {
+    return this.xrpc.procedure(NSID.declineInvitation, input)
+  }
+
+  listBans(params: ListBansParams): Promise<ListBansOutput> {
+    return this.xrpc.query(NSID.listBans, params)
+  }
+
+  listReports(params: ListReportsParams): Promise<ListReportsOutput> {
+    return this.xrpc.query(NSID.listReports, params)
+  }
+
+  dismissReports(input: DismissReportsInput): Promise<DismissReportsOutput> {
+    return this.xrpc.procedure(NSID.dismissReports, input)
   }
 
   createReport(input: CreateReportInput): Promise<CreateReportOutput> {

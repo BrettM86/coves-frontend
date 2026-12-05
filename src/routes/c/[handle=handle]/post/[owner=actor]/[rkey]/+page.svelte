@@ -2,7 +2,7 @@
   import { goto, replaceState } from '$app/navigation'
   import { page } from '$app/state'
   import { coves } from '$lib/api/client.svelte'
-  import type { PostView } from '$lib/api/coves/types'
+  import type { AtUri, PostView } from '$lib/api/coves/types'
   import { profile } from '$lib/app/state/auth.svelte'
   import { communityProfileAtUri, didAtUri } from '$lib/app/util/at-uri'
   import { errorMessage } from '$lib/app/util/error'
@@ -12,7 +12,11 @@
   import CommentProvider from '$lib/feature/comment/CommentProvider.svelte'
   import { Post } from '$lib/feature/post'
   import { postLink, postTextFallback } from '$lib/feature/post/helpers'
-  import { openPostRestore } from '$lib/feature/post/post-restore'
+  import { openTombstoneRestore } from '$lib/feature/post/post-restore'
+  import type {
+    PostRefreshResult,
+    UnavailablePostResult,
+  } from '$lib/feature/post/post-refresh'
   import { freshPostImageUrls } from '$lib/feature/post/fresh-post'
   import { revokeLocalImageUrl } from '$lib/feature/image-upload/local-image-urls'
   import { previewText } from '$lib/feature/richtext/preview-text'
@@ -63,6 +67,10 @@
           removed.reason === 'moderated' ? removed.community : undefined,
         moderation:
           removed.reason === 'moderated' ? removed.moderation : undefined,
+        communityModeration:
+          removed.reason === 'moderated' || removed.reason === 'removed'
+            ? removed.communityModeration
+            : undefined,
         localState: 'localState' in removed ? removed.localState : undefined,
       }
     if (lateUnavailable?.postUnavailable)
@@ -75,6 +83,7 @@
         kind: value.unavailable,
         community: value.community,
         moderation: value.moderation,
+        communityModeration: value.communityModeration,
       }
     return undefined
   })
@@ -84,49 +93,57 @@
     if (value?.post?.uri === targetUri && refreshed.uri === targetUri)
       value.post = refreshed
   }
+  /** Shows a restored post with its thread read again. */
+  function showRestoredPost(uri: AtUri, restored: PostView): void {
+    // The modal outlives a same-route navigation, which reuses this page for
+    // another post; a late result must not overwrite that post.
+    const value = data.data.value
+    if (value?.params.postUri !== uri) {
+      // The restored post is live again wherever else it shows.
+      if (restored.uri === uri) unavailablePosts.delete(uri)
+      log.warn('[post] Dropped a restore result for a post no longer shown')
+      return
+    }
+    if (restored.uri !== uri) return
+    // Later reloads and re-probes read these params, so they name the
+    // restored URI, not a guessed collection.
+    const params = {
+      ...value.params,
+      comments: { ...value.params.comments, post: uri },
+    }
+    const comments = coves()
+      .getComments(params.comments)
+      .catch((err: unknown): UnavailableThread => {
+        // The root went again since the re-read: a page state, as in the
+        // loader, not a failure to retry.
+        if (isThreadRootGoneError(err)) return { unavailable: true }
+        throw err
+      })
+    // The page's await block owns the rejection; observe it as well when
+    // navigation unmounts this page before the request settles.
+    void comments.catch(() => undefined)
+    unavailablePosts.delete(uri)
+    lateUnavailable = undefined
+    data.data.value = { post: restored, comments, params }
+  }
+
   function restorePost(): void {
     const uri = data.data.value?.params.postUri
     if (!uri) return
-    const community = displayUnavailable?.community
-    openPostRestore(
-      uri,
-      (item) => {
-        // The modal outlives a same-route navigation, which reuses this page
-        // for another post; a late result must not overwrite that post.
-        const value = data.data.value
-        if (value?.params.postUri !== uri) {
-          // The restored post is live again wherever else it shows.
-          if (item.kind === 'live' && item.post.uri === uri)
-            unavailablePosts.delete(uri)
-          log.warn('[post] Dropped a restore result for a post no longer shown')
-          return
-        }
-        if (item.kind === 'unavailable') unavailablePosts.set(uri, item)
-        else if (item.post.uri === uri) {
-          // Later reloads and re-probes read these params, so they name the
-          // restored URI, not a guessed collection.
-          const params = {
-            ...value.params,
-            comments: { ...value.params.comments, post: uri },
-          }
-          const comments = coves()
-            .getComments(params.comments)
-            .catch((err: unknown): UnavailableThread => {
-              // The root went again since the re-read: a page state, as in
-              // the loader, not a failure to retry.
-              if (isThreadRootGoneError(err)) return { unavailable: true }
-              throw err
-            })
-          // The page's await block owns the rejection; observe it as well when
-          // navigation unmounts this page before the request settles.
-          void comments.catch(() => undefined)
-          unavailablePosts.delete(uri)
-          lateUnavailable = undefined
-          data.data.value = { post: item.post, comments, params }
-        }
-      },
-      community,
-    )
+    const onRefreshed = (
+      item: PostRefreshResult | UnavailablePostResult,
+    ): void => {
+      if (item.kind === 'live') {
+        showRestoredPost(uri, item.post)
+        return
+      }
+      if (data.data.value?.params.postUri !== uri) {
+        log.warn('[post] Dropped a restore result for a post no longer shown')
+        return
+      }
+      unavailablePosts.set(uri, item)
+    }
+    openTombstoneRestore(uri, onRefreshed, displayUnavailable)
   }
   $effect(() => {
     const commentsPromise = data.data.value?.comments
@@ -425,6 +442,7 @@
       kind={displayUnavailable.kind}
       community={displayUnavailable.community}
       moderation={displayUnavailable.moderation}
+      communityModeration={displayUnavailable.communityModeration}
       localState={displayUnavailable.localState}
       onRestore={restorePost}
     />
@@ -440,6 +458,7 @@
         expandBody
         navigation={backNavigation}
         onPostRefreshed={refreshPagePost}
+        onPostRestored={showRestoredPost}
       />
     </Material>
 

@@ -770,3 +770,19 @@ export function createRetractSubmission<Item>(dependencies: {
     },
   )
 }
+
+/** The i18n key of the admin action dialog title for `mode`. */
+export function adminActionTitle(
+  mode: 'remove' | 'label' | 'restore' | 'retract',
+  kind: 'post' | 'comment',
+): string {
+  switch (mode) {
+    case 'restore':
+      return 'moderation.adminAction.restore.title'
+    case 'retract':
+    case 'label':
+      return `moderation.adminAction.${mode}.${kind === 'comment' ? 'commentTitle' : 'title'}`
+    case 'remove':
+      return 'moderation.adminAction.title'
+  }
+}

@@ -1,10 +1,11 @@
 import {
   parseAtUri,
   type AtUri,
+  type ModerationActionView,
   type ModerationSubjectRef,
 } from '$lib/api/coves/types'
 import { log } from '$lib/app/util/log'
-import type { DID } from '$lib/types/atproto'
+import { isValidDID, type DID } from '$lib/types/atproto'
 import {
   LEGACY_POST_COLLECTION,
   POST_COLLECTION,
@@ -13,17 +14,30 @@ import {
 
 const COMMENT_COLLECTION = 'social.coves.community.comment'
 
-export type ModlogSubjectKind = 'post' | 'comment' | 'other'
+export type ModlogSubjectKind = 'post' | 'comment' | 'account' | 'other'
 
 export interface ModlogSubjectView {
   kind: ModlogSubjectKind
   communityDid?: DID
+  /** The account an `account` subject names. */
+  accountDid?: DID
   href?: string
+}
+
+/** The account DID of an `at://<did>` subject URI, which names no record. */
+function accountSubjectDid(uri: AtUri): DID | undefined {
+  // Untrusted response data: the URI may be missing.
+  if (typeof uri !== 'string') return undefined
+  const authority = uri.match(/^at:\/\/([^/]+)$/)?.[1]
+  return authority && isValidDID(authority) ? authority : undefined
 }
 
 export function modlogSubjectView(
   subject: ModerationSubjectRef,
 ): ModlogSubjectView {
+  const accountDid = accountSubjectDid(subject.uri)
+  if (accountDid) return { kind: 'account', accountDid }
+
   let collection: string
   try {
     collection = parseAtUri(subject.uri).collection
@@ -62,6 +76,19 @@ export function modlogSubjectView(
       community: { did: subject.communityDid, name: '' },
     }),
   }
+}
+
+/**
+ * The community an entry on an account subject belongs to. The account
+ * subject names no record, so the community comes from the action's scope; a
+ * community-scope action is authored by its community. An instance-scope
+ * entry has no community.
+ */
+export function modlogEntryCommunityDid(
+  action: Pick<ModerationActionView, 'scope' | 'authorityDid'>,
+): DID | undefined {
+  if (action.scope.kind !== 'community') return undefined
+  return action.scope.communityDid ?? action.authorityDid
 }
 
 /**

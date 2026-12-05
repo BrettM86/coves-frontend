@@ -19,6 +19,7 @@
 
 <script lang="ts">
   import type {
+    CommunityModerationActionToken,
     CommunityRef,
     ModerationActionToken,
   } from '$lib/api/coves/types'
@@ -28,17 +29,32 @@
   import { Material } from '$lib/ui/kit'
   import { Ban } from '$lib/ui/kit/icon'
   import PostRestoreMenu from './PostRestoreMenu.svelte'
+  import { tombstoneRestoreAuthority } from './post-restore'
 
   interface Props {
     kind: PostUnavailableKind
     /** The post's community, when the backend names it (moderated posts). */
     community?: CommunityRef
     moderation?: ModerationActionToken[]
+    communityModeration?: CommunityModerationActionToken[]
     onRestore?: () => void
     localState?: 'RestoredAwaitingRefresh'
   }
 
-  let { kind, community, moderation, onRestore, localState }: Props = $props()
+  let {
+    kind,
+    community,
+    moderation,
+    communityModeration,
+    onRestore,
+    localState,
+  }: Props = $props()
+  let canRestore = $derived(
+    !!onRestore &&
+      (kind === 'moderated' || kind === 'removed') &&
+      tombstoneRestoreAuthority({ moderation, communityModeration }) !==
+        undefined,
+  )
   let titleKey = $derived(unavailableTitleKey(kind, localState))
   let descriptionKey = $derived(
     localState === 'RestoredAwaitingRefresh'
@@ -49,7 +65,7 @@
 
 <!-- A tombstone: never the author, whose identity the withheld post hides. -->
 <Material padding="lg" rounding="2xl" class="py-12">
-  {#if moderation?.includes('restore') && onRestore}
+  {#if canRestore && onRestore}
     <div class="flex justify-end">
       <PostRestoreMenu {onRestore} />
     </div>

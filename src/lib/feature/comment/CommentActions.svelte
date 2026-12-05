@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { CommentView } from '$lib/api/coves/types'
+  import type { CommentView, ModerationView } from '$lib/api/coves/types'
   import { coves } from '$lib/api/client.svelte'
   import { profile } from '$lib/app/state/auth.svelte'
   import { isExpiredSessionError } from '$lib/app/util/session-expired-error'
@@ -7,15 +7,23 @@
   import { settings } from '$lib/app/state/settings.svelte'
   import {
     openAdminAction,
+    openAuthorityChoice,
+    openCommunityAction,
     report,
   } from '$lib/feature/moderation/moderation.svelte'
   import type {
+    AdminActionRequest,
+    CommunityActionRequest,
+    CommunityBanRequest,
+    CommunitySettledOutcome,
     LabelSettledOutcome,
     RemovalSettledOutcome,
     RestoreSettledOutcome,
   } from '$lib/feature/moderation/moderation.svelte'
   import { feeds } from '$lib/feature/feeds/feed.svelte'
+  import { userLabel } from '$lib/feature/user/helpers'
   import { commentLink, type PostLinkRef } from '$lib/feature/post'
+  import type { DID } from '$lib/types/atproto'
   import {
     action,
     Button,
@@ -34,6 +42,7 @@
     Tag,
     Trash2,
     Undo2,
+    UserRoundMinus,
   } from '$lib/ui/kit/icon'
   import {
     deletedContentPlaceholder,
@@ -41,6 +50,7 @@
     type NormalizedCommentView,
   } from './comments.svelte'
   import { createCommentRefresh } from './comment-refresh'
+  import { rereadWhileCommunityRecordLags } from '$lib/feature/moderation/community-record-catch-up'
   import {
     EMPTY_COMMENT_STATS,
     EMPTY_COMMENT_VIEWER,
@@ -82,6 +92,30 @@
   )
   let canRetractLabel = $derived(
     comment.viewer?.moderation?.includes('retract-label') ?? false,
+  )
+  let canCommunityRemove = $derived(
+    comment.viewer?.communityModeration?.includes('remove') ?? false,
+  )
+  let canCommunityRestore = $derived(
+    comment.viewer?.communityModeration?.includes('restore') ?? false,
+  )
+  let canBanAuthor = $derived(
+    !!comment.author &&
+      (comment.viewer?.communityModeration?.includes('ban-author') ?? false),
+  )
+  // An action both authorities list is one menu item that asks which to act as.
+  let chooseRemove = $derived(canRemove && canCommunityRemove)
+  let chooseRestore = $derived(canRestore && canCommunityRestore)
+  let showAdminSection = $derived(
+    (canRemove && !chooseRemove) ||
+      (canRestore && !chooseRestore) ||
+      canLabel ||
+      canRetractLabel,
+  )
+  let showCommunitySection = $derived(
+    (canCommunityRemove && !chooseRemove) ||
+      (canCommunityRestore && !chooseRestore) ||
+      canBanAuthor,
   )
 
   async function deleteComment(): Promise<void> {
@@ -134,7 +168,40 @@
     }
   }
 
-  function removeComment(): void {
+  // The removed placeholder shown when the re-read after a removal failed.
+  function locallyRemoved(
+    target: CommentView,
+    moderation: ModerationView,
+    viewer: CommentView['viewer'],
+  ): CommentView {
+    return {
+      ...target,
+      record: null,
+      embed: undefined,
+      isDeleted: true,
+      deletionReason: 'moderator',
+      moderation,
+      viewer,
+    }
+  }
+
+  // The "reload to see it" row shown when the re-read after a restore failed.
+  function locallyRestored(
+    target: CommentView,
+    moderation: ModerationView | undefined,
+    viewer: CommentView['viewer'],
+  ): NormalizedCommentView {
+    // The tombstone's author is the real DID; drop it until a re-read.
+    return {
+      ...normalizeCommentView(target),
+      author: undefined,
+      localState: 'RestoredAwaitingRefresh',
+      moderation,
+      viewer,
+    }
+  }
+
+  function adminRemoveRequest(): AdminActionRequest<CommentView> {
     const target = comment
     const onRefreshed = refreshedComment(target)
     const onSettled = (outcome: RemovalSettledOutcome<CommentView>): void => {
@@ -142,15 +209,12 @@
       // revisit shows the removal.
       feeds.clear()
       if (outcome.code === 'AppliedRefreshFailed') {
-        onRefreshed({
-          ...target,
-          record: null,
-          embed: undefined,
-          isDeleted: true,
-          deletionReason: 'moderator',
-          moderation: outcome.state.moderation,
-          viewer: { ...target.viewer, moderation: [] },
-        })
+        onRefreshed(
+          locallyRemoved(target, outcome.state.moderation, {
+            ...target.viewer,
+            moderation: [],
+          }),
+        )
       } else {
         onRefreshed(outcome.item)
       }
@@ -165,7 +229,7 @@
         content: $t(`moderation.adminAction.remove.comment.${message}`),
       })
     }
-    openAdminAction({
+    return {
       subject: { kind: 'comment', uri: target.uri, cid: target.cid },
       mode: 'remove',
       refresh: createCommentRefresh(coves(), target.post.uri),
@@ -176,7 +240,17 @@
       }),
       onRefreshed,
       onSettled,
-    })
+    }
+  }
+
+  // A re-read placeholder still removed by the community: the admin restore
+  // result reports `clear` even then, so only the re-read can tell.
+  function stillRemovedByCommunity(item: CommentView): boolean {
+    return (
+      item.isDeleted === true &&
+      item.deletionReason === 'moderator' &&
+      (item.viewer?.communityModeration?.includes('restore') ?? false)
+    )
   }
 
   function changeCommentLabel(mode: 'label' | 'retract'): void {
@@ -236,7 +310,7 @@
     )
   }
 
-  function restoreComment(): void {
+  function adminRestoreRequest(): AdminActionRequest<CommentView> {
     const target = comment
     const onRefreshed = refreshedComment(target)
     const onSettled = (outcome: RestoreSettledOutcome<CommentView>): void => {
@@ -247,6 +321,17 @@
         case 'Applied':
         case 'Unchanged':
           onRefreshed(outcome.item)
+          if (outcome.item.isDeleted) {
+            toast({
+              type: 'warning',
+              content: $t(
+                stillRemovedByCommunity(outcome.item)
+                  ? 'moderation.authorityChoice.stillRemoved.byCommunity'
+                  : 'moderation.adminAction.restore.comment.stillUnavailable',
+              ),
+            })
+            break
+          }
           toast({
             type: 'success',
             content: $t(
@@ -277,21 +362,18 @@
           toast({
             type: 'warning',
             content: $t(
-              'moderation.adminAction.restore.comment.stillUnavailable',
+              outcome.item && stillRemovedByCommunity(outcome.item)
+                ? 'moderation.authorityChoice.stillRemoved.byCommunity'
+                : 'moderation.adminAction.restore.comment.stillUnavailable',
             ),
           })
           break
         case 'AppliedRefreshFailed':
           if (comment.uri === target.uri) {
-            // The tombstone's author is the real DID; drop it until a re-read.
-            const restored: NormalizedCommentView = {
-              ...normalizeCommentView(target),
-              author: undefined,
-              localState: 'RestoredAwaitingRefresh',
-              moderation: outcome.state.moderation,
-              viewer: { ...target.viewer, moderation: [] },
-            }
-            comment = restored
+            comment = locallyRestored(target, outcome.state.moderation, {
+              ...target.viewer,
+              moderation: [],
+            })
           }
           toast({
             type: 'warning',
@@ -304,16 +386,146 @@
         }
       }
     }
-    openAdminAction({
+    return {
       mode: 'restore',
       subject: { kind: 'comment', uri: target.uri },
-      refresh: createCommentRefresh(coves(), target.post.uri),
+      // An instance restore deletes a hosted community's removal record in an
+      // outbox attempted just after it returns (a failed attempt waits for the
+      // two-minute sweep); re-read briefly in case the first attempt lands.
+      refresh: rereadWhileCommunityRecordLags(
+        createCommentRefresh(coves(), target.post.uri),
+        stillRemovedByCommunity,
+      ),
       subjectOf: (item: CommentView) =>
         !item.isDeleted && item.record
           ? { kind: 'comment', uri: item.uri, cid: item.cid }
           : { kind: 'comment', uri: item.uri },
       onRefreshed,
       onSettled,
+    }
+  }
+
+  function communityRequest(
+    mode: 'remove' | 'restore',
+  ): CommunityActionRequest<CommentView> {
+    const target = comment
+    const onRefreshed = refreshedComment(target)
+    // Until a re-read, neither authority's tokens are known to still apply.
+    const viewer = { ...target.viewer, moderation: [], communityModeration: [] }
+    const onSettled = (outcome: CommunitySettledOutcome<CommentView>): void => {
+      // The post page serves its comments from this cache; drop it so a
+      // revisit shows the change.
+      feeds.clear()
+      if (outcome.code !== 'AppliedRefreshFailed') {
+        onRefreshed(outcome.item)
+      } else if (mode === 'remove') {
+        onRefreshed(locallyRemoved(target, { state: 'removed' }, viewer))
+      } else if (comment.uri === target.uri) {
+        comment = locallyRestored(target, target.moderation, viewer)
+      }
+      if (
+        mode === 'restore' &&
+        outcome.code !== 'AppliedRefreshFailed' &&
+        outcome.item.isDeleted
+      ) {
+        // The re-read says why: an admin removal lists the admin restore.
+        toast({
+          type: 'warning',
+          content: $t(
+            outcome.item.deletionReason === 'moderator' &&
+              outcome.item.viewer?.moderation?.includes('restore')
+              ? 'moderation.authorityChoice.stillRemoved.byAdmin'
+              : 'moderation.adminAction.restore.comment.stillUnavailable',
+          ),
+        })
+        return
+      }
+      const message =
+        outcome.code === 'Applied'
+          ? 'applied'
+          : outcome.code === 'AlreadyApplied'
+            ? 'alreadyApplied'
+            : 'refreshFailed'
+      toast({
+        type: outcome.code === 'AppliedRefreshFailed' ? 'warning' : 'success',
+        content: $t(`moderation.communityAction.${mode}.comment.${message}`),
+      })
+    }
+    return {
+      authority: 'community',
+      mode,
+      subject: { kind: 'comment', uri: target.uri },
+      refresh: createCommentRefresh(coves(), target.post.uri),
+      onRefreshed,
+      onSettled,
+    }
+  }
+
+  // The ban is in the post's community, which only the post names.
+  function banAuthorRequest(): CommunityBanRequest<CommentView> | undefined {
+    const target = comment
+    const author = target.author
+    if (!author || !post) return undefined
+    const onRefreshed = refreshedComment(target)
+    const handle = author.handle
+    const account = userLabel(author)
+    const onSettled = (outcome: CommunitySettledOutcome<CommentView>): void => {
+      // The post page serves its comments and their viewer tokens from this
+      // cache; drop it so a revisit shows the change.
+      feeds.clear()
+      if (outcome.code === 'AppliedRefreshFailed') {
+        toast({
+          type: 'warning',
+          content: $t('moderation.communityAction.ban.refreshFailed', {
+            account,
+          }),
+        })
+        return
+      }
+      onRefreshed(outcome.item)
+      toast(
+        outcome.code === 'Applied'
+          ? {
+              type: 'success',
+              content: $t('moderation.communityAction.ban.applied', {
+                account,
+              }),
+            }
+          : {
+              type: 'info',
+              content: $t('moderation.communityAction.ban.alreadyApplied', {
+                account,
+              }),
+            },
+      )
+    }
+    return {
+      authority: 'community',
+      mode: 'ban',
+      account: {
+        did: author.did,
+        handle,
+        community: post.community.did as DID,
+      },
+      subject: { kind: 'comment', uri: target.uri },
+      refresh: createCommentRefresh(coves(), target.post.uri),
+      onRefreshed,
+      onSettled,
+    }
+  }
+
+  function banAuthor(): void {
+    const request = banAuthorRequest()
+    if (request) openCommunityAction(request)
+  }
+
+  function chooseAuthority(mode: 'remove' | 'restore'): void {
+    openAuthorityChoice({
+      authority: 'choice',
+      // The role lookup needs the community; without the post it is unknown.
+      ...(post ? { community: post.community.did as DID } : {}),
+      admin: mode === 'remove' ? adminRemoveRequest() : adminRestoreRequest(),
+      communityAction: communityRequest(mode),
     })
   }
 </script>
@@ -411,7 +623,24 @@
       <MenuButton onclick={() => report(comment)} icon={Flag}>
         {$t('moderation.report')}
       </MenuButton>
-      {#if canRemove || canRestore || canLabel || canRetractLabel}
+      {#if chooseRemove || chooseRestore}
+        <MenuDivider>{$t('moderation.menuSection.moderation')}</MenuDivider>
+        {#if chooseRemove}
+          <MenuButton
+            onclick={() => chooseAuthority('remove')}
+            color="danger-subtle"
+            icon={Trash2}
+          >
+            {$t('moderation.communityAction.remove.menu')}
+          </MenuButton>
+        {/if}
+        {#if chooseRestore}
+          <MenuButton onclick={() => chooseAuthority('restore')} icon={Undo2}>
+            {$t('moderation.communityAction.restore.menu')}
+          </MenuButton>
+        {/if}
+      {/if}
+      {#if showAdminSection}
         <MenuDivider>{$t('moderation.menuSection.admin')}</MenuDivider>
         {#if canLabel}
           <MenuButton onclick={() => changeCommentLabel('label')} icon={Tag}>
@@ -423,18 +652,52 @@
             {$t('moderation.adminAction.retract.menu')}
           </MenuButton>
         {/if}
-        {#if canRemove}
+        {#if canRemove && !chooseRemove}
           <MenuButton
-            onclick={removeComment}
+            onclick={() => openAdminAction(adminRemoveRequest())}
             color="danger-subtle"
             icon={Trash2}
           >
             {$t('moderation.adminAction.remove.menu')}
           </MenuButton>
         {/if}
-        {#if canRestore}
-          <MenuButton onclick={restoreComment} icon={Undo2}>
+        {#if canRestore && !chooseRestore}
+          <MenuButton
+            onclick={() => openAdminAction(adminRestoreRequest())}
+            icon={Undo2}
+          >
             {$t('moderation.adminAction.restore.menu')}
+          </MenuButton>
+        {/if}
+      {/if}
+      {#if showCommunitySection}
+        <MenuDivider>{$t('moderation.menuSection.community')}</MenuDivider>
+        {#if canCommunityRemove && !chooseRemove}
+          <MenuButton
+            onclick={() => openCommunityAction(communityRequest('remove'))}
+            color="danger-subtle"
+            icon={Trash2}
+          >
+            {$t('moderation.communityAction.remove.menu')}
+          </MenuButton>
+        {/if}
+        {#if canCommunityRestore && !chooseRestore}
+          <MenuButton
+            onclick={() => openCommunityAction(communityRequest('restore'))}
+            icon={Undo2}
+          >
+            {$t('moderation.communityAction.restore.menu')}
+          </MenuButton>
+        {/if}
+        {#if canBanAuthor}
+          <!-- Without the post the community, and so the ban, is unknown. -->
+          <MenuButton
+            onclick={banAuthor}
+            color="danger-subtle"
+            icon={UserRoundMinus}
+            disabled={!post}
+          >
+            {$t('moderation.communityAction.ban.menu')}
           </MenuButton>
         {/if}
       {/if}

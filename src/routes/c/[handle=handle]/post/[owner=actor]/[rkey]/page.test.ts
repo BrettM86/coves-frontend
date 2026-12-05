@@ -394,6 +394,24 @@ describe('post loader', () => {
     expect(value.moderation ?? []).toEqual(expected)
   })
 
+  it('B9: passes community restore tokens beside admin ones for a moderatedPost', async () => {
+    serve({
+      [POSTV2_URI]: {
+        $type: 'social.coves.community.post.defs#moderatedPost',
+        uri: POSTV2_URI,
+        moderation: { state: 'removed', sources: [] },
+        community: { did: COMMUNITY_DID, name: 'gardening' },
+        viewer: { moderation: ['restore'], communityModeration: ['restore'] },
+      },
+    })
+
+    const value = loadedValue(await load(makeArgs()))
+
+    expect(value.unavailable).toBe('moderated')
+    expect(value.moderation).toEqual(['restore'])
+    expect(value.communityModeration).toEqual(['restore'])
+  })
+
   it('B1: uses the hydrated legacy tombstone URI as the restore subject', async () => {
     serve({
       [LEGACY_URI]: {
@@ -446,6 +464,22 @@ describe('post loader', () => {
     await expect(value.comments).resolves.toEqual({ comments: [] })
 
     warn.mockRestore()
+  })
+
+  it('B6: passes community restore tokens for a community-removed post', async () => {
+    serve({
+      [POSTV2_URI]: {
+        $type: 'social.coves.community.post.defs#removedPost',
+        uri: POSTV2_URI,
+        removed: true,
+        viewer: { communityModeration: ['restore'] },
+      },
+    })
+
+    const value = loadedValue(await load(makeArgs()))
+
+    expect(value.unavailable).toBe('removed')
+    expect(value.communityModeration).toEqual(['restore'])
   })
 
   it('returns unavailable=notFound for an item of an unknown $type', async () => {

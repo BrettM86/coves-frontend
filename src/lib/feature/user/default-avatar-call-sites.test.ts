@@ -485,6 +485,19 @@ describe('communities without an avatar keep DiceBear (guard)', () => {
       load: () => import('$lib/feature/community/CommunityTitle.svelte'),
       props: { community },
     },
+    {
+      name: 'CommunityReportRow',
+      load: () => import('$lib/feature/notification/CommunityReportRow.svelte'),
+      props: {
+        row: {
+          reason: 'communityReport',
+          sortAt: threeHoursAgo,
+          isRead: true,
+          community: cats,
+          reportCount: 3,
+        },
+      },
+    },
   ])('$name renders the DiceBear svg', async ({ load, props }) => {
     const component = (await load()).default as Component<never>
     mountComponent(component, props)

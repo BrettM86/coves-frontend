@@ -393,4 +393,101 @@ describe('modlog name lookup budget', () => {
 
     expect(warn).not.toHaveBeenCalled()
   })
+
+  it.each([
+    {
+      caseName: 'public entry, community in the scope',
+      scope: { kind: 'community', communityDid: communityA },
+      authorityDid: 'did:web:coves.test' as DID,
+      admin: false,
+    },
+    {
+      caseName: 'admin entry, community only as the authority',
+      scope: { kind: 'community' },
+      authorityDid: communityA,
+      admin: true,
+    },
+  ] satisfies Array<{
+    caseName: string
+    scope: ModerationActionView['scope']
+    authorityDid: DID
+    admin: boolean
+  }>)(
+    'resolves the community of a community-scope entry with no actor and a withheld subject ($caseName)',
+    async ({ scope, authorityDid, admin }) => {
+      const entry: ModerationActionView = {
+        ref: { serviceDid: 'did:web:coves.test' as DID, actionId: 'act-1' },
+        action: 'remove',
+        authorityDid,
+        scope,
+        origin: 'local',
+        createdAt: '2026-10-08T09:00:00.000Z',
+      }
+      const client = fakeClient()
+
+      const names = await resolveModlogNames(
+        client,
+        [entry],
+        admin ? [{ action: entry }] : [],
+      )
+
+      expect(client.getCommunity).toHaveBeenCalledTimes(1)
+      expect(client.getCommunity).toHaveBeenCalledWith({
+        community: communityA,
+      })
+      expect(names.communityNames).toEqual({ 'did:plc:gaming': 'Gaming' })
+    },
+  )
+
+  it.each([
+    {
+      caseName: 'public entry with the community in its scope',
+      entry: {
+        action: {
+          ...action(actorA, communityA),
+          scope: { kind: 'community', communityDid: communityA },
+          subject: { uri: `at://${actorB}` as AtUri },
+        },
+      },
+      admin: false,
+    },
+    {
+      caseName:
+        'admin entry with the account on the private subject and the community only as the authority',
+      entry: {
+        action: {
+          ref: { serviceDid: 'did:web:coves.test' as DID, actionId: 'act-1' },
+          action: 'remove',
+          authorityDid: communityA,
+          scope: { kind: 'community' },
+          origin: 'local',
+          createdAt: '2026-10-08T09:00:00.000Z',
+        },
+        actorDid: actorA,
+        privateSubject: { uri: `at://${actorB}` as AtUri },
+      },
+      admin: true,
+    },
+  ] satisfies Array<{
+    caseName: string
+    entry: ModerationAdminActionView
+    admin: boolean
+  }>)(
+    "B7: resolves an account subject's handle and its scope community ($caseName)",
+    async ({ entry, admin }) => {
+      const names = await resolveModlogNames(
+        fakeClient(),
+        [entry.action],
+        admin ? [entry] : [],
+      )
+
+      expect(names).toEqual({
+        actorHandles: {
+          'did:plc:alice': 'alice.test',
+          'did:plc:bob': 'bob.test',
+        },
+        communityNames: { 'did:plc:gaming': 'Gaming' },
+      })
+    },
+  )
 })

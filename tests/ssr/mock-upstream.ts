@@ -19,6 +19,8 @@
  *     comment permalink, `/profile/<handle>`): the calls above, keyed by
  *     community, URI or actor, plus
  *     `community.comment.getComments` and `com.atproto.identity.resolveHandle`
+ *   - the moderator area's calls (`/c/modarea@coves.social/settings/*`):
+ *     `community.get` and `community.listBans`, answered by `Authorization`
  * Anything else is a 404 and is recorded so a future page change surfaces as a
  * named gap rather than an opaque 500.
  *
@@ -75,6 +77,46 @@ const ADMIN_COMMUNITY_DID = 'did:plc:ssradmincommunityabcdefgh'
 
 /** `/modlog?actor=` value that answers with one entry at 00:30 UTC. */
 export const MODLOG_DAY_EDGE_ACTOR = 'day-edge.test'
+
+/**
+ * `/modlog?actor=` value (the moderator's DID) that answers with one
+ * community-scope ban of an account; the moderator, the account and the
+ * community each resolve upstream.
+ */
+export const MODLOG_ACCOUNT_BAN_ACTOR = 'did:plc:modlogbanmoderatorabcd'
+export const MODLOG_ACCOUNT_BAN_MODERATOR_HANDLE = 'ban-moderator.test'
+export const MODLOG_ACCOUNT_BAN_ACCOUNT_DID = 'did:plc:modlogbannedaccountabc'
+export const MODLOG_ACCOUNT_BAN_ACCOUNT_HANDLE = 'banned-spammer.test'
+const MODLOG_ACCOUNT_BAN_COMMUNITY_DID = 'did:plc:modlogbancommunityabcd'
+export const MODLOG_ACCOUNT_BAN_COMMUNITY_NAME = 'Woodworking'
+
+const MODLOG_ACCOUNT_BAN_PROFILES: Record<string, unknown> = {
+  [MODLOG_ACCOUNT_BAN_ACTOR]: {
+    did: MODLOG_ACCOUNT_BAN_ACTOR,
+    handle: MODLOG_ACCOUNT_BAN_MODERATOR_HANDLE,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+  [MODLOG_ACCOUNT_BAN_ACCOUNT_DID]: {
+    did: MODLOG_ACCOUNT_BAN_ACCOUNT_DID,
+    handle: MODLOG_ACCOUNT_BAN_ACCOUNT_HANDLE,
+    createdAt: '2026-01-01T00:00:00.000Z',
+  },
+}
+
+const MODLOG_ACCOUNT_BAN_COMMUNITY = {
+  did: MODLOG_ACCOUNT_BAN_COMMUNITY_DID,
+  handle: 'c-woodworking.coves.social',
+  name: 'woodworking',
+  origin: 'coves.social',
+  displayName: MODLOG_ACCOUNT_BAN_COMMUNITY_NAME,
+  description: 'Modlog account-ban fixture community',
+  subscriberCount: 1,
+  memberCount: 1,
+  postCount: 1,
+  createdAt: '2026-01-01T00:00:00.000Z',
+  allowExternalDiscovery: true,
+  visibility: 'public',
+}
 
 const RSS_POST = {
   uri: 'at://did:plc:rssauthorabcdefghijklm/social.coves.community.post/rsspost',
@@ -239,6 +281,10 @@ function atTagsCommunityView(overrides: Record<string, unknown>) {
   }
 }
 
+/** The moderator-roster community: its DID and the param its page sends. */
+const ROSTER_COMMUNITY_DID = 'did:plc:rostercommunityabcdefgh'
+const ROSTER_COMMUNITY_PARAM = 'roster@coves.social'
+
 /** Community views keyed by the `community` param the page sends. */
 const AT_TAGS_COMMUNITIES: Record<string, unknown> = {
   'attags@coves.social': atTagsCommunityView({}),
@@ -275,6 +321,126 @@ const AT_TAGS_COMMUNITIES: Record<string, unknown> = {
     displayName: 'At-tags Unlisted Community',
     visibility: 'unlisted',
   }),
+  // A hosted community (no originUrl) whose moderator roster the page shows.
+  [ROSTER_COMMUNITY_PARAM]: atTagsCommunityView({
+    did: ROSTER_COMMUNITY_DID,
+    handle: 'c-roster.coves.social',
+    name: 'roster',
+    displayName: 'Roster Community',
+  }),
+}
+
+/**
+ * The moderator-area community (`/c/modarea@coves.social/settings`). Its
+ * `community.get` answer depends on who asks: identity `a` moderates it with
+ * the ban actions, identity `b` is a plain member with no actions, and an
+ * anonymous request gets no viewer state.
+ */
+export const MODAREA_COMMUNITY_PARAM = 'modarea@coves.social'
+const MODAREA_COMMUNITY_DID = 'did:plc:modareacommunityabcdefg'
+const MODAREA_COMMUNITY_HANDLE = 'c-modarea.coves.social'
+
+/** The one account banned from the moderator-area community. */
+export const MODAREA_BANNED_DID = 'did:plc:modareabannedsubjectab'
+export const MODAREA_BANNED_HANDLE = 'modarea-banned-spammer.test'
+export const MODAREA_BAN_REASON = 'Modarea fixture ban: repeated spam links'
+
+const MODAREA_COMMUNITY_VIEW = atTagsCommunityView({
+  did: MODAREA_COMMUNITY_DID,
+  handle: MODAREA_COMMUNITY_HANDLE,
+  name: 'modarea',
+  displayName: 'Moderator Area Community',
+})
+
+/** `community.get` for the moderator-area community, by `Authorization`. */
+function modareaCommunityGet(authorization: string | undefined): unknown {
+  if (authorization === 'Bearer a') {
+    return {
+      ...MODAREA_COMMUNITY_VIEW,
+      viewer: {
+        role: 'moderator',
+        communityModeration: ['ban-account', 'unban-account'],
+      },
+    }
+  }
+  if (authorization === 'Bearer b') {
+    return { ...MODAREA_COMMUNITY_VIEW, viewer: { communityModeration: [] } }
+  }
+  return MODAREA_COMMUNITY_VIEW
+}
+
+/** `community.listBans` for the moderator-area community, by `Authorization`. */
+function modareaListBans(authorization: string | undefined): {
+  status: number
+  body: unknown
+} {
+  if (authorization === 'Bearer a') {
+    return {
+      status: 200,
+      body: {
+        bans: [
+          {
+            subject: MODAREA_BANNED_DID,
+            uri: `at://${MODAREA_COMMUNITY_DID}/social.coves.community.ban/modareaban1`,
+            cid: 'bafyreimodareabanaaaaaa',
+            indexedAt: '2026-11-01T12:00:00.000Z',
+            createdAt: '2026-11-01T12:00:00.000Z',
+            active: true,
+            reason: MODAREA_BAN_REASON,
+          },
+        ],
+      },
+    }
+  }
+  if (authorization === 'Bearer b') {
+    return {
+      status: 403,
+      body: { error: 'Forbidden', message: 'Not a moderator' },
+    }
+  }
+  return {
+    status: 401,
+    body: { error: 'AuthRequired', message: 'Sign in required' },
+  }
+}
+
+/** Profiles of the roster community's owner and moderators, keyed by DID. */
+const ROSTER_PROFILES: Record<string, unknown> = Object.fromEntries(
+  ['alice', 'bob', 'charlie'].map((name) => [
+    `did:plc:${name}`,
+    {
+      did: `did:plc:${name}`,
+      handle: `${name}.local.coves.dev`,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+  ]),
+)
+
+/**
+ * `community.getModerators` answers, keyed by community DID; every other
+ * community has an empty roster.
+ */
+const ROSTERS: Record<string, unknown> = {
+  [ROSTER_COMMUNITY_DID]: {
+    community: ROSTER_COMMUNITY_DID,
+    owner: {
+      subject: 'did:plc:alice',
+      role: 'owner',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    },
+    moderators: [
+      {
+        subject: 'did:plc:bob',
+        role: 'moderator',
+        createdAt: '2026-01-02T00:00:00.000Z',
+      },
+      {
+        subject: 'did:plc:charlie',
+        role: 'moderator',
+        createdAt: '2026-01-03T00:00:00.000Z',
+      },
+    ],
+  },
 }
 
 function atTagsPostView(uri: string, title: string, extra = {}) {
@@ -573,6 +739,9 @@ const RSS_FIXTURES: Record<string, (query: URLSearchParams) => unknown> = {
         },
   '/xrpc/social.coves.community.get': (query) =>
     AT_TAGS_COMMUNITIES[query.get('community') ?? ''] ??
+    (query.get('community') === MODLOG_ACCOUNT_BAN_COMMUNITY_DID
+      ? MODLOG_ACCOUNT_BAN_COMMUNITY
+      : undefined) ??
     (query.get('community') === ADMIN_COMMUNITY_DID
       ? {
           did: ADMIN_COMMUNITY_DID,
@@ -608,6 +777,17 @@ const RSS_FIXTURES: Record<string, (query: URLSearchParams) => unknown> = {
   '/xrpc/social.coves.actor.getProfile': (query) => {
     const actor = query.get('actor') ?? ''
     if (actor in AT_TAGS_PROFILES) return AT_TAGS_PROFILES[actor]
+    if (actor in ROSTER_PROFILES) return ROSTER_PROFILES[actor]
+    if (actor in MODLOG_ACCOUNT_BAN_PROFILES) {
+      return MODLOG_ACCOUNT_BAN_PROFILES[actor]
+    }
+    if (actor === MODAREA_BANNED_DID || actor === MODAREA_BANNED_HANDLE) {
+      return {
+        did: MODAREA_BANNED_DID,
+        handle: MODAREA_BANNED_HANDLE,
+        createdAt: '2026-01-01T00:00:00.000Z',
+      }
+    }
     const account = Object.values(MOCK_ACCOUNTS).find(
       (candidate) => candidate.handle === actor || candidate.did === actor,
     )
@@ -624,6 +804,10 @@ const RSS_FIXTURES: Record<string, (query: URLSearchParams) => unknown> = {
       displayName: RSS_AUTHOR.displayName,
       createdAt: '2026-01-01T00:00:00.000Z',
     }
+  },
+  '/xrpc/social.coves.community.getModerators': (query) => {
+    const community = query.get('community') ?? ''
+    return ROSTERS[community] ?? { community, moderators: [] }
   },
   '/xrpc/social.coves.actor.getPosts': (query) =>
     (query.get('actor') ?? '') in AT_TAGS_PROFILES
@@ -868,6 +1052,32 @@ export async function startMockUpstream(): Promise<MockUpstream> {
         )
         return
       }
+      if (url.searchParams.get('actor') === MODLOG_ACCOUNT_BAN_ACTOR) {
+        res.writeHead(200, BASE_HEADERS)
+        res.end(
+          JSON.stringify({
+            actions: [
+              {
+                ref: {
+                  serviceDid: 'did:web:coves.test',
+                  actionId: 'act-account-ban',
+                },
+                action: 'remove',
+                createdAt: '2026-10-12T12:00:00.000Z',
+                authorityDid: MODLOG_ACCOUNT_BAN_COMMUNITY_DID,
+                scope: {
+                  kind: 'community',
+                  communityDid: MODLOG_ACCOUNT_BAN_COMMUNITY_DID,
+                },
+                origin: 'local',
+                actor: { did: MODLOG_ACCOUNT_BAN_ACTOR },
+                subject: { uri: `at://${MODLOG_ACCOUNT_BAN_ACCOUNT_DID}` },
+              },
+            ],
+          }),
+        )
+        return
+      }
       if (url.searchParams.get('actor') === MODLOG_DAY_EDGE_ACTOR) {
         // Just after midnight UTC: the previous day west of UTC.
         res.writeHead(200, BASE_HEADERS)
@@ -1023,6 +1233,29 @@ export async function startMockUpstream(): Promise<MockUpstream> {
         res.writeHead(200, BASE_HEADERS)
         res.end(JSON.stringify(writeResponse))
       })
+      return
+    }
+
+    if (
+      path === '/xrpc/social.coves.community.get' &&
+      [
+        MODAREA_COMMUNITY_PARAM,
+        MODAREA_COMMUNITY_DID,
+        MODAREA_COMMUNITY_HANDLE,
+      ].includes(url.searchParams.get('community') ?? '')
+    ) {
+      res.writeHead(200, BASE_HEADERS)
+      res.end(JSON.stringify(modareaCommunityGet(req.headers.authorization)))
+      return
+    }
+
+    if (
+      path === '/xrpc/social.coves.community.listBans' &&
+      url.searchParams.get('community') === MODAREA_COMMUNITY_DID
+    ) {
+      const { status, body } = modareaListBans(req.headers.authorization)
+      res.writeHead(status, BASE_HEADERS)
+      res.end(JSON.stringify(body))
       return
     }
 

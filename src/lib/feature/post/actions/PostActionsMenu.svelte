@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto, invalidateAll } from '$app/navigation'
   import { page } from '$app/state'
-  import type { PostView } from '$lib/api/coves/types'
+  import type { AtUri, PostView } from '$lib/api/coves/types'
   import { coves } from '$lib/api/client.svelte'
   import { profile } from '$lib/app/state/auth.svelte'
   import { t } from '$lib/app/state/i18n'
@@ -17,16 +17,24 @@
   } from '$lib/feature/community/blocking.svelte'
   import {
     openAdminAction,
+    openAuthorityChoice,
+    openCommunityAction,
     report,
   } from '$lib/feature/moderation/moderation.svelte'
   import type { AdminActionStrongSubject } from '$lib/feature/moderation/admin-action'
   import type {
+    AdminActionRequest,
+    CommunityActionRequest,
+    CommunityBanRequest,
+    CommunitySettledOutcome,
     LabelSettledOutcome,
     RemovalSettledOutcome,
     RetractSettledOutcome,
   } from '$lib/feature/moderation/moderation.svelte'
   import { feeds } from '$lib/feature/feeds/feed.svelte'
+  import { userLabel } from '$lib/feature/user/helpers'
   import { createPostRefresh, type PostRefreshResult } from '../post-refresh'
+  import { communityRestoreToast } from '../post-restore'
   import { unavailablePosts } from '../unavailable-posts.svelte'
   import { encodeCrosspostDraft, postLink } from '$lib/feature/post/helpers'
   import {
@@ -41,14 +49,17 @@
     Flag,
     Tag,
     Trash2,
+    Undo2,
+    UserRoundMinus,
     UserRoundX,
   } from '$lib/ui/kit/icon'
   interface Props {
     post: PostView
     onPostRefreshed?: (targetUri: string, refreshed: PostView) => void
+    onPostRestored?: (targetUri: AtUri, restored: PostView) => void
   }
 
-  let { post, onPostRefreshed }: Props = $props()
+  let { post, onPostRefreshed, onPostRestored }: Props = $props()
 
   let communityBlocked = $derived(isCommunityBlocked(post.community))
   let communityBlockPending = $derived(isCommunityBlockPending(post.community))
@@ -63,6 +74,17 @@
   let canRetractLabel = $derived(
     post.viewer?.moderation?.includes('retract-label') ?? false,
   )
+  let canCommunityRemove = $derived(
+    post.viewer?.communityModeration?.includes('remove') ?? false,
+  )
+  let canCommunityRestore = $derived(
+    post.viewer?.communityModeration?.includes('restore') ?? false,
+  )
+  let canBanAuthor = $derived(
+    post.viewer?.communityModeration?.includes('ban-author') ?? false,
+  )
+  // Remove listed by both authorities is one item that asks which to act as.
+  let chooseRemove = $derived(canRemove && canCommunityRemove)
 
   function crosspostSource(): string {
     return new URL(postLink(post), page.url.origin).toString()
@@ -153,7 +175,7 @@
       : undefined
   }
 
-  function removePost(): void {
+  function adminRemoveRequest(): AdminActionRequest<PostRefreshResult> {
     const target = post
     const onRefreshed = createOnRefreshed(target)
     const onSettled = (
@@ -181,14 +203,14 @@
         content: $t(`moderation.adminAction.remove.post.${message}`),
       })
     }
-    openAdminAction<PostRefreshResult>({
+    return {
       subject: { kind: 'post', uri: target.uri, cid: target.cid },
       mode: 'remove',
       refresh: createPostRefresh(coves()),
       subjectOf: postSubjectOf,
       onRefreshed,
       onSettled,
-    })
+    }
   }
 
   function labelPost(): void {
@@ -315,6 +337,134 @@
     })
   }
 
+  function communityRequest(
+    mode: 'remove' | 'restore',
+  ): CommunityActionRequest<PostRefreshResult> {
+    const target = post
+    const onRefreshed = createOnRefreshed(target)
+    const onSettled = (
+      outcome: CommunitySettledOutcome<PostRefreshResult>,
+    ): void => {
+      // Feeds serve this post from their cache; drop it so a revisit shows
+      // the change.
+      feeds.clear()
+      if (outcome.code === 'AppliedRefreshFailed') {
+        if (mode === 'remove') {
+          unavailablePosts.set(target.uri, {
+            kind: 'unavailable',
+            reason: 'removed',
+          })
+        } else {
+          // Until a re-read, neither authority's tokens are known to apply.
+          onPostRefreshed?.(target.uri, {
+            ...target,
+            viewer: {
+              saved: target.viewer?.saved ?? false,
+              ...target.viewer,
+              moderation: [],
+              communityModeration: [],
+            },
+          })
+        }
+        toast({
+          type: 'warning',
+          content: $t(`moderation.communityAction.${mode}.post.refreshFailed`),
+        })
+        return
+      }
+      if (
+        mode === 'restore' &&
+        onPostRestored &&
+        outcome.item.kind === 'live' &&
+        outcome.item.post.uri === target.uri
+      ) {
+        unavailablePosts.delete(target.uri)
+        onPostRestored(target.uri, outcome.item.post)
+      } else {
+        onRefreshed(outcome.item)
+      }
+      toast(
+        mode === 'restore'
+          ? communityRestoreToast(outcome)
+          : {
+              type: 'success',
+              content: $t(
+                `moderation.communityAction.remove.post.${outcome.code === 'Applied' ? 'applied' : 'alreadyApplied'}`,
+              ),
+            },
+      )
+    }
+    return {
+      authority: 'community',
+      mode,
+      subject: { kind: 'post', uri: target.uri },
+      refresh: createPostRefresh(coves()),
+      onRefreshed,
+      onSettled,
+    }
+  }
+
+  function banAuthorRequest(): CommunityBanRequest<PostRefreshResult> {
+    const target = post
+    const onRefreshed = createOnRefreshed(target)
+    const handle = target.author.handle
+    const account = userLabel(target.author)
+    const onSettled = (
+      outcome: CommunitySettledOutcome<PostRefreshResult>,
+    ): void => {
+      // Feeds serve this post and its viewer tokens from their cache; drop it
+      // so a revisit shows the change.
+      feeds.clear()
+      if (outcome.code === 'AppliedRefreshFailed') {
+        toast({
+          type: 'warning',
+          content: $t('moderation.communityAction.ban.refreshFailed', {
+            account,
+          }),
+        })
+        return
+      }
+      onRefreshed(outcome.item)
+      toast(
+        outcome.code === 'Applied'
+          ? {
+              type: 'success',
+              content: $t('moderation.communityAction.ban.applied', {
+                account,
+              }),
+            }
+          : {
+              type: 'info',
+              content: $t('moderation.communityAction.ban.alreadyApplied', {
+                account,
+              }),
+            },
+      )
+    }
+    return {
+      authority: 'community',
+      mode: 'ban',
+      account: {
+        did: target.author.did,
+        handle,
+        community: target.community.did,
+      },
+      subject: { kind: 'post', uri: target.uri },
+      refresh: createPostRefresh(coves()),
+      onRefreshed,
+      onSettled,
+    }
+  }
+
+  function chooseRemoveAuthority(): void {
+    openAuthorityChoice<PostRefreshResult>({
+      authority: 'choice',
+      community: post.community.did,
+      admin: adminRemoveRequest(),
+      communityAction: communityRequest('remove'),
+    })
+  }
+
   async function refreshVisibleFeed(): Promise<void> {
     try {
       await invalidateAll()
@@ -391,7 +541,17 @@
       {$t('post.actions.more.delete')}
     </MenuButton>
   {/if}
-  {#if canRemove || canLabel || canRetractLabel}
+  {#if chooseRemove}
+    <MenuDivider>{$t('moderation.menuSection.moderation')}</MenuDivider>
+    <MenuButton
+      onclick={chooseRemoveAuthority}
+      color="danger-subtle"
+      icon={Trash2}
+    >
+      {$t('moderation.communityAction.remove.menu')}
+    </MenuButton>
+  {/if}
+  {#if (canRemove && !chooseRemove) || canLabel || canRetractLabel}
     <MenuDivider>{$t('moderation.menuSection.admin')}</MenuDivider>
     {#if canLabel}
       <MenuButton onclick={labelPost} icon={Tag}>
@@ -403,9 +563,42 @@
         {$t('moderation.adminAction.retract.menu')}
       </MenuButton>
     {/if}
-    {#if canRemove}
-      <MenuButton onclick={removePost} color="danger-subtle" icon={Trash2}>
+    {#if canRemove && !chooseRemove}
+      <MenuButton
+        onclick={() => openAdminAction(adminRemoveRequest())}
+        color="danger-subtle"
+        icon={Trash2}
+      >
         {$t('moderation.adminAction.remove.menu')}
+      </MenuButton>
+    {/if}
+  {/if}
+  {#if (canCommunityRemove && !chooseRemove) || canCommunityRestore || canBanAuthor}
+    <MenuDivider>{$t('moderation.menuSection.community')}</MenuDivider>
+    {#if canCommunityRemove && !chooseRemove}
+      <MenuButton
+        onclick={() => openCommunityAction(communityRequest('remove'))}
+        color="danger-subtle"
+        icon={Trash2}
+      >
+        {$t('moderation.communityAction.remove.menu')}
+      </MenuButton>
+    {/if}
+    {#if canCommunityRestore}
+      <MenuButton
+        onclick={() => openCommunityAction(communityRequest('restore'))}
+        icon={Undo2}
+      >
+        {$t('moderation.communityAction.restore.menu')}
+      </MenuButton>
+    {/if}
+    {#if canBanAuthor}
+      <MenuButton
+        onclick={() => openCommunityAction(banAuthorRequest())}
+        color="danger-subtle"
+        icon={UserRoundMinus}
+      >
+        {$t('moderation.communityAction.ban.menu')}
       </MenuButton>
     {/if}
   {/if}

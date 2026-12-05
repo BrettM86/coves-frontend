@@ -285,6 +285,7 @@
             "reversesRemoval": "Reverses an earlier removal",
             "reversesLabel": "Reverses an earlier NSFW label",
             "privateNote": "Private note",
+        "adminActing": "A Coves admin acted for this community",
             "withheld": {
                 "doxing": "Not shown publicly: it contained someone's personal information",
                 "illegalContent": "Not shown publicly: removed as illegal content",
@@ -305,12 +306,14 @@
                 "remove": {
                     "post": "{{actor}} removed a post",
                     "comment": "{{actor}} removed a comment",
-                    "other": "{{actor}} removed content"
+                    "other": "{{actor}} removed content",
+                    "account": "{{actor}} removed {{account}}"
                 },
                 "restore": {
                     "post": "{{actor}} restored a post",
                     "comment": "{{actor}} restored a comment",
-                    "other": "{{actor}} restored content"
+                    "other": "{{actor}} restored content",
+                    "account": "{{actor}} restored {{account}}"
                 },
                 "label": {
                     "post": "{{actor}} marked a post NSFW",
@@ -337,7 +340,23 @@
                     "comment": "A community's removal of a comment stopped applying",
                     "other": "A community's removal of content stopped applying"
                 },
-                "unknown": "{{actor}} took a moderation action"
+                "ban": "{{actor}} banned {{account}} from {{community}}",
+            "unban": "{{actor}} unbanned {{account}} from {{community}}",
+            "grantRole": {
+                "moderator": "{{actor}} made {{account}} a moderator of {{community}}",
+                "owner": "{{actor}} made {{account}} the owner of {{community}}",
+                "generic": "{{actor}} gave {{account}} a role in {{community}}"
+            },
+            "removeRole": {
+                "moderator": "{{actor}} removed {{account}} as a moderator of {{community}}",
+                "owner": "{{actor}} removed {{account}} as the owner of {{community}}",
+                "generic": "{{actor}} removed {{account}}'s role in {{community}}"
+            },
+            "transferOwnership": {
+                "owner": "{{actor}} transferred ownership of {{community}} to {{account}}",
+                "generic": "{{actor}} transferred {{community}} to {{account}}"
+            },
+            "unknown": "{{actor}} took a moderation action"
             },
             "reason": {
                 "spam": "Spam",
@@ -489,6 +508,8 @@
                 "titlePost": "Liked your post",
                 "titleComment": "Liked your comment"
             },
+            "communityInvitation": "{{inviter}} invited you to a role in {{community}}",
+            "communityReport": "{{count:number}} open {{count; 1:report; default:reports;}} in {{community}}",
             "moderation": {
                 "labeledPost": "Coves moderation labeled your post NSFW.",
                 "labeledComment": "Coves moderation labeled your comment NSFW.",
@@ -735,9 +756,13 @@
         },
         "community": {
             "settings": {
+                "title": "Mod tools · {{community}}",
+                "modTools": "Mod tools",
+                "general": "General",
+                "bans": "Banned accounts",
                 "team": "Team",
-                "settings": "Settings",
-                "manage": "Manage"
+                "reports": "Reports",
+                "modlog": "Modlog"
             },
             "languageWarning": "Content in this community is in languages you do not have selected. Some or all posts may be missing."
         },
@@ -824,7 +849,12 @@
             "blockInstance": "Block server",
             "activeDay": "Active Today",
             "flair": "Set my flair",
-            "viewOn": "View on {{host}}"
+            "viewOn": "View on {{host}}",
+            "moderatedOn": "Moderated on {{host}}",
+            "roles": {
+                "owner": "Owner",
+                "moderator": "Moderator"
+            }
         }
     },
     "admin": {
@@ -852,6 +882,9 @@
         "url": "URL"
     },
     "post": {
+        "communityRemoval": {
+            "title": "Removed by the community's moderators"
+        },
         "unavailable": {
             "removedTitle": "Post removed",
             "unavailableTitle": "Post unavailable",
@@ -989,7 +1022,9 @@
         "menuSection": {
             "hide": "Hide",
             "report": "Report",
-            "admin": "Server admin actions"
+            "admin": "Server admin actions",
+            "community": "Community moderator actions",
+            "moderation": "Moderation actions"
         },
         "ban": {
             "banning": "Banning User",
@@ -1121,6 +1156,105 @@
                 "decisionChanged": "The moderation decision changed or is gone. The item was refreshed. Review it before trying again.",
                 "subjectGone": "This content is no longer available.",
                 "temporary": "The service is temporarily unavailable. Try again."
+            }
+        },
+        "communityAction": {
+            "remove": {
+                "title": "Remove from community",
+                "menu": "Remove",
+                "scope": {
+                    "comment": "This comment will be removed from the community.",
+                    "post": "This post will be removed from the community."
+                },
+                "confirm": "Remove",
+                "comment": {
+                    "applied": "Comment removed from the community.",
+                    "alreadyApplied": "This comment was already removed from the community.",
+                    "refreshFailed": "Comment removed, but the view could not refresh."
+                },
+                "post": {
+                    "applied": "Post removed from the community.",
+                    "alreadyApplied": "This post was already removed from the community.",
+                    "refreshFailed": "Post removed, but the view could not refresh."
+                }
+            },
+            "restore": {
+                "title": "Restore to community",
+                "menu": "Restore",
+                "scope": {
+                    "comment": "This comment will be restored to the community.",
+                    "post": "This post will be restored to the community."
+                },
+                "confirm": "Restore",
+                "comment": {
+                    "applied": "Comment restored to the community.",
+                    "alreadyApplied": "This comment was already restored to the community.",
+                    "refreshFailed": "Comment restored, but the view could not refresh."
+                },
+                "post": {
+                    "applied": "Post restored to the community.",
+                    "alreadyApplied": "This post was already restored to the community.",
+                    "refreshFailed": "Post restored, but the view could not refresh.",
+                    "stillUnavailable": "Post restored, but it is still unavailable."
+                }
+            },
+            "ban": {
+                "title": "Ban from community",
+                "menu": "Ban author",
+                "account": "{{account}} will be banned from this community.",
+                "duration": "Duration",
+                "durations": {
+                    "3d": "3 days",
+                    "7d": "7 days",
+                    "30d": "30 days",
+                    "90d": "90 days",
+                    "365d": "365 days",
+                    "permanent": "Permanent"
+                },
+                "reason": "Reason (optional)",
+                "reasonVisibility": "Shown to the banned account.",
+                "confirm": "Ban",
+                "applied": "Banned {{account}} from the community.",
+                "alreadyApplied": "{{account}} was already banned from the community.",
+                "refreshFailed": "Banned {{account}}, but the view could not refresh.",
+                "errors": {
+                    "rateLimited": "You have reached the ban limit for now. Try again later.",
+                    "reasonTooLong": "Reason is too long (maximum 2,000 characters)."
+                }
+            },
+            "codes": {
+                "ruleViolation": "Breaks a community rule",
+                "spam": "Spam",
+                "offTopic": "Off topic",
+                "illegalContent": "Illegal content",
+                "harassment": "Harassment",
+                "doxing": "Doxing",
+                "moderatorDiscretion": "Moderator discretion",
+                "authorBanned": "Author banned",
+                "other": "Other reason"
+            },
+            "message": "Message to the author (optional)",
+            "messageVisibility": "The author sees this message.",
+            "errors": {
+                "messageTooLong": "Message is too long (maximum 1,000 characters).",
+                "idempotencyConflict": "This request conflicted with an earlier one. Confirm again to send it as new.",
+                "rateLimited": "You have reached the removal limit for now. Try again later.",
+                "permissionLost": "You are no longer a moderator of this community.",
+                "subjectGone": {
+                    "comment": "This comment no longer exists.",
+                    "post": "This post no longer exists.",
+                    "account": "This account could not be found."
+                },
+                "subjectHoldsRole": "{{account}} holds a role in this community. Remove their role before banning them."
+            }
+        },
+        "authorityChoice": {
+            "label": "Act as",
+            "community": "Community",
+            "admin": "Coves admin",
+            "stillRemoved": {
+                "byAdmin": "Restored to the community, but it is still removed by a Coves admin.",
+                "byCommunity": "Restored, but it is still removed by the community."
             }
         },
         "reportModal": {
@@ -1605,6 +1739,169 @@
             "handleResolutionFailed": "Couldn’t check your account. Please try again.",
             "invalidHandle": "Enter a valid handle, like jerry.bsky.social.",
             "remoteLogoutFailed": "You were logged out locally, but the server could not revoke your session. For security, you may want to revoke access from your account settings."
+        }
+    },
+    "community": {
+        "invitation": {
+            "moderator": "You're invited to moderate this community.",
+            "owner": "You're offered ownership of this community.",
+            "ownerDetail": "Accepting makes you the owner. The current owner becomes a moderator.",
+            "accept": "Accept",
+            "decline": "Decline",
+            "accepted": {
+                "moderator": "You're now a moderator of this community.",
+                "owner": "You're now the owner of this community."
+            },
+            "declined": "Invitation declined.",
+            "noLongerOpen": "This invitation is no longer open.",
+            "errors": {
+                "notFound": "This invitation could not be found.",
+                "lapsed": "This invitation has expired.",
+                "notOpen": "This invitation was already answered or replaced.",
+                "stale": "This ownership offer was made by someone who is no longer the owner.",
+                "inviteeHasRole": "You already hold a role in this community.",
+                "inviteeNotModerator": "Ownership can only go to a current moderator, and you are no longer one."
+            }
+        },
+        "banNotice": {
+            "title": "You are banned from this community.",
+            "reason": "Reason: {{reason}}",
+            "expires": "Your ban ends on {{date}}.",
+            "permanent": "This ban is permanent."
+        },
+        "bans": {
+            "label": "Banned accounts",
+            "inForce": "In force",
+            "ended": "Ended",
+            "reason": "Reason: {{reason}}",
+            "ends": "Ends {{date}}",
+            "permanent": "Permanent",
+            "unban": "Unban",
+            "empty": "No banned accounts.",
+            "unbanDialog": {
+                "title": "Unban {{account}}?",
+                "body": "{{account}} will be able to take part in this community again.",
+                "confirm": "Unban"
+            },
+            "unbanned": "Unbanned {{account}}.",
+            "notBanned": "{{account}} was not banned.",
+            "banAccount": {
+                "label": "Ban an account",
+                "placeholder": "Handle or DID",
+                "submit": "Find account",
+                "notFound": "No account found for {{handle}}."
+            },
+            "errors": {
+                "forbidden": "You no longer have access to this community's moderator area.",
+                "unavailable": "Banned accounts could not load."
+            }
+        },
+        "reports": {
+            "count": "{{count:number}} {{count; 1:report; default:reports;}}",
+            "lastReported": "Last reported",
+            "remove": "Remove",
+            "dismiss": "Dismiss",
+            "dismissed": "Reports dismissed.",
+            "empty": "No open reports.",
+            "noText": {
+                "post": "Post with no text",
+                "comment": "Comment with no text"
+            },
+            "states": {
+                "blocked": "You blocked this author.",
+                "removed": "Removed by the community.",
+                "moderated": "Removed by Coves moderators.",
+                "notFound": "This post is not available.",
+                "unknown": "This item cannot be shown."
+            },
+            "errors": {
+                "unavailable": "The reports could not be loaded.",
+                "forbidden": "You no longer have access to this community's reports.",
+                "temporary": "Moderation is temporarily unavailable. Try again.",
+                "idempotencyConflict": "This request conflicted with an earlier one. Try again."
+            }
+        },
+        "team": {
+            "ownerless": "This community has no owner. An instance admin must assign one.",
+            "unavailable": "The team could not load.",
+            "remove": "Remove",
+            "resign": "Resign",
+            "removeDialog": {
+                "title": "Remove {{account}} as a moderator?",
+                "confirm": "Remove"
+            },
+            "resignDialog": {
+                "title": "Resign as a moderator?",
+                "confirm": "Resign"
+            },
+            "removed": "Removed {{account}} as a moderator.",
+            "offer": "Offer ownership",
+            "offerDialog": {
+                "title": "Offer ownership to {{account}}?",
+                "body": "Ownership transfers to {{account}} when they accept. The current owner then becomes a moderator.",
+                "confirm": "Offer ownership"
+            },
+            "offered": "Offered ownership to {{account}}.",
+            "offerAccount": {
+                "label": "Offer ownership to an account",
+                "placeholder": "Handle or DID",
+                "submit": "Offer"
+            },
+            "invite": {
+                "label": "Handle or DID",
+                "submit": "Invite"
+            },
+            "invited": "Invited {{account}} to moderate.",
+            "invitations": {
+                "title": "Pending invitations",
+                "expires": "Expires {{date}}",
+                "empty": "No pending invitations.",
+                "unavailable": "Pending invitations could not load."
+            },
+            "errors": {
+                "cannotRemoveOwner": "{{account}} is the community's owner and cannot be removed.",
+                "roleNotFound": {
+                    "remove": "{{account}} is no longer a moderator of this community.",
+                    "resign": "You no longer hold a moderator role in this community."
+                },
+                "ownerMustTransfer": "You are the owner. Transfer ownership before you resign.",
+                "accountNotFound": "No account has this handle or DID.",
+                "inviteeHasRole": {
+                    "invite": "This account already holds a role in this community.",
+                    "offer": "This account is already the community's owner."
+                },
+                "inviteeNotModerator": "Ownership can only be offered to a current moderator.",
+                "inviteeBanned": "This account is banned from this community."
+            }
+        },
+        "general": {
+            "displayName": "Display name",
+            "description": "Description",
+            "visibility": {
+                "label": "Visibility",
+                "public": "Public",
+                "unlisted": "Unlisted",
+                "private": "Private"
+            },
+            "contentWarnings": {
+                "label": "Content warnings",
+                "nsfw": "NSFW",
+                "violence": "Violence",
+                "spoilers": "Spoilers"
+            },
+            "allowExternalDiscovery": "Allow other instances to discover this community",
+            "avatar": "Avatar",
+            "banner": "Banner",
+            "save": "Save",
+            "displayNameTooLong": "Display name is too long ({{count}}/128).",
+            "descriptionTooLong": "Description is too long ({{count}}/1000).",
+            "imageInvalidType": "Images must be PNG, JPEG or WebP.",
+            "avatarTooLarge": "The avatar must be 1 MB or smaller.",
+            "bannerTooLarge": "The banner must be 2 MB or smaller.",
+            "saved": "Community settings saved.",
+            "notAuthorized": "You can no longer edit this community's settings.",
+            "failed": "The settings could not be saved. Try again.",
+            "contentWarningsCannotClear": "Content warnings cannot all be cleared yet. Keep at least one selected."
         }
     }
 }

@@ -1,4 +1,8 @@
-import type { CommunityRef, CommunityView } from '$lib/api/coves/types'
+import type {
+  CommunityRef,
+  CommunityView,
+  CommunityViewerState,
+} from '$lib/api/coves/types'
 import { encodeCommunityParam } from '$lib/app/util/community'
 import { communityRouteParam } from '$lib/app/util/links'
 
@@ -33,4 +37,17 @@ export function communityDisplayName(
     return community.displayName
   }
   return community.name
+}
+
+/**
+ * Whether the viewer may open the community's moderator area: they hold a
+ * role in it, or the AppView lists community actions they may take (an admin
+ * acting without a role). An empty action list does not admit.
+ */
+export function canOpenModTools(
+  viewer: CommunityViewerState | undefined,
+): boolean {
+  return (
+    viewer?.role !== undefined || (viewer?.communityModeration?.length ?? 0) > 0
+  )
 }

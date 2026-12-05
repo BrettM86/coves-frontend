@@ -9,7 +9,11 @@
   import { t } from '$lib/app/state/i18n'
   import CommentProvider from '$lib/feature/comment/CommentProvider.svelte'
   import { commentLink, Post, postLink } from '$lib/feature/post'
-  import { openPostRestore } from '$lib/feature/post/post-restore'
+  import { openTombstoneRestore } from '$lib/feature/post/post-restore'
+  import type {
+    PostRefreshResult,
+    UnavailablePostResult,
+  } from '$lib/feature/post/post-refresh'
   import { previewText } from '$lib/feature/richtext/preview-text'
   import PostUnavailable, {
     unavailableTitleKey,
@@ -42,6 +46,10 @@
           removed.reason === 'moderated' ? removed.community : undefined,
         moderation:
           removed.reason === 'moderated' ? removed.moderation : undefined,
+        communityModeration:
+          removed.reason === 'moderated' || removed.reason === 'removed'
+            ? removed.communityModeration
+            : undefined,
         localState: 'localState' in removed ? removed.localState : undefined,
       }
     if (value.unavailable)
@@ -49,6 +57,7 @@
         kind: value.unavailable,
         community: value.community,
         moderation: value.moderation,
+        communityModeration: value.communityModeration,
         localState: undefined,
       }
     return undefined
@@ -56,25 +65,24 @@
 
   function restorePost(): void {
     const uri = data.data.value.params.postUri
-    openPostRestore(
-      uri,
-      (item) => {
-        // The modal outlives a same-route navigation, which reuses this page
-        // for another thread; a late result must not overwrite that one.
-        const value = data.data.value
-        if (value.params.postUri !== uri) {
-          if (item.kind === 'live' && item.post.uri === uri)
-            unavailablePosts.delete(uri)
-          log.warn(
-            '[comment-permalink] Dropped a restore result for a post no longer shown',
-          )
-          return
-        }
-        if (item.kind === 'unavailable') unavailablePosts.set(uri, item)
-        else if (item.post.uri === uri) void showRestoredThread(item.post)
-      },
-      displayUnavailable?.community,
-    )
+    const onRefreshed = (
+      item: PostRefreshResult | UnavailablePostResult,
+    ): void => {
+      // The modal outlives a same-route navigation, which reuses this page
+      // for another thread; a late result must not overwrite that one.
+      const value = data.data.value
+      if (value.params.postUri !== uri) {
+        if (item.kind === 'live' && item.post.uri === uri)
+          unavailablePosts.delete(uri)
+        log.warn(
+          '[comment-permalink] Dropped a restore result for a post no longer shown',
+        )
+        return
+      }
+      if (item.kind === 'unavailable') unavailablePosts.set(uri, item)
+      else if (item.post.uri === uri) void showRestoredThread(item.post)
+    }
+    openTombstoneRestore(uri, onRefreshed, displayUnavailable)
   }
 
   /**
@@ -176,6 +184,7 @@
       kind={displayUnavailable.kind}
       community={displayUnavailable.community}
       moderation={displayUnavailable.moderation}
+      communityModeration={displayUnavailable.communityModeration}
       localState={displayUnavailable.localState}
       onRestore={restorePost}
     />

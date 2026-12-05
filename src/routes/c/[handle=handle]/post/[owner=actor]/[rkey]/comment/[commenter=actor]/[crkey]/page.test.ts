@@ -547,6 +547,47 @@ describe('comment permalink loader', () => {
     )
   })
 
+  it('B9: returns community restore tokens beside admin ones for a moderated tombstone', async () => {
+    serve({
+      [POSTV2_URI]: {
+        $type: 'social.coves.community.post.defs#moderatedPost',
+        uri: POSTV2_URI,
+        moderation: { state: 'removed' },
+        community: hydratedPost(POSTV2_URI).community,
+        viewer: { moderation: ['restore'], communityModeration: ['restore'] },
+      },
+    })
+    mockCovesMethods.getComments.mockRejectedValue(
+      new XrpcError(404, 'RootNotFound', 'post not found'),
+    )
+
+    const value = loadedValue(await load(makeArgs()))
+
+    expect(value.unavailable).toBe('moderated')
+    expect(value.moderation).toEqual(['restore'])
+    expect(value.communityModeration).toEqual(['restore'])
+  })
+
+  it('B7: returns the community-removed tombstone with its restore tokens instead of a 404', async () => {
+    serve({
+      [POSTV2_URI]: {
+        $type: 'social.coves.community.post.defs#removedPost',
+        uri: POSTV2_URI,
+        removed: true,
+        viewer: { communityModeration: ['restore'] },
+      },
+    })
+    mockCovesMethods.getComments.mockRejectedValue(
+      new XrpcError(404, 'RootNotFound', 'post not found'),
+    )
+
+    const value = loadedValue(await load(makeArgs()))
+
+    expect(value.unavailable).toBe('removed')
+    expect(value.post).toBeUndefined()
+    expect(value.communityModeration).toEqual(['restore'])
+  })
+
   it.each([
     { kind: 'notFound', entries: {} },
     {

@@ -1279,4 +1279,286 @@ describe('moderation log entry', () => {
       expect(preview?.querySelectorAll('.line-clamp-2').length).toBe(3)
     })
   })
+
+  describe('account subjects and roster entries', () => {
+    const moderator = { did: 'did:plc:mod' as DID }
+    const accountUri = 'at://did:plc:spam' as AtUri
+    const communityAction: ModerationActionView = {
+      ...baseAction,
+      authorityDid: 'did:plc:c' as DID,
+      scope: { kind: 'community', communityDid: 'did:plc:c' as DID },
+      actor: moderator,
+      subject: { uri: accountUri },
+    }
+    const accountNames: ModlogNames = {
+      actorHandles: {
+        'did:plc:mod': 'mod.test',
+        'did:plc:spam': 'spam.test',
+        'did:plc:admin': 'admin.test',
+      },
+      communityNames: { 'did:plc:c': 'Gardening' },
+    }
+
+    /** The actor-verb sentence with whitespace runs collapsed. */
+    function actorLine(): string {
+      return (target.querySelector('p')?.textContent ?? '')
+        .replace(/\s+/g, ' ')
+        .trim()
+    }
+
+    /** The href of the link whose visible text is `text`. */
+    function linkHref(text: string): string | null | undefined {
+      return [...target.querySelectorAll('a')]
+        .find((link) => link.textContent?.trim() === text)
+        ?.getAttribute('href')
+    }
+
+    it.each([
+      {
+        caseName: 'resolved account and community',
+        action: communityAction,
+        admin: undefined,
+        names: accountNames,
+        line: '@mod.test banned @spam.test from Gardening',
+        accountText: '@spam.test',
+        accountHref: '/profile/spam.test',
+      },
+      {
+        caseName: 'account missing from the names',
+        action: communityAction,
+        admin: undefined,
+        names: {
+          actorHandles: { 'did:plc:mod': 'mod.test' },
+          communityNames: { 'did:plc:c': 'Gardening' },
+        },
+        line: '@mod.test banned did:plc:spam from Gardening',
+        accountText: 'did:plc:spam',
+        accountHref: '/profile/did:plc:spam',
+      },
+      {
+        caseName:
+          'admin view with the account only on the private subject and the community only as the authority',
+        action: {
+          ...baseAction,
+          authorityDid: 'did:plc:c' as DID,
+          scope: { kind: 'community' },
+        },
+        admin: {
+          actorDid: 'did:plc:mod' as DID,
+          privateSubject: { uri: accountUri },
+        },
+        names: accountNames,
+        line: '@mod.test banned @spam.test from Gardening',
+        accountText: '@spam.test',
+        accountHref: '/profile/spam.test',
+      },
+    ])(
+      'B1: a community-scope removal of an account reads as a ban ($caseName)',
+      async ({ action, admin, names, line, accountText, accountHref }) => {
+        await mountEntry(action, names, admin)
+
+        expect(actorLine()).toBe(line)
+        expect(linkHref(accountText)).toBe(accountHref)
+        expect(linkHref('Gardening')).toBe('/c/did:plc:c')
+      },
+    )
+
+    it('B2: the matching restore of an account reads as an unban', async () => {
+      await mountEntry({ ...communityAction, action: 'restore' }, accountNames)
+
+      expect(actorLine()).toBe('@mod.test unbanned @spam.test from Gardening')
+      expect(linkHref('@spam.test')).toBe('/profile/spam.test')
+    })
+
+    it.each([
+      {
+        action: 'grant-role',
+        role: 'moderator',
+        line: '@mod.test made @spam.test a moderator of Gardening',
+      },
+      {
+        action: 'grant-role',
+        role: 'owner',
+        line: '@mod.test made @spam.test the owner of Gardening',
+      },
+      {
+        action: 'remove-role',
+        role: 'moderator',
+        line: '@mod.test removed @spam.test as a moderator of Gardening',
+      },
+      {
+        action: 'remove-role',
+        role: 'owner',
+        line: '@mod.test removed @spam.test as the owner of Gardening',
+      },
+      {
+        action: 'transfer-ownership',
+        role: 'owner',
+        line: '@mod.test transferred ownership of Gardening to @spam.test',
+      },
+    ])(
+      'B3: $action with role $role names the role and the account',
+      async ({ action, role, line }) => {
+        await mountEntry({ ...communityAction, action, role }, accountNames)
+
+        expect(actorLine()).toBe(line)
+        expect(linkHref('@spam.test')).toBe('/profile/spam.test')
+      },
+    )
+
+    it('B3: a community-scope role change with no actor is credited to the community, never Server admin', async () => {
+      await mountEntry(
+        {
+          ...communityAction,
+          actor: undefined,
+          action: 'grant-role',
+          role: 'moderator',
+        },
+        accountNames,
+      )
+
+      expect(actorLine()).toBe(
+        'Gardening made @spam.test a moderator of Gardening',
+      )
+      expect(entryText()).not.toContain('Server admin')
+      const communityLinks = [...target.querySelectorAll('a')].filter(
+        (link) => link.textContent?.trim() === 'Gardening',
+      )
+      expect(communityLinks.map((link) => link.getAttribute('href'))).toEqual([
+        '/c/did:plc:c',
+        '/c/did:plc:c',
+      ])
+    })
+
+    it('a community-scope entry with no actor and an unresolved community name reads Server admin, never the raw DID', async () => {
+      await mountEntry(
+        { ...communityAction, actor: undefined, subject: undefined },
+        { ...accountNames, communityNames: {} },
+      )
+
+      expect(entryText()).toContain('Server admin')
+      expect(entryText()).not.toContain('did:plc:c')
+      expect(linkHref('did:plc:c')).toBeUndefined()
+    })
+
+    it.each([
+      {
+        action: 'grant-role',
+        role: undefined,
+        line: '@mod.test gave @spam.test a role in Gardening',
+      },
+      {
+        action: 'grant-role',
+        role: 'curator',
+        line: '@mod.test gave @spam.test a role in Gardening',
+      },
+      {
+        action: 'remove-role',
+        role: undefined,
+        line: "@mod.test removed @spam.test's role in Gardening",
+      },
+      {
+        action: 'remove-role',
+        role: 'curator',
+        line: "@mod.test removed @spam.test's role in Gardening",
+      },
+      {
+        action: 'transfer-ownership',
+        role: undefined,
+        line: '@mod.test transferred Gardening to @spam.test',
+      },
+      {
+        action: 'transfer-ownership',
+        role: 'curator',
+        line: '@mod.test transferred Gardening to @spam.test',
+      },
+    ])(
+      'B4: $action with role $role uses the generic role sentence',
+      async ({ action, role, line }) => {
+        const entry: ModerationActionView =
+          role === undefined
+            ? { ...communityAction, action }
+            : { ...communityAction, action, role }
+
+        await expect(mountEntry(entry, accountNames)).resolves.toBeUndefined()
+        expect(actorLine()).toBe(line)
+      },
+    )
+
+    it('B5: says a Coves admin acted only when adminActing is true', async () => {
+      await mountEntry(
+        { ...communityAction, action: 'grant-role', adminActing: true },
+        accountNames,
+      )
+      expect(entryText()).toContain('A Coves admin acted for this community')
+
+      await mountEntry(
+        { ...communityAction, action: 'grant-role' },
+        accountNames,
+      )
+      expect(entryText()).not.toContain('A Coves admin acted')
+    })
+
+    it.each([
+      {
+        caseName: 'account subject',
+        action: 'remove',
+        subject: { uri: accountUri },
+        line: '@admin.test removed @spam.test',
+        accountText: '@spam.test',
+        accountHref: '/profile/spam.test',
+      },
+      {
+        caseName: 'account subject carrying a communityDid',
+        action: 'remove',
+        subject: { uri: accountUri, communityDid: 'did:plc:c' as DID },
+        line: '@admin.test removed @spam.test',
+        accountText: '@spam.test',
+        accountHref: '/profile/spam.test',
+      },
+      {
+        caseName: 'community DID as the subject',
+        action: 'remove',
+        subject: { uri: 'at://did:plc:c' as AtUri },
+        line: '@admin.test removed did:plc:c',
+        accountText: 'did:plc:c',
+        accountHref: '/profile/did:plc:c',
+      },
+      {
+        caseName: 'account subject restored',
+        action: 'restore',
+        subject: { uri: accountUri },
+        line: '@admin.test restored @spam.test',
+        accountText: '@spam.test',
+        accountHref: '/profile/spam.test',
+      },
+    ])(
+      'B6: an instance-scope $action of an at://<did> subject uses neutral wording with no ban, community or kind label ($caseName)',
+      async ({ action, subject, line, accountText, accountHref }) => {
+        await mountEntry(
+          {
+            ...baseAction,
+            action,
+            actor: { did: 'did:plc:admin' as DID },
+            subject,
+          },
+          accountNames,
+        )
+
+        expect(actorLine()).toBe(line)
+        expect(linkHref(accountText)).toBe(accountHref)
+        const text = entryText()
+        for (const absent of [
+          'banned',
+          ' from ',
+          'Gardening',
+          'Post',
+          'Comment',
+          'Content',
+        ]) {
+          expect(text).not.toContain(absent)
+        }
+      },
+    )
+  })
 })

@@ -162,4 +162,14 @@ describe('modlogRestoreTarget', () => {
       expect(modlogRestoreTarget(ineligible, page)).toBeUndefined()
     },
   )
+
+  it('B8: an admin removal of an account has no restore target', () => {
+    const accountRemoval = adminEntry('b1', 'remove', {
+      privateSubject: { uri: 'at://did:plc:spam' as AtUri },
+    })
+
+    expect(
+      modlogRestoreTarget(accountRemoval, [accountRemoval]),
+    ).toBeUndefined()
+  })
 })

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { PostView } from '$lib/api/coves/types'
+  import type { AtUri, PostView } from '$lib/api/coves/types'
   import { profile } from '$lib/app/state/auth.svelte'
   import { t } from '$lib/app/state/i18n'
   import { settings } from '$lib/app/state/settings.svelte'
@@ -18,6 +18,7 @@
     debug?: boolean
     style?: string
     onPostRefreshed: (targetUri: string, refreshed: PostView) => void
+    onPostRestored?: (targetUri: AtUri, restored: PostView) => void
   }
 
   let {
@@ -25,6 +26,7 @@
     debug = $bindable(false),
     style = '',
     onPostRefreshed,
+    onPostRestored,
   }: Props = $props()
   const buttonSquare = 'w-9 h-9'
   // The bar reverses below sm; reverseActions flips either direction.
@@ -101,7 +103,7 @@
               <Spinner width={20} label={$t('aria.loading')} />
             </div>
           {:then { default: PostActionsMenu }}
-            <PostActionsMenu {post} {onPostRefreshed} />
+            <PostActionsMenu {post} {onPostRefreshed} {onPostRestored} />
           {/await}
         {/if}
       {/snippet}

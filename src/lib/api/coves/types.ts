@@ -217,6 +217,7 @@ export interface PostViewerState {
   savedUri?: AtUri
   tags?: string[]
   moderation?: ModerationActionToken[]
+  communityModeration?: CommunityModerationActionToken[]
 }
 
 export interface PostView {
@@ -235,6 +236,18 @@ export interface PostView {
   viewer?: PostViewerState
   stats?: PostStats
   moderation?: ModerationView
+  communityRemoval?: CommunityRemoval
+}
+
+/**
+ * A community moderators' removal, shown to the author
+ * (social.coves.community.post.defs#communityRemoval). `code` is an open set:
+ * a code this client does not know is still a valid removal.
+ */
+export interface CommunityRemoval {
+  code: CommunityRemovalCode | (string & {})
+  /** The moderators' message to the author, plain text. */
+  reason?: string
 }
 
 // ---------------------------------------------------------------------------
@@ -243,6 +256,222 @@ export interface PostView {
 
 export type ModerationActionToken =
   'remove' | 'restore' | 'label' | 'retract-label' | (string & {})
+
+export type CommunityModerationActionToken = 'remove' | 'restore' | 'ban-author'
+
+export type CommunityRemovalCode =
+  | 'rule-violation'
+  | 'spam'
+  | 'off-topic'
+  | 'illegal-content'
+  | 'author-banned'
+  | 'moderator-discretion'
+  | 'harassment'
+  | 'doxing'
+
+export interface GetCommunityStateParams {
+  subject: string
+  community?: DID
+}
+
+export interface CommunityModerationState {
+  community: DID
+  subject: string
+  kind: 'post' | 'comment' | 'account' | 'roster'
+  version: number
+  post?: { status: string }
+  comment?: { removed: boolean }
+  ban?: { reason?: string; expiresAt?: string; recordUri: AtUri }
+  roster?: { owner?: { did: DID }; moderators: { did: DID }[] }
+}
+
+export interface CommunityRemoveCommentInput {
+  subject: AtUri
+  code: CommunityRemovalCode
+  reason?: string
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface CommunityRestoreCommentInput {
+  subject: AtUri
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface CommunityRemovePostInput {
+  subject: AtUri
+  code: CommunityRemovalCode
+  reason?: string
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface CommunityRestorePostInput {
+  subject: AtUri
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface CommunityBanAccountInput {
+  community: DID
+  subject: DID
+  reason?: string
+  expiresAt?: string
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface CommunityUnbanAccountInput {
+  community: DID
+  subject: DID
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface CommunityRemoveModeratorInput {
+  community: DID
+  subject: DID
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface CommunityResignModeratorInput {
+  community: DID
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface CommunityRosterMutationOutput {
+  community: DID
+  subject: DID
+  version: number
+}
+
+// social.coves.community.defs#invitationView: a pending moderator invitation
+// or ownership offer.
+export interface InvitationView {
+  id: string
+  community: DID
+  subject: DID
+  role: 'owner' | 'moderator' | (string & {})
+  inviter: DID
+  createdAt: string
+  expiresAt: string
+}
+
+// Input of inviteModerator and offerOwnership; `subject` is a handle or a
+// DID, sent as typed.
+export interface CommunityInvitationInput {
+  community: DID
+  subject: string
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface CommunityInvitationOutput {
+  invitation: InvitationView
+  version: number
+}
+
+export interface CommunityListInvitationsOutput {
+  invitations: InvitationView[]
+}
+
+export interface ViewerInvitation {
+  invitation: InvitationView
+  rosterVersion: number
+}
+
+export interface ListViewerInvitationsOutput {
+  invitations: ViewerInvitation[]
+}
+
+export interface CommunityInvitationAnswerInput {
+  invitation: string
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface DeclineInvitationOutput {
+  invitation: string
+}
+
+export interface CommunityBan {
+  subject: DID
+  uri: AtUri
+  cid: string
+  indexedAt: string
+  active: boolean
+  reason?: string
+  /** Absent for a permanent ban. */
+  expiresAt?: string
+  createdAt?: string
+}
+
+export interface ListBansParams {
+  community: DID
+  limit?: number
+  cursor?: string
+}
+
+export interface ListBansOutput {
+  bans: CommunityBan[]
+  cursor?: string
+}
+
+export type ReportQueueSubjectType = 'post' | 'comment' | (string & {})
+
+export type ReportQueuePostState =
+  | 'blocked'
+  | 'removed'
+  | 'moderated'
+  | 'notFound'
+  | (string & {})
+
+export type ReportQueueCommentState = 'blocked' | (string & {})
+
+/** One reported subject of `social.coves.community.listReports`; reporters are never served. */
+export interface ReportQueueEntry {
+  subject: AtUri
+  subjectType: ReportQueueSubjectType
+  post?: PostView
+  postState?: ReportQueuePostState
+  comment?: CommentView
+  commentState?: ReportQueueCommentState
+  reasons: string[]
+  reportCount: number
+  firstReportedAt: string
+  lastReportedAt: string
+}
+
+export interface ListReportsParams {
+  community: DID
+  limit?: number
+  cursor?: string
+}
+
+export interface ListReportsOutput {
+  reports: ReportQueueEntry[]
+  cursor?: string
+}
+
+export interface DismissReportsInput {
+  community: DID
+  subject: AtUri
+  idempotencyKey: string
+}
+
+export interface DismissReportsOutput {
+  dismissedCount: number
+}
+
+export interface CommunityContentMutationOutput {
+  uri: AtUri
+  version: number
+  actionId?: string
+  alreadyApplied: boolean
+}
 
 export type ModerationReason =
   | 'social.coves.moderation.defs#reasonSpam'
@@ -295,6 +524,8 @@ export interface ModerationActionView {
   reverses?: ModerationActionRef
   issuedAt?: string
   contentSnapshot?: ModerationContentSnapshot
+  adminActing?: boolean
+  role?: 'owner' | 'moderator' | (string & {})
 }
 
 export interface ModerationAdminActionView {
@@ -334,7 +565,10 @@ export interface ModeratedPost {
   moderation: ModerationView
   authorDid?: DID
   community?: CommunityRef
-  viewer?: { moderation?: ModerationActionToken[] }
+  viewer?: {
+    moderation?: ModerationActionToken[]
+    communityModeration?: CommunityModerationActionToken[]
+  }
 }
 
 /** A requested post removed by its community's moderators. */
@@ -342,6 +576,7 @@ export interface RemovedPost {
   uri: AtUri
   removed: true
   code?: string
+  viewer?: { communityModeration?: CommunityModerationActionToken[] }
 }
 
 /** A requested post that could not be hydrated (deleted/unindexed/unresolvable). */
@@ -454,6 +689,12 @@ export interface PostRef {
 
 export type CommunityVisibility = 'public' | 'unlisted' | 'private'
 
+export interface CommunityViewerInvitation {
+  id: string
+  role: 'owner' | 'moderator' | (string & {})
+  expiresAt: string
+}
+
 export interface CommunityViewerState {
   subscribed?: boolean
   member?: boolean
@@ -461,7 +702,22 @@ export interface CommunityViewerState {
   blocked?: boolean
   /** Whether the viewer pinned this subscription as a favorite; only sent when subscribed. */
   favorite?: boolean
+  banned?: boolean
+  banReason?: string
+  banExpiresAt?: string
+  /** The viewer's role in this community; absent when they hold none. */
+  role?: 'owner' | 'moderator' | (string & {})
+  communityModeration?: CommunityModerationToken[]
+  invitation?: CommunityViewerInvitation
 }
+
+export type CommunityModerationToken =
+  | 'ban-account'
+  | 'unban-account'
+  | 'grant-role'
+  | 'remove-role'
+  | 'transfer-ownership'
+  | (string & {})
 
 export interface CommunityView {
   did: DID
@@ -526,6 +782,7 @@ export interface CommentViewerState {
   vote?: 'up' | 'down'
   voteUri?: AtUri
   moderation?: ModerationActionToken[]
+  communityModeration?: CommunityModerationActionToken[]
 }
 
 export interface CommentView {
@@ -1095,6 +1352,28 @@ export interface CreateCommunityResponse {
   handle: Handle
 }
 
+export type CommunityContentWarning = 'nsfw' | 'violence' | 'spoilers'
+
+export type CommunityImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp'
+
+export interface UpdateCommunityInput {
+  communityDid: DID
+  displayName?: string
+  description?: string
+  avatarBlob?: string
+  avatarMimeType?: CommunityImageMimeType
+  bannerBlob?: string
+  bannerMimeType?: CommunityImageMimeType
+  visibility?: CommunityVisibility
+  contentWarnings?: CommunityContentWarning[]
+  allowExternalDiscovery?: boolean
+}
+
+export interface UpdateCommunityOutput {
+  uri: AtUri
+  cid: CID
+}
+
 export interface SubscribeCommunityInput {
   community: DID | Handle
   /** Sets or clears the favorite flag; on an existing subscription it updates in place. */
@@ -1231,6 +1510,8 @@ export type NotificationReason =
   | 'commentReply'
   | 'mention'
   | 'upvote'
+  | 'communityInvitation'
+  | 'communityReport'
   | 'contentLabeled'
   | 'appealResolved'
   | (string & {})
@@ -1297,6 +1578,9 @@ export interface NotificationView {
   author?: NotificationActor
   upvoteCount?: number
   recentUpvoters?: NotificationActor[]
+  community?: CommunityRef
+  /** Open reports for a `communityReport` row. */
+  reportCount?: number
   /** On `appealResolved` rows: whether the label was retracted (granted) or stays. */
   appealOutcome?: 'granted' | 'denied' | (string & {})
 }
@@ -1447,7 +1731,13 @@ export interface RemoveContentInput {
  * effect. Label applies and retractions are admin-log only.
  */
 export type PublicModerationAction =
-  'remove' | 'restore' | 'apply-removal' | 'retract-removal'
+  | 'remove'
+  | 'restore'
+  | 'apply-removal'
+  | 'retract-removal'
+  | 'grant-role'
+  | 'remove-role'
+  | 'transfer-ownership'
 
 export interface ListActionsParams {
   limit?: number
@@ -1471,6 +1761,40 @@ export interface ListActionsOutput {
 
 export interface ViewerAuthority {
   instanceAdmin: boolean
+}
+
+export interface GetActorRolesParams {
+  actor: DID
+}
+
+/** The account's role in one community this instance hosts. */
+export interface ActorRoleView {
+  community: DID
+  role: 'owner' | 'moderator' | (string & {})
+  createdAt: string
+}
+
+export interface ActorRoles {
+  actor: DID
+  roles: ActorRoleView[]
+}
+
+export interface GetModeratorsParams {
+  /** The community's DID. */
+  community: string
+}
+
+/** One account's role in a community. */
+export interface CommunityRoleView {
+  subject: DID
+  role: 'owner' | 'moderator' | (string & {})
+  createdAt: string
+}
+
+export interface CommunityModeratorsOutput {
+  community: DID
+  owner?: CommunityRoleView
+  moderators: CommunityRoleView[]
 }
 
 export interface ListAdminActionsParams extends Omit<

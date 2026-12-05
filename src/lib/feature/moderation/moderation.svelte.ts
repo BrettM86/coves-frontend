@@ -1,9 +1,14 @@
 import type { CID, CommentView, PostView } from '$lib/api/coves/types'
+import type { DID } from '$lib/types/atproto'
 import type {
   AdminActionOutcome,
   AdminActionStrongSubject,
   AdminActionSubject,
 } from './admin-action'
+import type {
+  CommunityActionOutcome,
+  CommunityActionSubject,
+} from './community-action'
 
 export type RemovalSettledOutcome<Item> = Extract<
   AdminActionOutcome<Item>,
@@ -40,6 +45,8 @@ export type AppealRetractSettledOutcome<Item> =
   | Extract<AdminActionOutcome<Item>, { code: 'DecisionChanged' }>
 
 interface AdminActionRequestCallbacks<Item> {
+  // Absent means admin; existing callers are unchanged.
+  authority?: 'admin'
   refresh: (subject: AdminActionSubject) => Promise<Item>
   onRefreshed: (item: Item) => void
 }
@@ -90,6 +97,58 @@ export type AdminActionRequest<Item> = AdminActionRequestCallbacks<Item> &
       }
   )
 
+export type CommunitySettledOutcome<Item> = Extract<
+  CommunityActionOutcome<Item>,
+  { code: 'Applied' | 'AlreadyApplied' | 'AppliedRefreshFailed' }
+>
+
+export type CommunityActionRequest<Item> = {
+  authority: 'community'
+  subject: CommunityActionSubject
+  refresh: (subject: CommunityActionSubject) => Promise<Item>
+  onRefreshed: (item: Item) => void
+  onSettled: (outcome: CommunitySettledOutcome<Item>) => void
+  /** The viewer lost the authority to act; the opener reloads its area. */
+  onPermissionLost?: () => void
+  mode: 'remove' | 'restore'
+}
+
+/**
+ * A community ban of an account. Opened from a post's or comment's menu,
+ * `subject` is the item, re-read after the ban, and `account` is the author
+ * and the item's community. Opened from the community's banned accounts list,
+ * `subject` is undefined and nothing is re-read.
+ */
+export type CommunityBanRequest<
+  Item,
+  Subject extends CommunityActionSubject | undefined = CommunityActionSubject,
+> = {
+  authority: 'community'
+  mode: 'ban'
+  account: { did: DID; handle: string; community: DID }
+  subject: Subject
+  refresh: (subject: Subject) => Promise<Item>
+  onRefreshed: (item: Item) => void
+  onSettled: (outcome: CommunitySettledOutcome<Item>) => void
+}
+
+/**
+ * One action the viewer may take under both authorities: the modal asks which
+ * one to act as. `community` is the item's community DID, for the role lookup.
+ */
+export type AuthorityChoiceRequest<Item> = {
+  authority: 'choice'
+  community?: DID
+  admin: AdminActionRequest<Item>
+  communityAction: CommunityActionRequest<Item>
+}
+
+export type ModerationActionRequest<Item> =
+  | AdminActionRequest<Item>
+  | CommunityActionRequest<Item>
+  | CommunityBanRequest<Item, any>
+  | AuthorityChoiceRequest<Item>
+
 /**
  * Moderation modal state. Invariant: when `open` is true, the associated
  * item/user is always defined (enforced by the helper functions below).
@@ -108,6 +167,15 @@ interface Modals {
     open: boolean
     request: AdminActionRequest<any> | undefined
   }
+  // Also holds authority choice requests, which may act as the community.
+  communityAction: {
+    open: boolean
+    request:
+      | CommunityActionRequest<any>
+      | CommunityBanRequest<any, any>
+      | AuthorityChoiceRequest<any>
+      | undefined
+  }
 }
 
 export const modals: Modals = $state({
@@ -116,6 +184,10 @@ export const modals: Modals = $state({
     item: undefined,
   },
   adminAction: {
+    open: false,
+    request: undefined,
+  },
+  communityAction: {
     open: false,
     request: undefined,
   },
@@ -133,4 +205,31 @@ export function openAdminAction<Item>(request: AdminActionRequest<Item>) {
 export function closeAdminAction(request: AdminActionRequest<any>) {
   if (modals.adminAction.request !== request) return
   modals.adminAction = { open: false, request: undefined }
+}
+
+export function openCommunityAction<
+  Item,
+  Subject extends CommunityActionSubject | undefined = CommunityActionSubject,
+>(
+  request: CommunityActionRequest<Item> | CommunityBanRequest<Item, Subject>,
+): void {
+  modals.communityAction = { open: true, request }
+}
+
+/** Closes the community action modal only while `request` is still the current one. */
+export function closeCommunityAction(
+  request:
+    | CommunityActionRequest<any>
+    | CommunityBanRequest<any, any>
+    | AuthorityChoiceRequest<any>,
+): void {
+  if (modals.communityAction.request !== request) return
+  modals.communityAction = { open: false, request: undefined }
+}
+
+/** Opens the modal that asks which authority to act as for `request`. */
+export function openAuthorityChoice<Item>(
+  request: AuthorityChoiceRequest<Item>,
+): void {
+  modals.communityAction = { open: true, request }
 }

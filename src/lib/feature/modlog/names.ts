@@ -4,13 +4,18 @@ import {
   type GetProfileParams,
   type ModerationActionView,
   type ModerationAdminActionView,
+  type ModerationSubjectRef,
   type ProfileViewDetailed,
 } from '$lib/api/coves/types'
 import { XrpcError } from '$lib/api/coves/xrpc'
 import { log } from '$lib/app/util/log'
 import { communityDisplayName } from '$lib/feature/community/helpers'
 import { usableHandle, type DID, type Handle } from '$lib/types/atproto'
-import { modlogSubjectAuthorDid } from './subject'
+import {
+  modlogEntryCommunityDid,
+  modlogSubjectAuthorDid,
+  modlogSubjectView,
+} from './subject'
 
 export interface ModlogNameClient {
   getProfile(params: GetProfileParams): Promise<ProfileViewDetailed>
@@ -63,6 +68,18 @@ function subjectAuthorDid(entry: ModerationAdminActionView): DID | undefined {
   return subject ? modlogSubjectAuthorDid(subject) : undefined
 }
 
+/** The account an entry's account subject names, and the entry's community. */
+function accountSubjectDids(
+  action: ModerationActionView,
+  subject: ModerationSubjectRef | undefined,
+): { accountDid?: DID; communityDid?: DID } {
+  if (!subject) return {}
+  const { accountDid } = modlogSubjectView(subject)
+  if (!accountDid) return {}
+  const communityDid = modlogEntryCommunityDid(action)
+  return communityDid ? { accountDid, communityDid } : { accountDid }
+}
+
 /**
  * `extraCommunityIdentifiers` (each a DID or handle) are resolved even when
  * no entry is in them, such as the community the log is filtered to.
@@ -73,6 +90,15 @@ export async function resolveModlogNames(
   adminActions: readonly ModerationAdminActionView[] = [],
   extraCommunityIdentifiers: readonly (DID | Handle)[] = [],
 ): Promise<ModlogNames> {
+  const accounts = [
+    ...actions.map((action) => accountSubjectDids(action, action.subject)),
+    ...adminActions.map((entry) =>
+      accountSubjectDids(
+        entry.action,
+        entry.privateSubject ?? entry.action.subject,
+      ),
+    ),
+  ]
   const actorDids = [
     ...new Set([
       ...actions.flatMap((action) => (action.actor ? [action.actor.did] : [])),
@@ -83,6 +109,7 @@ export async function resolveModlogNames(
           ...(authorDid ? [authorDid] : []),
         ]
       }),
+      ...accounts.flatMap(({ accountDid }) => (accountDid ? [accountDid] : [])),
     ]),
   ]
   const communityDids = [
@@ -95,6 +122,16 @@ export async function resolveModlogNames(
         entry.privateSubject?.communityDid
           ? [entry.privateSubject.communityDid]
           : [],
+      ),
+      ...accounts.flatMap(({ communityDid }) =>
+        communityDid ? [communityDid] : [],
+      ),
+      // A community-scope entry with no actor is credited to its community.
+      ...[...actions, ...adminActions.map((entry) => entry.action)].flatMap(
+        (action) => {
+          const communityDid = modlogEntryCommunityDid(action)
+          return communityDid ? [communityDid] : []
+        },
       ),
     ]),
   ]

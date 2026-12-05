@@ -6,7 +6,13 @@ import {
   renderedMarkup,
   resetUpstreamLogs,
 } from './helpers'
-import { MODLOG_DAY_EDGE_ACTOR } from './mock-upstream'
+import {
+  MODLOG_ACCOUNT_BAN_ACCOUNT_HANDLE,
+  MODLOG_ACCOUNT_BAN_ACTOR,
+  MODLOG_ACCOUNT_BAN_COMMUNITY_NAME,
+  MODLOG_ACCOUNT_BAN_MODERATOR_HANDLE,
+  MODLOG_DAY_EDGE_ACTOR,
+} from './mock-upstream'
 
 const baseUrl = inject('ssrBaseUrl')
 const mockUpstreamUrl = inject('mockUpstreamUrl')
@@ -223,6 +229,27 @@ describe('public moderation log SSR', () => {
     // From 2027 the heading carries the year ("Oct 12, 2026").
     expect(headings.some((heading) => /^Oct 12\b/.test(heading))).toBe(true)
     expect(headings.some((heading) => /^Oct 11\b/.test(heading))).toBe(false)
+  })
+
+  it('B0: renders a community ban of an account with the account linked by handle', async () => {
+    const response = await fetch(
+      `${baseUrl}/modlog?actor=${MODLOG_ACCOUNT_BAN_ACTOR}`,
+    )
+    const document = new JSDOM(renderedMarkup(await response.text())).window
+      .document
+    const entry = document.querySelector('[data-action-id="act-account-ban"]')
+    const accountLink = [...(entry?.querySelectorAll('a') ?? [])].find(
+      (link) => visibleText(link) === `@${MODLOG_ACCOUNT_BAN_ACCOUNT_HANDLE}`,
+    )
+
+    expect(response.status).toBe(200)
+    expect(entry).not.toBe(null)
+    expect(visibleText(entry?.querySelector('p'))).toBe(
+      `@${MODLOG_ACCOUNT_BAN_MODERATOR_HANDLE} banned @${MODLOG_ACCOUNT_BAN_ACCOUNT_HANDLE} from ${MODLOG_ACCOUNT_BAN_COMMUNITY_NAME}`,
+    )
+    expect(accountLink?.getAttribute('href')).toBe(
+      `/profile/${MODLOG_ACCOUNT_BAN_ACCOUNT_HANDLE}`,
+    )
   })
 
   it('F1: a reversed date range renders the invalid-filters page with a dates chip', async () => {

@@ -1,9 +1,13 @@
 <script lang="ts">
   import type { CommentView } from '$lib/api/coves/types'
+  import type { PostLinkRef } from '$lib/feature/post'
   import { untrack } from 'svelte'
   import CommentActions from './CommentActions.svelte'
 
-  let { initialComment }: { initialComment: CommentView } = $props()
+  let {
+    initialComment,
+    post,
+  }: { initialComment: CommentView; post?: PostLinkRef } = $props()
   let comments = $state(untrack(() => [initialComment]))
 
   export function currentComment() {
@@ -18,5 +22,5 @@
 </script>
 
 {#each comments as comment, index (comment.uri)}
-  <CommentActions bind:comment={comments[index]} />
+  <CommentActions bind:comment={comments[index]} {post} />
 {/each}

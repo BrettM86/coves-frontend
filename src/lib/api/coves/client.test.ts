@@ -3,8 +3,31 @@ import { CovesClient, NSID } from './client'
 import { XrpcClient, XrpcError } from './xrpc'
 import type { DID } from '$lib/types/atproto'
 import type {
+  ActorRoles,
+  CommunityModeratorsOutput,
   AtUri,
   CID,
+  CommunityBanAccountInput,
+  CommunityUnbanAccountInput,
+  CommunityRemoveModeratorInput,
+  CommunityResignModeratorInput,
+  CommunityRosterMutationOutput,
+  CommunityInvitationInput,
+  CommunityInvitationOutput,
+  CommunityListInvitationsOutput,
+  CommunityInvitationAnswerInput,
+  DeclineInvitationOutput,
+  ListViewerInvitationsOutput,
+  CommunityContentMutationOutput,
+  ListBansOutput,
+  ListReportsOutput,
+  DismissReportsInput,
+  DismissReportsOutput,
+  CommunityModerationState,
+  CommunityRemoveCommentInput,
+  CommunityRemovePostInput,
+  CommunityRestoreCommentInput,
+  CommunityRestorePostInput,
   CreateReportInput,
   CreateReportOutput,
   DenyAppealInput,
@@ -389,6 +412,22 @@ describe('Community methods', () => {
     await client.createCommunity(input)
 
     expect(procedureSpy).toHaveBeenCalledWith(NSID.createCommunity, input)
+  })
+
+  it('updateCommunity() calls procedure social.coves.community.update with the input', async () => {
+    const input = {
+      communityDid: 'did:plc:modarea' as DID,
+      displayName: 'Mod Area',
+      visibility: 'unlisted' as const,
+    }
+    await client.updateCommunity(input)
+
+    expect(NSID.updateCommunity).toBe('social.coves.community.update')
+    expect(procedureSpy).toHaveBeenCalledWith('social.coves.community.update', {
+      communityDid: 'did:plc:modarea',
+      displayName: 'Mod Area',
+      visibility: 'unlisted',
+    })
   })
 
   it('subscribe() calls procedure with correct NSID', async () => {
@@ -1058,4 +1097,409 @@ describe('Bluesky profile import methods', () => {
       { fields: ['displayName', 'avatar'] },
     )
   })
+})
+
+describe('Community moderation methods', () => {
+  const commentUri =
+    'at://did:plc:author/social.coves.community.comment/c1' as AtUri
+  const state: CommunityModerationState = {
+    community: 'did:plc:community' as DID,
+    subject: commentUri,
+    kind: 'comment',
+    version: 7,
+    comment: { removed: false },
+  }
+  const removeInput: CommunityRemoveCommentInput = {
+    subject: commentUri,
+    code: 'spam',
+    reason: 'Off-topic link',
+    expectedVersion: 7,
+    idempotencyKey: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+  }
+  const restoreInput: CommunityRestoreCommentInput = {
+    subject: commentUri,
+    expectedVersion: 8,
+    idempotencyKey: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+  }
+  const removed: CommunityContentMutationOutput = {
+    uri: commentUri,
+    version: 8,
+    actionId: 'action-1',
+    alreadyApplied: false,
+  }
+  const restored: CommunityContentMutationOutput = {
+    uri: commentUri,
+    version: 9,
+    alreadyApplied: true,
+  }
+  const postUri =
+    'at://did:plc:community/social.coves.community.post/post1' as AtUri
+  const removePostInput: CommunityRemovePostInput = {
+    subject: postUri,
+    code: 'off-topic',
+    reason: 'Not about gardening',
+    expectedVersion: 3,
+    idempotencyKey: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+  }
+  const restorePostInput: CommunityRestorePostInput = {
+    subject: postUri,
+    expectedVersion: 4,
+    idempotencyKey: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+  }
+  const postRemoved: CommunityContentMutationOutput = {
+    uri: postUri,
+    version: 4,
+    actionId: 'action-2',
+    alreadyApplied: false,
+  }
+  const postRestored: CommunityContentMutationOutput = {
+    uri: postUri,
+    version: 5,
+    alreadyApplied: false,
+  }
+  const banInput: CommunityBanAccountInput = {
+    community: 'did:plc:community' as DID,
+    subject: 'did:plc:author' as DID,
+    reason: 'Spam links',
+    expiresAt: '2026-12-05T12:00:00.000Z',
+    expectedVersion: 7,
+    idempotencyKey: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+  }
+  const banned: CommunityContentMutationOutput = {
+    uri: 'at://did:plc:community/social.coves.community.ban/ban1' as AtUri,
+    version: 8,
+    actionId: 'action-3',
+    alreadyApplied: false,
+  }
+  const unbanInput: CommunityUnbanAccountInput = {
+    community: 'did:plc:community' as DID,
+    subject: 'did:plc:author' as DID,
+    expectedVersion: 8,
+    idempotencyKey: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+  }
+  const unbanned: CommunityContentMutationOutput = {
+    uri: 'at://did:plc:community/social.coves.community.ban/ban1' as AtUri,
+    version: 9,
+    actionId: 'action-4',
+    alreadyApplied: false,
+  }
+  const removeModeratorInput: CommunityRemoveModeratorInput = {
+    community: 'did:plc:community' as DID,
+    subject: 'did:plc:moderator' as DID,
+    expectedVersion: 7,
+    idempotencyKey: '11111111-1111-4111-8111-111111111111',
+  }
+  const moderatorRemoved: CommunityRosterMutationOutput = {
+    community: 'did:plc:community' as DID,
+    subject: 'did:plc:moderator' as DID,
+    version: 8,
+  }
+  const resignModeratorInput: CommunityResignModeratorInput = {
+    community: 'did:plc:community' as DID,
+    expectedVersion: 8,
+    idempotencyKey: '22222222-2222-4222-8222-222222222222',
+  }
+  const moderatorResigned: CommunityRosterMutationOutput = {
+    community: 'did:plc:community' as DID,
+    subject: 'did:plc:moderator' as DID,
+    version: 9,
+  }
+  const invitationInput: CommunityInvitationInput = {
+    community: 'did:plc:community' as DID,
+    subject: 'dave.test',
+    expectedVersion: 7,
+    idempotencyKey: '33333333-3333-4333-8333-333333333333',
+  }
+  const invited: CommunityInvitationOutput = {
+    invitation: {
+      id: 'invitation-1',
+      community: 'did:plc:community' as DID,
+      subject: 'did:plc:dave' as DID,
+      role: 'moderator',
+      inviter: 'did:plc:alice' as DID,
+      createdAt: '2026-11-28T12:00:00.000Z',
+      expiresAt: '2026-12-05T12:00:00.000Z',
+    },
+    version: 8,
+  }
+  const offerInput: CommunityInvitationInput = {
+    community: 'did:plc:community' as DID,
+    subject: 'did:plc:moderator',
+    expectedVersion: 8,
+    idempotencyKey: '44444444-4444-4444-8444-444444444444',
+  }
+  const offered: CommunityInvitationOutput = {
+    invitation: {
+      id: 'invitation-2',
+      community: 'did:plc:community' as DID,
+      subject: 'did:plc:moderator' as DID,
+      role: 'owner',
+      inviter: 'did:plc:alice' as DID,
+      createdAt: '2026-11-28T12:00:00.000Z',
+      expiresAt: '2026-12-05T12:00:00.000Z',
+    },
+    version: 9,
+  }
+  const invitations: CommunityListInvitationsOutput = {
+    invitations: [invited.invitation, offered.invitation],
+  }
+  const viewerInvitations: ListViewerInvitationsOutput = {
+    invitations: [{ invitation: offered.invitation, rosterVersion: 9 }],
+  }
+  const answerInput: CommunityInvitationAnswerInput = {
+    invitation: 'invitation-2',
+    expectedVersion: 9,
+    idempotencyKey: '55555555-5555-4555-8555-555555555555',
+  }
+  const accepted: CommunityRosterMutationOutput = {
+    community: 'did:plc:community' as DID,
+    subject: 'did:plc:moderator' as DID,
+    version: 10,
+  }
+  const declined: DeclineInvitationOutput = { invitation: 'invitation-2' }
+  const bans: ListBansOutput = {
+    bans: [
+      {
+        subject: 'did:plc:author' as DID,
+        uri: 'at://did:plc:community/social.coves.community.ban/ban2' as AtUri,
+        cid: 'bafyban2',
+        indexedAt: '2026-11-20T12:00:00.000Z',
+        active: true,
+        reason: 'Spam links',
+        expiresAt: '2026-12-05T12:00:00.000Z',
+      },
+    ],
+    cursor: 'c2',
+  }
+  const actorRoles: ActorRoles = {
+    actor: 'did:plc:moderator' as DID,
+    roles: [
+      {
+        community: 'did:plc:community' as DID,
+        role: 'moderator',
+        createdAt: '2026-11-01T00:00:00.000Z',
+      },
+    ],
+  }
+  const moderators: CommunityModeratorsOutput = {
+    community: 'did:plc:community' as DID,
+    owner: {
+      subject: 'did:plc:owner' as DID,
+      role: 'owner',
+      createdAt: '2026-10-01T00:00:00.000Z',
+    },
+    moderators: [
+      {
+        subject: 'did:plc:moderator' as DID,
+        role: 'moderator',
+        createdAt: '2026-11-01T00:00:00.000Z',
+      },
+    ],
+  }
+
+  const reports: ListReportsOutput = {
+    reports: [
+      {
+        subject: commentUri,
+        subjectType: 'comment',
+        commentState: 'blocked',
+        reasons: ['harassment', 'spam'],
+        reportCount: 2,
+        firstReportedAt: '2026-11-20T12:00:00.000Z',
+        lastReportedAt: '2026-11-21T12:00:00.000Z',
+      },
+    ],
+    cursor: 'r2',
+  }
+  const dismissInput: DismissReportsInput = {
+    community: 'did:plc:community' as DID,
+    subject: commentUri,
+    idempotencyKey: 'dismiss-key-1',
+  }
+  const dismissed: DismissReportsOutput = { dismissedCount: 2 }
+
+  it.each([
+    {
+      method: 'getCommunityState',
+      transport: 'query',
+      nsid: 'social.coves.moderation.getCommunityState',
+      argument: { subject: commentUri },
+      response: state,
+      call: (c: CovesClient) => c.getCommunityState({ subject: commentUri }),
+    },
+    {
+      method: 'removeComment',
+      transport: 'procedure',
+      nsid: 'social.coves.community.removeComment',
+      argument: removeInput,
+      response: removed,
+      call: (c: CovesClient) => c.removeComment(removeInput),
+    },
+    {
+      method: 'restoreComment',
+      transport: 'procedure',
+      nsid: 'social.coves.community.restoreComment',
+      argument: restoreInput,
+      response: restored,
+      call: (c: CovesClient) => c.restoreComment(restoreInput),
+    },
+    {
+      method: 'removePost',
+      transport: 'procedure',
+      nsid: 'social.coves.community.removePost',
+      argument: removePostInput,
+      response: postRemoved,
+      call: (c: CovesClient) => c.removePost(removePostInput),
+    },
+    {
+      method: 'restorePost',
+      transport: 'procedure',
+      nsid: 'social.coves.community.restorePost',
+      argument: restorePostInput,
+      response: postRestored,
+      call: (c: CovesClient) => c.restorePost(restorePostInput),
+    },
+    {
+      method: 'banAccount',
+      transport: 'procedure',
+      nsid: 'social.coves.community.banAccount',
+      argument: banInput,
+      response: banned,
+      call: (c: CovesClient) => c.banAccount(banInput),
+    },
+    {
+      method: 'unbanAccount',
+      transport: 'procedure',
+      nsid: 'social.coves.community.unbanAccount',
+      argument: unbanInput,
+      response: unbanned,
+      call: (c: CovesClient) => c.unbanAccount(unbanInput),
+    },
+    {
+      method: 'removeModerator',
+      transport: 'procedure',
+      nsid: 'social.coves.community.removeModerator',
+      argument: removeModeratorInput,
+      response: moderatorRemoved,
+      call: (c: CovesClient) => c.removeModerator(removeModeratorInput),
+    },
+    {
+      method: 'resignModerator',
+      transport: 'procedure',
+      nsid: 'social.coves.community.resignModerator',
+      argument: resignModeratorInput,
+      response: moderatorResigned,
+      call: (c: CovesClient) => c.resignModerator(resignModeratorInput),
+    },
+    {
+      method: 'inviteModerator',
+      transport: 'procedure',
+      nsid: 'social.coves.community.inviteModerator',
+      argument: invitationInput,
+      response: invited,
+      call: (c: CovesClient) => c.inviteModerator(invitationInput),
+    },
+    {
+      method: 'offerOwnership',
+      transport: 'procedure',
+      nsid: 'social.coves.community.offerOwnership',
+      argument: offerInput,
+      response: offered,
+      call: (c: CovesClient) => c.offerOwnership(offerInput),
+    },
+    {
+      method: 'listInvitations',
+      transport: 'query',
+      nsid: 'social.coves.community.listInvitations',
+      argument: { community: 'did:plc:community' },
+      response: invitations,
+      call: (c: CovesClient) =>
+        c.listInvitations({ community: 'did:plc:community' as DID }),
+    },
+    {
+      method: 'listViewerInvitations',
+      transport: 'query',
+      nsid: 'social.coves.community.listViewerInvitations',
+      argument: undefined,
+      response: viewerInvitations,
+      call: (c: CovesClient) => c.listViewerInvitations(),
+    },
+    {
+      method: 'acceptInvitation',
+      transport: 'procedure',
+      nsid: 'social.coves.community.acceptInvitation',
+      argument: answerInput,
+      response: accepted,
+      call: (c: CovesClient) => c.acceptInvitation(answerInput),
+    },
+    {
+      method: 'declineInvitation',
+      transport: 'procedure',
+      nsid: 'social.coves.community.declineInvitation',
+      argument: answerInput,
+      response: declined,
+      call: (c: CovesClient) => c.declineInvitation(answerInput),
+    },
+    {
+      method: 'listBans',
+      transport: 'query',
+      nsid: 'social.coves.community.listBans',
+      argument: { community: 'did:plc:community', cursor: 'c1' },
+      response: bans,
+      call: (c: CovesClient) =>
+        c.listBans({ community: 'did:plc:community' as DID, cursor: 'c1' }),
+    },
+    {
+      method: 'getActorRoles',
+      transport: 'query',
+      nsid: 'social.coves.community.getActorRoles',
+      argument: { actor: 'did:plc:moderator' },
+      response: actorRoles,
+      call: (c: CovesClient) =>
+        c.getActorRoles({ actor: 'did:plc:moderator' as DID }),
+    },
+    {
+      method: 'getModerators',
+      transport: 'query',
+      nsid: 'social.coves.community.getModerators',
+      argument: { community: 'did:plc:community' },
+      response: moderators,
+      call: (c: CovesClient) =>
+        c.getModerators({ community: 'did:plc:community' }),
+    },
+    {
+      method: 'listReports',
+      transport: 'query',
+      nsid: 'social.coves.community.listReports',
+      argument: { community: 'did:plc:community', cursor: 'r1' },
+      response: reports,
+      call: (c: CovesClient) =>
+        c.listReports({ community: 'did:plc:community' as DID, cursor: 'r1' }),
+    },
+    {
+      method: 'dismissReports',
+      transport: 'procedure',
+      nsid: 'social.coves.community.dismissReports',
+      argument: {
+        community: 'did:plc:community',
+        subject: commentUri,
+        idempotencyKey: 'dismiss-key-1',
+      },
+      response: dismissed,
+      call: (c: CovesClient) => c.dismissReports(dismissInput),
+    },
+  ])(
+    'B1: $method calls $transport $nsid and returns the response unchanged',
+    async ({ transport, nsid, argument, response, call }) => {
+      const spy = transport === 'query' ? querySpy : procedureSpy
+      spy.mockResolvedValueOnce(response)
+
+      const returned = await call(client).catch((error: unknown) => error)
+
+      const expectedArguments =
+        argument === undefined ? [nsid] : [nsid, argument]
+      expect(spy).toHaveBeenCalledWith(...expectedArguments)
+      expect(returned).toBe(response)
+    },
+  )
 })

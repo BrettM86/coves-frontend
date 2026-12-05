@@ -160,15 +160,6 @@ describe('modlog subject view', () => {
 
     it.each([
       {
-        description: 'authority-only URI with a community',
-        subject: {
-          uri: 'at://did:plc:a' as AtUri,
-          communityDid: 'did:plc:c' as DID,
-        },
-        expected: { kind: 'other', communityDid: 'did:plc:c' },
-        errorName: 'Error',
-      },
-      {
         description: 'collection-only URI with a community',
         subject: {
           uri: 'at://did:plc:a/social.coves.community.postv2' as AtUri,

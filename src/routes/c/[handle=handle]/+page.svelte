@@ -7,6 +7,8 @@
   import { communityLink } from '$lib/app/util/links'
   import { communityDisplayName } from '$lib/feature/community/helpers'
   import CommunityHeader from '$lib/feature/community/CommunityHeader.svelte'
+  import CommunityBanNotice from '$lib/feature/community/CommunityBanNotice.svelte'
+  import CommunityInvitationBanner from '$lib/feature/community/CommunityInvitationBanner.svelte'
   import { resumables } from '$lib/feature/legacy/item.svelte'
   import { seenFeedRecordKey } from '$lib/feature/feeds/seen/feed-key'
   import PostListShell from '$lib/feature/shell/PostListShell.svelte'
@@ -113,6 +115,14 @@
             class="w-full relative"
             compact="lg"
             avatarCircle={false}
+            moderators={data.moderators}
+          />
+          <CommunityBanNotice viewer={data.community.viewer} class="w-full" />
+          <CommunityInvitationBanner
+            community={data.community.did}
+            invitation={data.community.viewer?.invitation}
+            marker={data.invitationMarker}
+            class="w-full"
           />
         {/if}
       {/snippet}

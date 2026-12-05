@@ -4,8 +4,9 @@
   import { toast } from '$lib/ui/kit'
   import {
     closeAdminAction,
+    closeCommunityAction,
     modals,
-    type AdminActionRequest,
+    type ModerationActionRequest,
   } from './moderation.svelte'
 
   // Chunk loads can fail (e.g. a stale deploy); log, surface an error, and
@@ -27,11 +28,14 @@
 
   // Resolves with the request it was started for, so the mounted modal stays
   // bound to that request even after the store moves on to another one.
-  async function loadAdminAction(request: AdminActionRequest<any>) {
+  async function loadActionModal<Request extends ModerationActionRequest<any>>(
+    request: Request,
+    close: (request: Request) => void,
+  ) {
     const { default: AdminActionModal } = await loadModal(
       import('./AdminActionModal.svelte'),
       'AdminActionModal',
-      () => closeAdminAction(request),
+      () => close(request),
     )
     return { AdminActionModal, request }
   }
@@ -51,13 +55,33 @@
 
 {#if modals.adminAction.open && modals.adminAction.request}
   {#key modals.adminAction.request}
-    {#await loadAdminAction(modals.adminAction.request) then { AdminActionModal, request }}
+    {#await loadActionModal(modals.adminAction.request, closeAdminAction) then { AdminActionModal, request }}
       <AdminActionModal
         bind:open={
           () =>
             modals.adminAction.request === request && modals.adminAction.open,
           (value) => {
             if (!value) closeAdminAction(request)
+          }
+        }
+        {...request}
+      />
+    {:catch}
+      <!-- handled in loadModal -->
+    {/await}
+  {/key}
+{/if}
+
+{#if modals.communityAction.open && modals.communityAction.request}
+  {#key modals.communityAction.request}
+    {#await loadActionModal(modals.communityAction.request, closeCommunityAction) then { AdminActionModal, request }}
+      <AdminActionModal
+        bind:open={
+          () =>
+            modals.communityAction.request === request &&
+            modals.communityAction.open,
+          (value) => {
+            if (!value) closeCommunityAction(request)
           }
         }
         {...request}

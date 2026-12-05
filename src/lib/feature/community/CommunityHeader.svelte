@@ -10,11 +10,15 @@
   import CommunityBlockMenuItem from './CommunityBlockMenuItem.svelte'
   import SubscribeButton from './SubscribeButton.svelte'
   import CommunityOriginLink from './CommunityOriginLink.svelte'
+  import CommunityModerators from './CommunityModerators.svelte'
+  import CommunityRoleBadge from './CommunityRoleBadge.svelte'
+  import type { CommunityModeratorRow } from './moderators'
   import CommunitySoftwareLogo from './CommunitySoftwareLogo.svelte'
   import {
     communityDisplayName,
     communityMention,
     communityIdentifier,
+    canOpenModTools,
   } from './helpers'
 
   interface Props {
@@ -23,6 +27,7 @@
     class?: string
     compact?: 'always' | 'lg'
     avatarCircle?: boolean
+    moderators?: CommunityModeratorRow[]
   }
 
   let {
@@ -30,6 +35,7 @@
     banner = true,
     class: clazz = '',
     compact,
+    moderators,
     ...rest
   }: Props = $props()
 </script>
@@ -66,16 +72,19 @@
   class={['tracking-normal', clazz]}
 >
   {#snippet nameDetail()}
-    <button
-      onclick={() => {
-        navigator?.clipboard?.writeText?.(communityMention(community))
-        toast({ content: $t('toast.copied') })
-      }}
-      class="text-sm flex gap-1 items-center max-w-full"
-    >
-      <span class="min-w-0 truncate">{communityMention(community)}</span>
-      <CommunitySoftwareLogo software={community.originSoftware} />
-    </button>
+    <span class="flex min-w-0 items-center gap-2">
+      <button
+        onclick={() => {
+          navigator?.clipboard?.writeText?.(communityMention(community))
+          toast({ content: $t('toast.copied') })
+        }}
+        class="text-sm flex gap-1 items-center min-w-0 max-w-full"
+      >
+        <span class="min-w-0 truncate">{communityMention(community)}</span>
+        <CommunitySoftwareLogo software={community.originSoftware} />
+      </button>
+      <CommunityRoleBadge role={community.viewer?.role} />
+    </span>
   {/snippet}
   <div
     class={[
@@ -85,11 +94,13 @@
   >
     <SubscribeButton {community} variant="header" />
 
-    {#if profile.isMod(community)}
+    {#if canOpenModTools(community.viewer)}
       <Button
         color="secondary"
         size="square-lg"
         href="/c/{communityIdentifier(community)}/settings"
+        aria-label={$t('routes.community.settings.modTools')}
+        title={$t('routes.community.settings.modTools')}
       >
         <Icon src={Settings} size="16" />
       </Button>
@@ -152,4 +163,8 @@
       />
     </div>
   {/if}
+  <!-- The sidebar card carries the roster from lg up, as with the origin link. -->
+  <div class="lg:hidden">
+    <CommunityModerators {community} {moderators} />
+  </div>
 </EntityHeader>

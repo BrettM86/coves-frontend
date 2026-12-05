@@ -125,3 +125,53 @@ describe('PostUnavailable restore menu', () => {
     },
   )
 })
+
+describe('PostUnavailable community restore menu', () => {
+  it.each([
+    { case: 'the restore token', tokens: ['restore' as const], restore: true },
+    { case: 'no tokens', tokens: undefined, restore: false },
+  ])(
+    'B13: a community-removed tombstone with $case shows Restore: $restore',
+    async ({ tokens, restore }) => {
+      const onRestore = vi.fn()
+      mounted = client.mount(PostUnavailable, {
+        target,
+        intro: false,
+        props: {
+          kind: 'removed',
+          ...(tokens ? { communityModeration: tokens } : {}),
+          onRestore,
+        },
+      })
+      client.flushSync()
+      expect(target.textContent).toContain(
+        "Removed by the community's moderators.",
+      )
+      const trigger = target.querySelector<HTMLButtonElement>(
+        'button[title="More actions"]',
+      )
+      if (!restore) {
+        expect(trigger).toBeNull()
+        return
+      }
+      expect(trigger, 'removed tombstone has an actions button').not.toBeNull()
+      trigger?.click()
+      await vi.waitFor(() => {
+        client.flushSync()
+        expect(
+          [
+            ...document.querySelectorAll<HTMLButtonElement>(
+              '.portal-mount button[role="menuitem"]',
+            ),
+          ].map((item) => item.textContent?.trim()),
+        ).toEqual(['Restore'])
+      })
+      document
+        .querySelector<HTMLButtonElement>(
+          '.portal-mount button[role="menuitem"]',
+        )
+        ?.click()
+      expect(onRestore).toHaveBeenCalled()
+    },
+  )
+})

@@ -70,6 +70,27 @@ describe('post removal re-read', () => {
       },
     },
     {
+      case: 'moderated post with admin and community restore permission',
+      item: {
+        $type: 'social.coves.community.post.defs#moderatedPost',
+        uri,
+        moderation: { state: 'removed' },
+        community,
+        viewer: { moderation: ['restore'], communityModeration: ['restore'] },
+      },
+      expected: {
+        kind: 'unavailable',
+        reason: 'moderated',
+        community: {
+          did: 'did:plc:community',
+          name: 'Gardening',
+          handle: 'gardening.test',
+        },
+        moderation: ['restore'],
+        communityModeration: ['restore'],
+      },
+    },
+    {
       case: 'moderated post without community or viewer',
       item: {
         $type: 'social.coves.community.post.defs#moderatedPost',
@@ -82,6 +103,20 @@ describe('post removal re-read', () => {
       case: 'community-removed post',
       item: { uri, removed: true },
       expected: { kind: 'unavailable', reason: 'removed' },
+    },
+    {
+      case: 'community-removed post with community restore permission',
+      item: {
+        $type: 'social.coves.community.post.defs#removedPost',
+        uri,
+        removed: true,
+        viewer: { communityModeration: ['restore'] },
+      },
+      expected: {
+        kind: 'unavailable',
+        reason: 'removed',
+        communityModeration: ['restore'],
+      },
     },
     {
       case: 'blocked post',

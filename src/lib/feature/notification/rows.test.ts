@@ -22,15 +22,16 @@ import {
   placeholderCopyKey,
   repliedToComment,
   replyRecordText,
+  uniqueRows,
   upvoteNames,
   upvoteSentence,
   upvoteSubjectText,
   type NotificationRow,
+  type PostNotificationRow,
   type ReplyNotificationRow,
   type UpvoteNotificationRow,
   type UpvoteSentencePart,
   type ModerationOutcomeNotificationRow,
-  uniqueRows,
 } from './rows'
 import { match as matchCommunityParam } from '../../../params/handle'
 
@@ -994,7 +995,7 @@ describe('notificationHref', () => {
 // Root rows without a usable community
 // ---------------------------------------------------------------------------
 
-const rootsWithoutCommunity: [string, NotificationRow, string, string][] = [
+const rootsWithoutCommunity: [string, PostNotificationRow, string, string][] = [
   [
     'a placeholder root with a status and no community',
     asReplyRow(
@@ -1119,7 +1120,7 @@ describe('notificationHref for a root without a usable community', () => {
 // ---------------------------------------------------------------------------
 
 describe('notificationRootRef and notificationHref for a community with a malformed optional field', () => {
-  it.each<[string, NotificationRow, CommunityRef, string]>([
+  it.each<[string, PostNotificationRow, CommunityRef, string]>([
     [
       'a non-string handle and no origin',
       asReplyRow(
@@ -1529,7 +1530,7 @@ describe('notificationLinkName', () => {
   /** One ASCII letter and one ZWJ family emoji: two grapheme clusters. */
   const clusterPair = 'a👨‍👩‍👧'
 
-  it.each<[string, NotificationRow, string, string]>([
+  it.each<[string, PostNotificationRow, string, string]>([
     [
       'a reply whose excerpt is 1,000 graphemes',
       catsReplyRow('lncap1', {
@@ -1953,7 +1954,7 @@ describe('notificationLinkName', () => {
     )
   })
 
-  it.each<[string, NotificationRow, string, string]>([
+  it.each<[string, PostNotificationRow, string, string]>([
     [
       'a labelled reply with an excerpt',
       catsReplyRow('ln9a', {
@@ -2419,6 +2420,166 @@ describe('image-only comment text', () => {
     ],
   ])('upvoteSubjectText for %s', (_title, subject, expected) => {
     expect(upvoteSubjectText(catsUpvoteGroup('img9', subject))).toBe(expected)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// communityInvitation rows
+// ---------------------------------------------------------------------------
+
+/** A wire communityInvitation row: no rootPost, the community and the inviter. */
+function invitationRow(
+  communityName: string,
+  sortAt = '2026-11-28T12:00:00.000Z',
+): Record<string, unknown> {
+  return {
+    reason: 'communityInvitation',
+    sortAt,
+    isRead: false,
+    community: {
+      did: `did:plc:${communityName}`,
+      handle: `c-${communityName}.local.coves.dev`,
+      name: communityName,
+    },
+    author: {
+      did: 'did:plc:inviter' as DID,
+      handle: 'inviter.local.coves.dev',
+      displayName: 'Inviter',
+    },
+  }
+}
+
+describe('communityInvitation rows', () => {
+  it('B8: parses a communityInvitation row without rootPost and links it to the community page with the invitation marker', () => {
+    const rows = parseNotificationRows(listOf(invitationRow('gardening')))
+
+    expect(rows).toHaveLength(1)
+    expect(rows).toEqual([invitationRow('gardening')])
+    const [row] = rows
+    expect(row && notificationHref(row)).toBe(
+      '/c/gardening.local.coves.dev?invitation=1',
+    )
+  })
+
+  it('B8: does not treat a communityInvitation row as sensitive', () => {
+    const rows = parseNotificationRows(listOf(invitationRow('gardening')))
+
+    expect(rows).toHaveLength(1)
+    expect(rows.map(isSensitiveRow)).toEqual([false])
+  })
+
+  it('B8: keeps invitations from different communities and from one community at different times', () => {
+    const received = [
+      invitationRow('gardening'),
+      invitationRow('cats'),
+      invitationRow('cats', '2026-11-29T08:00:00.000Z'),
+    ]
+
+    const rows = uniqueRows(parseNotificationRows(listOf(...received)))
+
+    expect(rows).toHaveLength(3)
+    expect(rows).toEqual(received)
+  })
+
+  it('B8: skips a communityInvitation row missing its community or its author while a reply in the same response still parses', () => {
+    const rows = parseNotificationRows(
+      listOf(
+        invitationRow('gardening'),
+        without(invitationRow('cats'), 'community'),
+        without(invitationRow('dogs'), 'author'),
+        replyRow('inv'),
+      ),
+    )
+
+    expect(rows).toEqual([invitationRow('gardening'), replyRow('inv')])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// communityReport rows
+// ---------------------------------------------------------------------------
+
+/** A wire communityReport row: no rootPost and no reporter, the community and its open report count. */
+function reportRow(
+  communityName: string,
+  sortAt = '2026-11-28T12:00:00.000Z',
+): Record<string, unknown> {
+  return {
+    reason: 'communityReport',
+    sortAt,
+    isRead: false,
+    community: {
+      did: `did:plc:${communityName}`,
+      handle: `c-${communityName}.local.coves.dev`,
+      name: communityName,
+    },
+    reportCount: 3,
+  }
+}
+
+describe('communityReport rows', () => {
+  it('B14: parses a communityReport row without rootPost and links it to the community Reports tab', () => {
+    const rows = parseNotificationRows(listOf(reportRow('gardening')))
+
+    expect(rows).toEqual([reportRow('gardening')])
+    const [row] = rows
+    expect(row && notificationHref(row)).toBe(
+      '/c/gardening.local.coves.dev/settings/reports',
+    )
+  })
+
+  it('B14: skips a communityReport row missing its community or its report count while a reply in the same response still parses', () => {
+    const rows = parseNotificationRows(
+      listOf(
+        reportRow('gardening'),
+        without(reportRow('cats'), 'community'),
+        without(reportRow('dogs'), 'reportCount'),
+        replyRow('rep'),
+      ),
+    )
+
+    expect(rows).toEqual([reportRow('gardening'), replyRow('rep')])
+  })
+
+  it.each([
+    { caseName: 'zero', reportCount: 0 },
+    { caseName: 'negative', reportCount: -2 },
+    { caseName: 'fractional', reportCount: 1.5 },
+    { caseName: 'NaN', reportCount: Number.NaN },
+    { caseName: 'Infinity', reportCount: Number.POSITIVE_INFINITY },
+    { caseName: 'unsafe integer', reportCount: Number.MAX_SAFE_INTEGER + 1 },
+  ])(
+    'B14: skips a communityReport row whose report count is not an integer of at least 1 ($caseName)',
+    ({ reportCount }) => {
+      const rows = parseNotificationRows(
+        listOf({ ...reportRow('cats'), reportCount }, reportRow('gardening'), {
+          ...reportRow('dogs'),
+          reportCount: 1,
+        }),
+      )
+
+      expect(rows).toEqual([
+        reportRow('gardening'),
+        { ...reportRow('dogs'), reportCount: 1 },
+      ])
+    },
+  )
+
+  it('B14: identifies report rows by community and time and keeps rows from different communities and from one community at different times', () => {
+    const received = [
+      reportRow('gardening'),
+      reportRow('cats'),
+      reportRow('cats', '2026-11-29T08:00:00.000Z'),
+    ]
+
+    const rows = uniqueRows(parseNotificationRows(listOf(...received)))
+
+    expect(rows.map(notificationIdentity)).toEqual([
+      'communityReport|did:plc:gardening|2026-11-28T12:00:00.000Z',
+      'communityReport|did:plc:cats|2026-11-28T12:00:00.000Z',
+      'communityReport|did:plc:cats|2026-11-29T08:00:00.000Z',
+    ])
+    expect(rows).toEqual(received)
   })
 })
 

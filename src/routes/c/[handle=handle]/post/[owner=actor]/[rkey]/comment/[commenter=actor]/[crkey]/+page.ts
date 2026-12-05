@@ -116,6 +116,11 @@ export async function load({ params, url, fetch, route }) {
         moderation: isModeratedPost(postResult)
           ? postResult.viewer?.moderation
           : undefined,
+        communityModeration: isModeratedPost(postResult)
+          ? postResult.viewer?.communityModeration
+          : postResult && 'removed' in postResult
+            ? postResult.viewer?.communityModeration
+            : undefined,
         comments: Promise.resolve([]),
         params: { postUri, commenterDid, comments: commentParams(postUri) },
       }

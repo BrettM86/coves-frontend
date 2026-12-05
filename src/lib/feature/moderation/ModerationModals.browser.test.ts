@@ -60,9 +60,17 @@ vi.mock('$lib/app/state/i18n', () => {
 const getSubjectState = vi.hoisted(() => vi.fn())
 const removeContent = vi.hoisted(() => vi.fn())
 const restoreContent = vi.hoisted(() => vi.fn())
+const getCommunityState = vi.hoisted(() => vi.fn())
+const restoreComment = vi.hoisted(() => vi.fn())
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('$lib/api/client.svelte', () => ({
-  coves: () => ({ getSubjectState, removeContent, restoreContent }),
+  coves: () => ({
+    getSubjectState,
+    removeContent,
+    restoreContent,
+    getCommunityState,
+    restoreComment,
+  }),
 }))
 vi.mock('$lib/ui/kit', async (importOriginal) => ({
   ...(await importOriginal<typeof import('$lib/ui/kit')>()),
@@ -132,9 +140,19 @@ beforeEach(async () => {
   const { modals } = await import('./moderation.svelte')
   modals.adminAction.open = false
   modals.adminAction.request = undefined
+  modals.communityAction.open = false
+  modals.communityAction.request = undefined
   getSubjectState.mockReset().mockResolvedValue({ state: beforeState })
   removeContent.mockReset()
   restoreContent.mockReset()
+  getCommunityState.mockReset().mockResolvedValue({
+    community: 'did:plc:community',
+    subject: subject.uri,
+    kind: 'comment',
+    version: 7,
+    comment: { removed: true },
+  })
+  restoreComment.mockReset()
   refresh.mockReset().mockResolvedValue(item)
   onRefreshed.mockReset()
   onSettled.mockReset()
@@ -154,6 +172,8 @@ afterEach(async () => {
   const { modals } = await import('./moderation.svelte')
   modals.adminAction.open = false
   modals.adminAction.request = undefined
+  modals.communityAction.open = false
+  modals.communityAction.request = undefined
   target.remove()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
@@ -436,4 +456,136 @@ describe('ModerationModals admin action request lifecycle', () => {
       expect(toast.mock.calls.map(([options]) => options)).toEqual(toasts)
     },
   )
+})
+
+const communityDialogSelector =
+  '[role="dialog"][aria-label="moderation.communityAction.restore.title"]'
+
+async function waitForCommunityDialog() {
+  await vi.waitFor(() => {
+    client.flushSync()
+    expect(document.querySelector(communityDialogSelector)).not.toBeNull()
+  })
+  return document.querySelector(communityDialogSelector) as HTMLElement
+}
+
+describe('ModerationModals community action request lifecycle', () => {
+  it.each([
+    {
+      settle: 'a failure',
+      outcome: () =>
+        Promise.reject(new XrpcError(400, 'InvalidRequest', 'Bad request')),
+      toasts: [
+        {
+          content: 'moderation.adminAction.errors.actionFailed',
+          type: 'error',
+        },
+      ],
+      settledA: 0,
+    },
+    {
+      settle: 'an applied restore',
+      outcome: () =>
+        Promise.resolve({
+          uri: subject.uri,
+          version: 8,
+          actionId: 'action-1',
+          alreadyApplied: false,
+        }),
+      toasts: [],
+      settledA: 1,
+    },
+  ])(
+    'B11: community request A closed by Back and settled with $settle after B opens leaves B untouched',
+    async ({ outcome, toasts, settledA }) => {
+      let settleA: (() => void) | undefined
+      restoreComment.mockReturnValueOnce(
+        new Promise((resolve, reject) => {
+          settleA = () => outcome().then(resolve, reject)
+        }),
+      )
+      const { modals, openCommunityAction } =
+        await import('./moderation.svelte')
+      const onSettledA = vi.fn()
+      const onRefreshedA = vi.fn()
+      openCommunityAction({
+        authority: 'community',
+        mode: 'restore',
+        subject: { kind: 'comment', uri: subject.uri },
+        refresh,
+        onRefreshed: onRefreshedA,
+        onSettled: onSettledA,
+      })
+      const dialogA = await waitForCommunityDialog()
+      namedControl<HTMLButtonElement>(
+        dialogA,
+        'button',
+        'moderation.communityAction.restore.confirm',
+      ).click()
+      await vi.waitFor(() => expect(restoreComment).toHaveBeenCalledTimes(1))
+
+      modals.communityAction.open = false
+      client.flushSync()
+      expect(document.querySelector(communityDialogSelector)).toBeNull()
+
+      const onSettledB = vi.fn()
+      const onRefreshedB = vi.fn()
+      openCommunityAction({
+        authority: 'community',
+        mode: 'restore',
+        subject: { kind: 'comment', uri: subject.uri },
+        refresh,
+        onRefreshed: onRefreshedB,
+        onSettled: onSettledB,
+      })
+      const requestB = modals.communityAction.request
+      const dialogB = await waitForCommunityDialog()
+
+      settleA?.()
+      await vi.waitFor(() => {
+        client.flushSync()
+        expect(toast).toHaveBeenCalledTimes(toasts.length)
+        expect(onSettledA).toHaveBeenCalledTimes(settledA)
+      })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      client.flushSync()
+
+      expect(onSettledA).toHaveBeenCalledTimes(settledA)
+      expect(modals.communityAction.open).toBe(true)
+      expect(modals.communityAction.request).toBe(requestB)
+      expect(dialogB.isConnected).toBe(true)
+      expect(document.querySelector(communityDialogSelector)).toBe(dialogB)
+      expect(onSettledB).not.toHaveBeenCalled()
+      expect(onRefreshedB).not.toHaveBeenCalled()
+      expect(onRefreshedA).not.toHaveBeenCalled()
+      expect(toast.mock.calls.map(([options]) => options)).toEqual(toasts)
+    },
+  )
+
+  // The path a failed chunk load for A takes after B has opened.
+  it('B11: closing superseded community request A leaves request B open', async () => {
+    const { modals, openCommunityAction, closeCommunityAction } =
+      await import('./moderation.svelte')
+    const request = () => ({
+      authority: 'community' as const,
+      mode: 'restore' as const,
+      subject: { kind: 'comment' as const, uri: subject.uri },
+      refresh,
+      onRefreshed,
+      onSettled,
+    })
+    openCommunityAction(request())
+    const requestA = modals.communityAction.request
+    openCommunityAction(request())
+    const requestB = modals.communityAction.request
+    if (!requestA) throw new Error('Expected request A to be open')
+    const dialogB = await waitForCommunityDialog()
+
+    closeCommunityAction(requestA)
+    client.flushSync()
+
+    expect(modals.communityAction.open).toBe(true)
+    expect(modals.communityAction.request).toBe(requestB)
+    expect(dialogB.isConnected).toBe(true)
+  })
 })

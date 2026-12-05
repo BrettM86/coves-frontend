@@ -11,12 +11,14 @@ import {
   vi,
 } from 'vitest'
 import {
+  accessibleName,
   alice,
   bob,
   controlVisibility,
   createGenerationFactory,
   createNotificationFetch,
   createSessionActions,
+  installIntersectionObserverStub,
   json,
   session,
   settle,
@@ -3351,4 +3353,131 @@ describe('notification list restored from a return', () => {
       ).toHaveLength(pageOnesAtRestore + 2)
     },
   )
+})
+
+// ---------------------------------------------------------------------------
+// communityInvitation rows in the rendered list
+// ---------------------------------------------------------------------------
+
+describe('notification list rendering a communityInvitation row', () => {
+  it('B16: renders the invitation as a link naming the inviter and the community, to the community page with the invitation marker', async () => {
+    installIntersectionObserverStub(vi.stubGlobal)
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    signIn(alice)
+    notificationFetch.answer = (request) => {
+      if (request.method === 'GET' && listNotificationsPath.test(request.path))
+        request.resolve(
+          json(200, {
+            notifications: [
+              {
+                reason: 'communityInvitation',
+                sortAt: '2026-11-28T12:00:00.000Z',
+                isRead: false,
+                community: {
+                  did: 'did:plc:gardening',
+                  handle: 'c-gardening.local.coves.dev',
+                  name: 'gardening',
+                },
+                author: {
+                  did: 'did:plc:inviter',
+                  handle: 'inviter.local.coves.dev',
+                  displayName: 'Inviter',
+                },
+              },
+              replyRow,
+            ],
+            seenAt: '2026-11-28T12:00:00.000Z',
+          }),
+        )
+      else request.resolve(json(200, {}))
+    }
+    const { default: NotificationListView } =
+      await import('./NotificationList.svelte')
+    const target = document.createElement('div')
+    document.body.appendChild(target)
+    const mounted = svelte.mount(NotificationListView, { target, props: {} })
+    onTestFinished(async () => {
+      await svelte.unmount(mounted, { outro: false })
+      target.remove()
+    })
+    await settle(svelte)
+    expect(
+      target.querySelectorAll('li').length,
+      'precondition: the list rendered its rows',
+    ).toBeGreaterThan(0)
+
+    const links = [
+      ...target.querySelectorAll<HTMLAnchorElement>(
+        'a[href="/c/gardening.local.coves.dev?invitation=1"]',
+      ),
+    ]
+    expect(links.length, 'a link to the invited community').toBeGreaterThan(0)
+    const name = links.map(accessibleName).join(' ')
+    expect(name).toContain('Inviter')
+    expect(name).toContain('gardening')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// communityReport rows in the rendered list
+// ---------------------------------------------------------------------------
+
+describe('notification list rendering a communityReport row', () => {
+  it('B15: renders an authorless report row as a link reading "3 open reports in !gardening@local.coves.dev"', async () => {
+    installIntersectionObserverStub(vi.stubGlobal)
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+    signIn(alice)
+    notificationFetch.answer = (request) => {
+      if (request.method === 'GET' && listNotificationsPath.test(request.path))
+        request.resolve(
+          json(200, {
+            notifications: [
+              {
+                reason: 'communityReport',
+                sortAt: '2026-11-28T12:00:00.000Z',
+                isRead: false,
+                community: {
+                  did: 'did:plc:gardening',
+                  handle: 'c-gardening.local.coves.dev',
+                  name: 'gardening',
+                  origin: 'local.coves.dev',
+                },
+                reportCount: 3,
+              },
+              replyRow,
+            ],
+            seenAt: '2026-11-28T12:00:00.000Z',
+          }),
+        )
+      else request.resolve(json(200, {}))
+    }
+    const { default: NotificationListView } =
+      await import('./NotificationList.svelte')
+    const target = document.createElement('div')
+    document.body.appendChild(target)
+    const mounted = svelte.mount(NotificationListView, { target, props: {} })
+    onTestFinished(async () => {
+      await svelte.unmount(mounted, { outro: false })
+      target.remove()
+    })
+    await settle(svelte)
+    expect(
+      target.querySelectorAll('li').length,
+      'precondition: the list rendered its rows',
+    ).toBeGreaterThan(0)
+
+    const texts = [...target.querySelectorAll<HTMLAnchorElement>('a')].map(
+      (anchor) => (anchor.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    )
+    expect(
+      texts.some((text) =>
+        text.includes('3 open reports in !gardening@local.coves.dev'),
+      ),
+      'a link reading the open report count and the community',
+    ).toBe(true)
+  })
 })

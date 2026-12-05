@@ -1,5 +1,6 @@
 import {
   type AtUri,
+  type CommunityRef,
   isValidAtUri,
   type ListNotificationsResponse,
   type NotificationActor,
@@ -11,6 +12,7 @@ import {
 } from '$lib/api/coves/types'
 import { t } from '$lib/app/state/i18n'
 import { communityMention } from '$lib/app/util/community'
+import { communityLink } from '$lib/app/util/links'
 import { hasNSFWLabel } from '$lib/feature/post/content-labels'
 import {
   commentLink,
@@ -33,6 +35,20 @@ export type UpvoteNotificationRow = NotificationView & {
   recentUpvoters: NotificationActor[]
 }
 
+/** An invitation to a role in the community (moderator or owner); it has no root post. */
+export type CommunityInvitationNotificationRow = NotificationView & {
+  reason: 'communityInvitation'
+  community: CommunityRef
+  author: NotificationActor
+}
+
+/** Open reports in a community the viewer moderates; it names no reporter. */
+export type CommunityReportNotificationRow = NotificationView & {
+  reason: 'communityReport'
+  community: CommunityRef
+  reportCount: number
+}
+
 /**
  * The instance labelled the viewer's post or comment NSFW (`contentLabeled`),
  * or decided the viewer's appeal of that label (`appealResolved`, with its
@@ -45,10 +61,16 @@ export type ModerationOutcomeNotificationRow = NotificationView & {
   appealOutcome?: 'granted' | 'denied'
 }
 
-export type NotificationRow =
+/** A row about a post or comment: every reason but an invitation or report. */
+export type PostNotificationRow =
   | ReplyNotificationRow
   | UpvoteNotificationRow
   | ModerationOutcomeNotificationRow
+
+export type NotificationRow =
+  | PostNotificationRow
+  | CommunityInvitationNotificationRow
+  | CommunityReportNotificationRow
 
 const replyReasons: ReadonlySet<string> = new Set([
   'postReply',
@@ -127,6 +149,26 @@ function parseNotificationRow(received: unknown): NotificationRow | undefined {
     typeof received.isRead !== 'boolean'
   ) {
     return undefined
+  }
+  if (received.reason === 'communityInvitation') {
+    if (
+      !communityRef(received.community) ||
+      !isNotificationActor(received.author)
+    ) {
+      return undefined
+    }
+    return received as unknown as CommunityInvitationNotificationRow
+  }
+  if (received.reason === 'communityReport') {
+    if (
+      !communityRef(received.community) ||
+      typeof received.reportCount !== 'number' ||
+      !Number.isSafeInteger(received.reportCount) ||
+      received.reportCount < 1
+    ) {
+      return undefined
+    }
+    return received as unknown as CommunityReportNotificationRow
   }
   const { reason } = received
   if (moderationOutcomeReasons.has(reason)) {
@@ -316,12 +358,16 @@ export function notificationAuthor(
 }
 
 /**
- * A stable key for a row: its reason and the record or upvoted subject URI.
+ * A stable key for a row: its reason and the record or upvoted subject URI;
+ * for an invitation or report, the community and when it was sent.
  * Moderation outcome rows are one per event, so one subject can have several
  * of a reason; their key adds `sortAt`.
  */
 export function notificationIdentity(row: NotificationRow): string {
   switch (row.reason) {
+    case 'communityInvitation':
+    case 'communityReport':
+      return `${row.reason}|${row.community.did}|${row.sortAt}`
     case 'upvote':
       return `upvote|${row.subject.uri}`
     case 'contentLabeled':
@@ -354,24 +400,34 @@ export function uniqueRows(
  * community) the community is named by the root post's repo DID, which the
  * community route accepts.
  */
-export function notificationRootRef(row: NotificationRow): PostLinkRef {
+export function notificationRootRef(row: PostNotificationRow): PostLinkRef {
   const root = isModerationOutcomeRow(row)
     ? (row.rootPost ?? { uri: row.subject.uri, community: undefined })
     : row.rootPost
-  return { uri: root.uri, community: rootCommunity(root.uri, root.community) }
+  return {
+    uri: root.uri,
+    community: communityRef(root.community) ?? {
+      did: parseAtUri(root.uri).did,
+      name: '',
+    },
+  }
 }
 
-function rootCommunity(
-  rootUri: AtUri,
+/**
+ * The link fields of an unvalidated wire community ref: undefined unless its
+ * `did` is a valid DID and its `name` a string; `handle` is kept only when it
+ * is a valid handle and `origin` when a string.
+ */
+function communityRef(
   community: unknown,
-): PostLinkRef['community'] {
+): PostLinkRef['community'] | undefined {
   if (
     !isObject(community) ||
     typeof community.did !== 'string' ||
     !isValidDID(community.did) ||
     typeof community.name !== 'string'
   ) {
-    return { did: parseAtUri(rootUri).did, name: '' }
+    return undefined
   }
   const result: PostLinkRef['community'] = {
     did: community.did,
@@ -403,11 +459,19 @@ export function isCommentUri(uri: AtUri): boolean {
 }
 
 /**
- * Where a row leads: the reply or mention record, or the upvoted or moderated
- * subject. Reply and mention records are named by their author; a subject is
- * named by its repo DID, never by an upvoter.
+ * Where a row leads: an invitation to its community page with the invitation
+ * open, a report to its community's Reports tab, a reply or mention to its
+ * record, and anything else to the upvoted or moderated subject. Reply and
+ * mention records are named by their author; a subject is named by its repo
+ * DID, never by an upvoter.
  */
 export function notificationHref(row: NotificationRow): string {
+  if (row.reason === 'communityInvitation') {
+    return `${communityLink(invitedCommunity(row))}?invitation=1`
+  }
+  if (row.reason === 'communityReport') {
+    return `${communityLink(invitedCommunity(row))}/settings/reports`
+  }
   const rootRef = notificationRootRef(row)
   const isReply = isReplyRow(row)
   const uri = isReply ? row.record.uri : row.subject.uri
@@ -446,6 +510,8 @@ export function placeholderCopyKey(status: string): PlaceholderCopyKey {
  * not show; a granted one is sensitive only when it self-labels NSFW.
  */
 export function isSensitiveRow(row: NotificationRow): boolean {
+  if (row.reason === 'communityInvitation' || row.reason === 'communityReport')
+    return false
   if (isModerationOutcomeRow(row)) {
     return (
       row.reason === 'contentLabeled' ||
@@ -587,7 +653,34 @@ export function notificationLinkName(
   })
 }
 
+/** The community an invitation or report row names, as validated when it was parsed. */
+function invitedCommunity(
+  row: CommunityInvitationNotificationRow | CommunityReportNotificationRow,
+): PostLinkRef['community'] {
+  return communityRef(row.community) ?? { did: row.community.did, name: '' }
+}
+
+/** "Inviter invited you to a role in !gardening@…". */
+export function invitationSentence(
+  row: CommunityInvitationNotificationRow,
+): string {
+  return t.get('routes.notifications.communityInvitation', {
+    inviter: actorName(row.author),
+    community: communityMention(invitedCommunity(row)),
+  })
+}
+
+/** "3 open reports in !gardening@…". */
+export function reportSentence(row: CommunityReportNotificationRow): string {
+  return t.get('routes.notifications.communityReport', {
+    count: row.reportCount,
+    community: communityMention(invitedCommunity(row)),
+  })
+}
+
 function linkNameHead(row: NotificationRow): string {
+  if (row.reason === 'communityInvitation') return invitationSentence(row)
+  if (row.reason === 'communityReport') return reportSentence(row)
   if (row.reason === 'upvote') {
     return upvoteSentence(row)
       .map((part) => part.text)
@@ -613,6 +706,8 @@ const MAX_LINK_NAME_TEXT_GRAPHEMES = 140
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 
 function linkNameText(row: NotificationRow): string | undefined {
+  if (row.reason === 'communityInvitation' || row.reason === 'communityReport')
+    return undefined
   const text = isReplyRow(row) ? replyRecordText(row) : subjectText(row.subject)
   if (!text) return text
   let kept = ''

@@ -1753,6 +1753,7 @@
         "changeBanner": "Change banner",
         "addDisplayName": "Add display name",
         "editDisplayName": "Edit display name",
+        "noBio": "No bio yet",
         "addBio": "Add bio",
         "editBio": "Edit bio"
     }

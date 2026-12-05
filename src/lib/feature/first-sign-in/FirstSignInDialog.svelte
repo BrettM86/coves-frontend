@@ -257,7 +257,6 @@
       </div>
       <div class="flex flex-wrap gap-2">
         <Button
-          size="lg"
           class="grow"
           data-testid="first-sign-in-later"
           onclick={() => void finish()}
@@ -265,7 +264,6 @@
           {$t('firstSignIn.later')}
         </Button>
         <Button
-          size="lg"
           class="grow"
           color="primary"
           data-testid="first-sign-in-customize"

@@ -186,7 +186,12 @@
     this={onpick ? 'button' : 'span'}
     class={[
       slot('displayName'),
-      'min-w-0 truncate text-xl leading-7 font-bold tracking-tight',
+      'min-w-0 truncate leading-7 tracking-tight',
+      // The handle standing in for a missing name is long; a smaller size
+      // keeps it readable on a phone instead of cutting it off.
+      !displayName && !onpick && !placeholders && handle
+        ? 'text-base font-semibold'
+        : 'text-xl font-bold',
     ]}
     data-active={active === 'displayName' ? '' : undefined}
     style:animation={displayName ? animation : undefined}
@@ -248,6 +253,10 @@
         <span
           class="block h-3 w-2/3 rounded bg-slate-200 dark:bg-zinc-800"
         ></span>
+      </span>
+    {:else}
+      <span class="text-sm leading-5 text-slate-500 dark:text-zinc-500">
+        {$t('profileCard.noBio')}
       </span>
     {/if}
   </svelte:element>

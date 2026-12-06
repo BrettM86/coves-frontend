@@ -3,6 +3,7 @@
   import { t } from '$lib/app/state/i18n'
   import { userLink } from '$lib/app/util/links'
   import { parseWebUrl } from '$lib/app/util/url'
+  import { userLabel } from '$lib/feature/user/helpers'
   import EndPlaceholder from '$lib/ui/layout/EndPlaceholder.svelte'
   import {
     communityRoleLabelKey,
@@ -59,7 +60,7 @@
             href={userLink(moderator)}
             class="min-w-0 truncate font-medium text-slate-900 hover:underline dark:text-zinc-100"
           >
-            {moderator.displayName || moderator.handle || moderator.did}
+            {userLabel(moderator)}
           </a>
           <span class="shrink-0 text-xs text-slate-500 dark:text-zinc-500">
             {roleLabel(moderator.role)}

@@ -100,10 +100,10 @@ describe('loadCommunityModerators with a failed name lookup', () => {
     )
     expect(links).toEqual([
       {
-        text: 'alice.local.coves.dev',
+        text: '@alice.local.coves.dev',
         href: '/profile/alice.local.coves.dev',
       },
-      { text: 'bob.local.coves.dev', href: '/profile/bob.local.coves.dev' },
+      { text: '@bob.local.coves.dev', href: '/profile/bob.local.coves.dev' },
       { text: 'did:plc:charlie', href: '/profile/did:plc:charlie' },
     ])
   })

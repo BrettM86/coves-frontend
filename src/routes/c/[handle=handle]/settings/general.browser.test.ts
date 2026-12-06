@@ -26,9 +26,14 @@ vi.mock('$app/environment', () => ({
   version: 'test',
 }))
 vi.mock('$env/dynamic/public', () => ({ env: {} }))
+const openModals = vi.hoisted(() => [] as string[])
 vi.mock('$app/state', () => ({
   page: {
-    state: {},
+    state: {
+      get openModals() {
+        return openModals
+      },
+    },
     url: new URL('http://localhost/c/c-modarea.coves.social/settings'),
   },
   navigating: { to: null },
@@ -38,8 +43,12 @@ vi.mock('$app/navigation', () => ({
   invalidateAll: vi.fn().mockResolvedValue(undefined),
   afterNavigate: vi.fn(),
   beforeNavigate: vi.fn(),
-  pushState: vi.fn(),
-  replaceState: vi.fn(),
+  pushState: (_url: string, next: { openModals?: string[] }) => {
+    openModals.splice(0, openModals.length, ...(next?.openModals ?? []))
+  },
+  replaceState: (_url: string, next: { openModals?: string[] }) => {
+    openModals.splice(0, openModals.length, ...(next?.openModals ?? []))
+  },
 }))
 const api = vi.hoisted(() => ({
   updateCommunity: vi.fn<CovesClient['updateCommunity']>(),
@@ -144,14 +153,17 @@ const settingsCommunity: CommunityViewDetailed = {
   moderationType: 'open',
 }
 
-function pageData(viewer: Viewer): unknown {
+function pageData(
+  viewer: Viewer,
+  shown: CommunityViewDetailed = settingsCommunity,
+): unknown {
   return {
     sessionExpired: false,
     sessionGeneration: undefined,
     lang: 'en',
     session: null,
     authError: null,
-    community: { ...settingsCommunity, viewer },
+    community: { ...shown, viewer },
     tabs: [
       {
         href: '/c/c-modarea.coves.social/settings',
@@ -176,6 +188,7 @@ let mounted: ReturnType<(typeof import('svelte'))['mount']> | undefined
 
 beforeEach(async () => {
   stubObservers()
+  openModals.length = 0
   api.updateCommunity.mockReset()
   api.updateCommunity.mockResolvedValue({
     uri: `at://${COMMUNITY_DID}/social.coves.community.profile/self`,
@@ -203,10 +216,13 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
-async function mountPage(viewer: Viewer = OWNER): Promise<void> {
+async function mountPage(
+  viewer: Viewer = OWNER,
+  shown: CommunityViewDetailed = settingsCommunity,
+): Promise<void> {
   mounted = client.mount(GeneralPage, {
     target,
-    props: { data: pageData(viewer) } as unknown as ComponentProps<
+    props: { data: pageData(viewer, shown) } as unknown as ComponentProps<
       typeof GeneralPage
     >,
   })
@@ -273,13 +289,6 @@ function descriptionField(): HTMLTextAreaElement {
   )
 }
 
-function visibilityField(): HTMLSelectElement {
-  return required(
-    labelled<HTMLSelectElement>('select', 'Visibility'),
-    'visibility select',
-  )
-}
-
 function checkbox(label: string): HTMLInputElement {
   return required(
     labelled<HTMLInputElement>('input[type="checkbox"]', label),
@@ -311,16 +320,82 @@ function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
   flush()
 }
 
-function choose(select: HTMLSelectElement, value: string): void {
-  select.value = value
-  select.dispatchEvent(new Event('change', { bubbles: true }))
-  flush()
-}
-
 function pick(input: HTMLInputElement, file: File): void {
   Object.defineProperty(input, 'files', { value: [file], configurable: true })
   input.dispatchEvent(new Event('change', { bubbles: true }))
   flush()
+}
+
+type CropSelectionElement = HTMLElement & {
+  aspectRatio?: number
+  $toCanvas: () => Promise<{
+    toBlob: (
+      callback: (blob: Blob | null) => void,
+      type?: string,
+      quality?: number,
+    ) => void
+  }>
+}
+
+async function openCropDialog(
+  label: 'Avatar' | 'Banner',
+  file: File,
+): Promise<HTMLElement> {
+  pick(fileInput(label), file)
+  const title = label === 'Avatar' ? 'Crop avatar' : 'Crop banner'
+  return await vi.waitFor(() => {
+    flush()
+    const dialog = [
+      ...document.querySelectorAll<HTMLElement>('[role="dialog"]'),
+    ].find((element) => collapsed(element).includes(title))
+    expect(dialog, `${title} dialog`).toBeDefined()
+    if (!dialog) throw new Error(`${title} dialog not found`)
+    return dialog
+  })
+}
+
+async function loadCropSelection(
+  dialog: HTMLElement,
+  label: 'Avatar' | 'Banner',
+): Promise<CropSelectionElement> {
+  const alt =
+    label === 'Avatar' ? 'Selected avatar to crop' : 'Selected banner to crop'
+  const cropSource = dialog.querySelector<HTMLImageElement>(`img[alt="${alt}"]`)
+  expect(cropSource, `crop source "${alt}"`).not.toBeNull()
+  cropSource?.dispatchEvent(new Event('load'))
+  return await vi.waitFor(() => {
+    flush()
+    const selection =
+      dialog.querySelector<CropSelectionElement>('cropper-selection')
+    expect(selection, 'cropper-selection').not.toBeNull()
+    if (!selection) throw new Error('cropper-selection not found')
+    return selection
+  })
+}
+
+async function pickAndCrop(
+  label: 'Avatar' | 'Banner',
+  file: File,
+  outputBytes: number[] = [1, 2, 3],
+  outputType = 'image/webp',
+): Promise<void> {
+  const dialog = await openCropDialog(label, file)
+  const selection = await loadCropSelection(dialog, label)
+  selection.$toCanvas = async () => ({
+    toBlob: (callback) => {
+      callback(new Blob([new Uint8Array(outputBytes)], { type: outputType }))
+    },
+  })
+  const apply = required(buttonIn(dialog, 'Apply crop'), 'Apply crop button')
+  await vi.waitFor(() => {
+    flush()
+    expect(isDisabled(apply)).toBe(false)
+  })
+  apply.click()
+  await vi.waitFor(() => {
+    flush()
+    expect(dialog.isConnected).toBe(false)
+  })
 }
 
 async function save(): Promise<void> {
@@ -374,13 +449,18 @@ describe('General settings page', () => {
 
     expect(textField('Display name').value).toBe(DISPLAY_NAME)
     expect(descriptionField().value).toBe(DESCRIPTION)
-    expect(visibilityField().value).toBe('unlisted')
+    expect(labelled<HTMLSelectElement>('select', 'Visibility')).toBeUndefined()
     expect(checkbox('NSFW').checked).toBe(true)
     expect(checkbox('Violence').checked).toBe(false)
-    expect(checkbox('Spoilers').checked).toBe(true)
     expect(
-      checkbox('Allow other instances to discover this community').checked,
-    ).toBe(true)
+      labelled<HTMLInputElement>('input[type="checkbox"]', 'Spoilers'),
+    ).toBeUndefined()
+    expect(
+      labelled<HTMLInputElement>(
+        'input[type="checkbox"]',
+        'Allow other instances to discover this community',
+      ),
+    ).toBeUndefined()
     expect(imageSources().some((source) => source.includes(AVATAR_CID))).toBe(
       true,
     )
@@ -414,13 +494,13 @@ describe('General settings page', () => {
     await mountPage()
 
     type(textField('Display name'), 'Renamed Area')
-    choose(visibilityField(), 'private')
+    type(descriptionField(), 'Updated description.')
     await save()
 
     expect(await sentRequest()).toStrictEqual({
       communityDid: COMMUNITY_DID,
       displayName: 'Renamed Area',
-      visibility: 'private',
+      description: 'Updated description.',
     })
     await vi.waitFor(() => {
       expect(toast).toHaveBeenCalledWith(
@@ -448,33 +528,63 @@ describe('General settings page', () => {
     })
   })
 
-  it.each([
-    ['Avatar', { avatarBlob: 'AQID', avatarMimeType: 'image/png' }],
-    ['Banner', { bannerBlob: 'AQID', bannerMimeType: 'image/png' }],
-  ])('B5: a picked %s goes into the request', async (label, fields) => {
-    await mountPage()
+  it.each<['Avatar' | 'Banner', Record<string, string>]>([
+    ['Avatar', { avatarBlob: 'AQID', avatarMimeType: 'image/webp' }],
+    ['Banner', { bannerBlob: 'AQID', bannerMimeType: 'image/webp' }],
+  ])(
+    'B5: a picked and cropped %s goes into the request',
+    async (label, fields) => {
+      await mountPage()
 
-    pick(
-      fileInput(label),
-      new File([new Uint8Array([1, 2, 3])], 'picked.png', {
-        type: 'image/png',
-      }),
-    )
-    await save()
+      await pickAndCrop(
+        label,
+        new File([new Uint8Array([9, 8, 7])], 'picked.png', {
+          type: 'image/png',
+        }),
+      )
+      await save()
 
-    expect(await sentRequest()).toStrictEqual({
-      communityDid: COMMUNITY_DID,
-      ...fields,
-    })
+      expect(await sentRequest()).toStrictEqual({
+        communityDid: COMMUNITY_DID,
+        ...fields,
+      })
 
-    // A saved image is cleared from the form so the next save does not resend it.
-    await vi.waitFor(() => {
+      // A saved image is cleared from the form so the next save does not resend it.
+      await vi.waitFor(() => {
+        flush()
+        expect(invalidateAll).toHaveBeenCalled()
+      })
       flush()
-      expect(invalidateAll).toHaveBeenCalled()
-    })
-    flush()
-    expect(isDisabled(saveButton())).toBe(true)
-  })
+      expect(isDisabled(saveButton())).toBe(true)
+    },
+  )
+
+  it.each<['Avatar' | 'Banner', number]>([
+    ['Avatar', 1],
+    ['Banner', 3],
+  ])(
+    'cancelling the %s cropper leaves Save disabled and sends nothing',
+    async (label, expectedAspectRatio) => {
+      await mountPage()
+
+      const dialog = await openCropDialog(
+        label,
+        new File([new Uint8Array([1, 2, 3])], 'picked.png', {
+          type: 'image/png',
+        }),
+      )
+      const selection = await loadCropSelection(dialog, label)
+      expect(selection.aspectRatio).toBe(expectedAspectRatio)
+
+      required(buttonIn(dialog, 'Cancel'), 'Cancel button').click()
+      await vi.waitFor(() => {
+        flush()
+        expect(dialog.isConnected).toBe(false)
+      })
+      expect(isDisabled(saveButton())).toBe(true)
+      expect(api.updateCommunity).not.toHaveBeenCalled()
+    },
+  )
 
   it('B6: a GIF avatar shows the type rule and sends nothing', async () => {
     await mountPage()
@@ -493,20 +603,33 @@ describe('General settings page', () => {
     expect(api.updateCommunity).not.toHaveBeenCalled()
   })
 
-  it('B6: an over-size banner shows the size rule and sends nothing', async () => {
+  it('B6: a banner that cannot be cropped within the size limit shows the banner size rule and sends nothing', async () => {
     await mountPage()
 
-    pick(
-      fileInput('Banner'),
-      new File([new Uint8Array(2_000_001)], 'picked.png', {
+    const dialog = await openCropDialog(
+      'Banner',
+      new File([new Uint8Array([1, 2, 3])], 'picked.png', {
         type: 'image/png',
       }),
     )
-    await waitForText('The banner must be 2 MB or smaller.')
-    const button = saveButton()
-    if (!isDisabled(button)) await save()
-    await settle()
+    const selection = await loadCropSelection(dialog, 'Banner')
+    selection.$toCanvas = async () => ({
+      toBlob: (callback) => {
+        callback(new Blob([new Uint8Array(2_000_001)], { type: 'image/jpeg' }))
+      },
+    })
+    const apply = required(buttonIn(dialog, 'Apply crop'), 'Apply crop button')
+    await vi.waitFor(() => {
+      flush()
+      expect(isDisabled(apply)).toBe(false)
+    })
+    apply.click()
 
+    await vi.waitFor(() => {
+      flush()
+      expect(collapsed(dialog)).toContain('The banner must be 2 MB or smaller.')
+    })
+    expect(collapsed(dialog)).not.toContain("We couldn't crop that image.")
     expect(api.updateCommunity).not.toHaveBeenCalled()
   })
 
@@ -546,7 +669,7 @@ describe('General settings page', () => {
     expect(isDisabled(saveButton())).toBe(false)
   })
 
-  it('B8: toggled content warnings send exactly the selected set', async () => {
+  it('B8: toggled content warnings send the selected set plus the unoffered ones', async () => {
     await mountPage()
 
     checkbox('NSFW').click()
@@ -560,6 +683,19 @@ describe('General settings page', () => {
       'spoilers',
       'violence',
     ])
+  })
+
+  it('clearing every offered warning still saves while an unoffered one remains', async () => {
+    await mountPage()
+
+    checkbox('NSFW').click()
+    flush()
+
+    expect(collapsed(target)).not.toContain(WARNINGS_CANNOT_CLEAR)
+    expect(isDisabled(saveButton())).toBe(false)
+    await save()
+
+    expect((await sentRequest()).contentWarnings).toStrictEqual(['spoilers'])
   })
 
   it.each([['Forbidden'], ['NotAuthorized']])(
@@ -604,7 +740,7 @@ describe('General settings page', () => {
     },
   )
 
-  it.each([
+  it.each<['Avatar' | 'Banner', string]>([
     ['Avatar', 'The avatar must be 1 MB or smaller.'],
     ['Banner', 'The banner must be 2 MB or smaller.'],
   ])(
@@ -621,8 +757,8 @@ describe('General settings page', () => {
       )
       await mountPage()
 
-      pick(
-        fileInput(label),
+      await pickAndCrop(
+        label,
         new File([new Uint8Array([1, 2, 3])], 'picked.png', {
           type: 'image/png',
         }),
@@ -648,11 +784,9 @@ describe('General settings page', () => {
   })
 
   it('clearing every content warning blocks Save with a message and sends nothing', async () => {
-    await mountPage()
+    await mountPage(OWNER, { ...settingsCommunity, contentWarnings: ['nsfw'] })
 
     checkbox('NSFW').click()
-    flush()
-    checkbox('Spoilers').click()
     flush()
 
     expect(collapsed(target)).toContain(WARNINGS_CANNOT_CLEAR)

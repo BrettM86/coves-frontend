@@ -2,22 +2,23 @@ import type {
   CommunityContentWarning,
   CommunityImageMimeType,
   CommunityViewDetailed,
-  CommunityVisibility,
   UpdateCommunityInput,
 } from '$lib/api/coves/types'
 import type { DID } from '$lib/types/atproto'
+import type { ImageCropVariant } from '$lib/feature/image-upload/ImageCropper.svelte'
 
 export interface CommunitySettingsValues {
   displayName: string
   description: string
-  visibility: CommunityVisibility
+  /** The warnings the form offers as checkboxes. */
   contentWarnings: CommunityContentWarning[]
-  allowExternalDiscovery: boolean
+  /** Warnings on the record that the form does not offer; kept on save. */
+  unofferedContentWarnings: string[]
   avatarFile?: File
   bannerFile?: File
 }
 
-export type CommunityImageKind = 'avatar' | 'banner'
+export type CommunityImageKind = ImageCropVariant
 
 export type CommunityImageProblem = 'invalid-type' | 'too-large'
 
@@ -39,14 +40,30 @@ const maximumImageBytes: Record<CommunityImageKind, number> = {
   banner: 2_000_000,
 }
 
-const contentWarningValues: readonly CommunityContentWarning[] = [
+const knownContentWarnings: readonly CommunityContentWarning[] = [
   'nsfw',
   'violence',
   'spoilers',
 ]
 
+const offeredContentWarnings: readonly CommunityContentWarning[] = [
+  'nsfw',
+  'violence',
+]
+
 function isContentWarning(value: string): value is CommunityContentWarning {
-  return contentWarningValues.some((warning) => warning === value)
+  return knownContentWarnings.some((warning) => warning === value)
+}
+
+function isOfferedContentWarning(
+  warning: string,
+): warning is CommunityContentWarning {
+  return isContentWarning(warning) && offeredContentWarnings.includes(warning)
+}
+
+/** Every warning the community will carry: the offered ones plus the kept rest. */
+export function allContentWarnings(values: CommunitySettingsValues): string[] {
+  return [...values.contentWarnings, ...values.unofferedContentWarnings]
 }
 
 function isAllowedImageMimeType(
@@ -84,12 +101,14 @@ async function base64Of(file: File): Promise<string> {
 export function initialCommunitySettings(
   community: CommunityViewDetailed,
 ): CommunitySettingsValues {
+  const warnings = community.contentWarnings ?? []
   return {
     displayName: community.displayName ?? '',
     description: community.description ?? '',
-    visibility: community.visibility ?? 'public',
-    contentWarnings: (community.contentWarnings ?? []).filter(isContentWarning),
-    allowExternalDiscovery: community.allowExternalDiscovery,
+    contentWarnings: warnings.filter(isOfferedContentWarning),
+    unofferedContentWarnings: warnings.filter(
+      (warning) => !isOfferedContentWarning(warning),
+    ),
   }
 }
 
@@ -110,10 +129,7 @@ export function countGraphemes(text: string): number {
   return [...graphemeSegmenter.segment(text)].length
 }
 
-function sameWarnings(
-  first: CommunityContentWarning[],
-  second: CommunityContentWarning[],
-): boolean {
+function sameWarnings(first: string[], second: string[]): boolean {
   const firstSet = new Set(first)
   const secondSet = new Set(second)
   return (
@@ -129,9 +145,7 @@ export function communitySettingsChanged(
   return (
     initial.displayName !== values.displayName ||
     initial.description !== values.description ||
-    initial.visibility !== values.visibility ||
-    initial.allowExternalDiscovery !== values.allowExternalDiscovery ||
-    !sameWarnings(initial.contentWarnings, values.contentWarnings) ||
+    !sameWarnings(allContentWarnings(initial), allContentWarnings(values)) ||
     values.avatarFile !== undefined ||
     values.bannerFile !== undefined
   )
@@ -159,12 +173,9 @@ export async function communityUpdateInput(
     input.displayName = values.displayName
   if (values.description !== initial.description)
     input.description = values.description
-  if (values.visibility !== initial.visibility)
-    input.visibility = values.visibility
-  if (!sameWarnings(initial.contentWarnings, values.contentWarnings))
-    input.contentWarnings = [...values.contentWarnings]
-  if (values.allowExternalDiscovery !== initial.allowExternalDiscovery)
-    input.allowExternalDiscovery = values.allowExternalDiscovery
+  const warnings = allContentWarnings(values)
+  if (!sameWarnings(allContentWarnings(initial), warnings))
+    input.contentWarnings = warnings
   if (values.avatarFile) {
     const avatar = await encodedImage('avatar', values.avatarFile)
     input.avatarBlob = avatar.blob

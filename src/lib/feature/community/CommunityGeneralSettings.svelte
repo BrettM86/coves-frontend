@@ -11,21 +11,15 @@
   import { log } from '$lib/app/util/log'
   import { isExpiredSessionError } from '$lib/app/util/session-expired-error'
   import { feeds } from '$lib/feature/feeds/feed.svelte'
-  import {
-    Button,
-    Label,
-    Option,
-    Select,
-    TextArea,
-    TextInput,
-    toast,
-  } from '$lib/ui/kit'
-  import { Globe, Lock, MapPin, Upload } from '$lib/ui/kit/icon'
+  import ImageCropper from '$lib/feature/image-upload/ImageCropper.svelte'
+  import { Button, Label, TextArea, TextInput, toast } from '$lib/ui/kit'
+  import { Upload } from '$lib/ui/kit/icon'
   import { onDestroy } from 'svelte'
   import {
     COMMUNITY_DESCRIPTION_LIMIT,
     COMMUNITY_DISPLAY_NAME_LIMIT,
     CommunitySettingsFormError,
+    allContentWarnings,
     communityImageProblem,
     communitySettingsChanged,
     communityUpdateInput,
@@ -56,6 +50,8 @@
   let failure: 'no-longer-allowed' | 'failed' | undefined = $state()
   let previews: Partial<Record<CommunityImageKind, string>> = $state({})
   let inputs: Partial<Record<CommunityImageKind, HTMLInputElement>> = $state({})
+  let pendingCrop: { kind: CommunityImageKind; file: File } | undefined =
+    $state()
   // A rejected pick is not kept, so it cannot block saving other edits.
   let imageProblems: Partial<
     Record<CommunityImageKind, CommunityImageProblem>
@@ -69,10 +65,6 @@
     {
       value: 'violence',
       labelKey: 'community.general.contentWarnings.violence',
-    },
-    {
-      value: 'spoilers',
-      labelKey: 'community.general.contentWarnings.spoilers',
     },
   ]
 
@@ -101,7 +93,8 @@
   // The backend keeps the existing warnings when sent an empty list, so
   // clearing them all would report a save that did not happen.
   const contentWarningsCleared = $derived(
-    initial.contentWarnings.length > 0 && values.contentWarnings.length === 0,
+    allContentWarnings(initial).length > 0 &&
+      allContentWarnings(values).length === 0,
   )
   const canSave = $derived(
     !saving &&
@@ -124,10 +117,29 @@
     const file = input.files?.[0]
     input.value = ''
     if (!file) return
+    if (communityImageProblem(kind, file) === 'invalid-type') {
+      imageProblems[kind] = 'invalid-type'
+      // A rejected pick also drops an earlier valid one, so the form never
+      // saves an image other than the one the user last chose.
+      if (kind === 'avatar') values.avatarFile = undefined
+      else values.bannerFile = undefined
+      setPreview(kind, undefined)
+      return
+    }
+    imageProblems[kind] = undefined
+    pendingCrop = { kind, file }
+  }
+
+  function cancelCrop(): void {
+    pendingCrop = undefined
+  }
+
+  function applyCroppedImage(file: File): void {
+    if (!pendingCrop) return
+    const { kind } = pendingCrop
+    pendingCrop = undefined
     const problem = communityImageProblem(kind, file)
     imageProblems[kind] = problem
-    // A rejected pick also drops an earlier valid one, so the form never
-    // saves an image other than the one the user last chose.
     const kept = problem ? undefined : file
     if (kind === 'avatar') values.avatarFile = kept
     else values.bannerFile = kept
@@ -350,22 +362,6 @@
     imageProblems.banner,
   )}
 
-  <Select
-    label={$t('community.general.visibility.label')}
-    bind:value={values.visibility}
-    disabled={saving}
-  >
-    <Option icon={Globe} value="public">
-      {$t('community.general.visibility.public')}
-    </Option>
-    <Option icon={MapPin} value="unlisted">
-      {$t('community.general.visibility.unlisted')}
-    </Option>
-    <Option icon={Lock} value="private">
-      {$t('community.general.visibility.private')}
-    </Option>
-  </Select>
-
   <fieldset class="flex flex-col gap-2">
     <legend class="mb-2 text-sm font-medium text-slate-900 dark:text-zinc-100">
       {$t('community.general.contentWarnings.label')}
@@ -393,20 +389,6 @@
     {/if}
   </fieldset>
 
-  <label
-    class="flex items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-zinc-800"
-  >
-    <input
-      type="checkbox"
-      bind:checked={values.allowExternalDiscovery}
-      disabled={saving}
-      class="accent-primary-900 dark:accent-primary-100"
-    />
-    <span class="text-sm">
-      {$t('community.general.allowExternalDiscovery')}
-    </span>
-  </label>
-
   {#if failure}
     <p role="alert" class="text-sm text-red-600 dark:text-red-400">
       {$t(
@@ -429,3 +411,13 @@
     </Button>
   </div>
 </form>
+
+{#if pendingCrop}
+  <ImageCropper
+    file={pendingCrop.file}
+    variant={pendingCrop.kind}
+    tooLargeKey={imageProblemKeys[pendingCrop.kind]['too-large']}
+    oncancel={cancelCrop}
+    oncropped={applyCroppedImage}
+  />
+{/if}

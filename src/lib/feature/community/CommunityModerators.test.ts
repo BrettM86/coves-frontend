@@ -60,4 +60,32 @@ describe('CommunityModerators roster for a hosted community', () => {
       expect(document.querySelectorAll('li')).toHaveLength(items)
     },
   )
+
+  it('renders each account as @handle even when displayName is set, falling back to DID', () => {
+    const document = renderRoster([
+      {
+        did: 'did:plc:alice' as DID,
+        role: 'owner',
+        handle: 'alice.local.coves.dev',
+        displayName: 'Alice Example',
+      },
+      {
+        did: 'did:plc:bob' as DID,
+        role: 'moderator',
+        handle: 'handle.invalid',
+        displayName: 'Bob Example',
+      },
+      {
+        did: 'did:plc:charlie' as DID,
+        role: 'moderator',
+      },
+    ])
+
+    const labels = Array.from(document.querySelectorAll('li a'), visibleText)
+    expect(labels).toEqual([
+      '@alice.local.coves.dev',
+      'did:plc:bob',
+      'did:plc:charlie',
+    ])
+  })
 })

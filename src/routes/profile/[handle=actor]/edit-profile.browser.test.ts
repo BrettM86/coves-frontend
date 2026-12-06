@@ -623,6 +623,24 @@ describe('edit profile from the profile header', () => {
   })
 })
 
+describe('avatar crop dialog accessibility', () => {
+  it('labels the close button and links the crop stage to its instructions', async () => {
+    const cropDialog = await mountCropper(vi.fn())
+
+    expect(
+      cropDialog.querySelector('button[aria-label="common.close"]'),
+    ).not.toBeNull()
+    const stage = cropDialog.querySelector<HTMLElement>(
+      '[role="group"][aria-describedby]',
+    )
+    const instructionsId = stage?.getAttribute('aria-describedby') ?? ''
+    expect(instructionsId).not.toBe('image-crop-instructions')
+    expect(document.getElementById(instructionsId)?.textContent).toContain(
+      'form.profile.cropInstructions',
+    )
+  })
+})
+
 describe('avatar crop encoding lifecycle', () => {
   it('retries Safari WebP-to-PNG fallback with JPEG and returns an accepted file', async () => {
     const oncropped = vi.fn<(file: File) => void>()
@@ -649,7 +667,7 @@ describe('avatar crop encoding lifecycle', () => {
     expect(cropped?.size).toBeLessThanOrEqual(1_000_000)
   })
 
-  it('reports failure when every WebP and JPEG encoding remains oversized', async () => {
+  it('reports the avatar size rule when every WebP and JPEG encoding remains oversized', async () => {
     const oncropped = vi.fn<(file: File) => void>()
     const cropDialog = await mountCropper(oncropped)
     const selection = await cropSelection(cropDialog)
@@ -669,7 +687,7 @@ describe('avatar crop encoding lifecycle', () => {
 
     await vi.waitFor(() =>
       expect(cropDialog.querySelector('[role="alert"]')?.textContent).toContain(
-        'form.profile.cropFailed',
+        'form.profile.avatarTooLarge',
       ),
     )
     expect(requestedTypes).toContain('image/jpeg')

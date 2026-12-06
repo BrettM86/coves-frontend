@@ -423,11 +423,7 @@ export interface ListBansOutput {
 export type ReportQueueSubjectType = 'post' | 'comment' | (string & {})
 
 export type ReportQueuePostState =
-  | 'blocked'
-  | 'removed'
-  | 'moderated'
-  | 'notFound'
-  | (string & {})
+  'blocked' | 'removed' | 'moderated' | 'notFound' | (string & {})
 
 export type ReportQueueCommentState = 'blocked' | (string & {})
 
@@ -1365,7 +1361,8 @@ export interface UpdateCommunityInput {
   bannerBlob?: string
   bannerMimeType?: CommunityImageMimeType
   visibility?: CommunityVisibility
-  contentWarnings?: CommunityContentWarning[]
+  /** Open knownValues in the lexicon: values outside CommunityContentWarning are kept as sent. */
+  contentWarnings?: string[]
   allowExternalDiscovery?: boolean
 }
 

@@ -25,14 +25,9 @@
   <Header pageHeader>
     {#snippet extended()}
       <div class="flex flex-wrap items-end justify-between gap-3">
-        <div class="flex min-w-0 flex-col gap-1.5">
-          <h1 class="text-3xl font-medium tracking-tight">
-            {$t('routes.community.settings.modTools')}
-          </h1>
-          <p class="truncate text-sm text-slate-600 dark:text-zinc-400">
-            {name}
-          </p>
-        </div>
+        <h1 class="min-w-0 text-3xl font-medium tracking-tight">
+          {$t('routes.community.settings.modTools')}
+        </h1>
         <Button color="secondary" size="md" href={data.modlogHref} icon={Gavel}>
           {$t('routes.community.settings.modlog')}
         </Button>

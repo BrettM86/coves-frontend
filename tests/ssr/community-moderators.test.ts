@@ -55,17 +55,17 @@ describe('community page moderator roster', () => {
     const expected = [
       {
         href: '/profile/alice.local.coves.dev',
-        name: 'alice.local.coves.dev',
+        name: '@alice.local.coves.dev',
         role: ['Owner'],
       },
       {
         href: '/profile/bob.local.coves.dev',
-        name: 'bob.local.coves.dev',
+        name: '@bob.local.coves.dev',
         role: ['Moderator'],
       },
       {
         href: '/profile/charlie.local.coves.dev',
-        name: 'charlie.local.coves.dev',
+        name: '@charlie.local.coves.dev',
         role: ['Moderator'],
       },
     ]

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { CommunityViewDetailed } from '$lib/api/coves/types'
 import type { DID } from '$lib/types/atproto'
 import {
   CommunitySettingsFormError,
@@ -6,6 +7,7 @@ import {
   communitySettingsChanged,
   communityUpdateInput,
   countGraphemes,
+  initialCommunitySettings,
   type CommunityImageKind,
   type CommunitySettingsValues,
 } from './community-settings-form'
@@ -15,9 +17,8 @@ const communityDid = 'did:plc:modarea' as DID
 const initial: CommunitySettingsValues = {
   displayName: 'Mod Area',
   description: 'Where moderators meet.',
-  visibility: 'unlisted',
-  contentWarnings: ['nsfw', 'spoilers'],
-  allowExternalDiscovery: true,
+  contentWarnings: ['nsfw', 'violence'],
+  unofferedContentWarnings: ['spoilers'],
 }
 
 function fileOfSize(bytes: number, type: string, name = 'a.png'): File {
@@ -40,12 +41,11 @@ describe('communityUpdateInput', () => {
       expected: { communityDid: 'did:plc:modarea' },
     },
     {
-      label: 'display name and visibility changed',
-      changes: { displayName: 'Moderators', visibility: 'private' },
+      label: 'display name changed',
+      changes: { displayName: 'Moderators' },
       expected: {
         communityDid: 'did:plc:modarea',
         displayName: 'Moderators',
-        visibility: 'private',
       },
     },
     {
@@ -57,29 +57,30 @@ describe('communityUpdateInput', () => {
       },
     },
     {
-      label: 'external discovery toggled',
-      changes: { allowExternalDiscovery: false },
-      expected: {
-        communityDid: 'did:plc:modarea',
-        allowExternalDiscovery: false,
-      },
-    },
-    {
-      label: 'content warnings changed',
+      label: 'content warnings changed, keeping the unoffered ones',
       changes: { contentWarnings: ['violence'] },
       expected: {
         communityDid: 'did:plc:modarea',
-        contentWarnings: ['violence'],
+        contentWarnings: ['violence', 'spoilers'],
       },
     },
     {
-      label: 'content warnings all cleared',
+      label:
+        'every offered content warning cleared, keeping the unoffered ones',
       changes: { contentWarnings: [] },
+      expected: {
+        communityDid: 'did:plc:modarea',
+        contentWarnings: ['spoilers'],
+      },
+    },
+    {
+      label: 'content warnings all cleared with none unoffered',
+      changes: { contentWarnings: [], unofferedContentWarnings: [] },
       expected: { communityDid: 'did:plc:modarea', contentWarnings: [] },
     },
     {
       label: 'content warnings the same set in another order',
-      changes: { contentWarnings: ['spoilers', 'nsfw'] },
+      changes: { contentWarnings: ['violence', 'nsfw'] },
       expected: { communityDid: 'did:plc:modarea' },
     },
   ])(
@@ -175,6 +176,26 @@ describe('communityUpdateInput', () => {
   })
 })
 
+describe('initialCommunitySettings', () => {
+  it('keeps record warnings the form does not offer, known or not, apart from the offered ones', () => {
+    const community = {
+      displayName: 'Mod Area',
+      description: 'Where moderators meet.',
+      visibility: 'unlisted',
+      contentWarnings: ['nsfw', 'spoilers', 'gore'],
+      allowExternalDiscovery: true,
+    } as unknown as CommunityViewDetailed
+
+    const settings = initialCommunitySettings(community)
+
+    expect(settings.contentWarnings).toStrictEqual(['nsfw'])
+    expect(settings.unofferedContentWarnings).toStrictEqual([
+      'spoilers',
+      'gore',
+    ])
+  })
+})
+
 describe('communitySettingsChanged', () => {
   it.each<{
     label: string
@@ -193,23 +214,13 @@ describe('communitySettingsChanged', () => {
       expected: true,
     },
     {
-      label: 'visibility changed',
-      changes: { visibility: 'public' },
-      expected: true,
-    },
-    {
-      label: 'external discovery toggled',
-      changes: { allowExternalDiscovery: false },
-      expected: true,
-    },
-    {
       label: 'content warnings changed',
       changes: { contentWarnings: ['nsfw'] },
       expected: true,
     },
     {
       label: 'content warnings the same set in another order',
-      changes: { contentWarnings: ['spoilers', 'nsfw'] },
+      changes: { contentWarnings: ['violence', 'nsfw'] },
       expected: false,
     },
     {
@@ -284,5 +295,23 @@ describe('countGraphemes', () => {
     { label: 'plain ASCII', text: 'Mod Area', expected: 8 },
   ])('B7: $label counts as $expected', ({ text, expected }) => {
     expect(countGraphemes(text)).toBe(expected)
+  })
+})
+
+describe('communityUpdateInput with an unknown record warning', () => {
+  it('sends the unknown warning back when an offered warning changes', async () => {
+    const community = {
+      displayName: 'Mod Area',
+      description: 'Where moderators meet.',
+      contentWarnings: ['nsfw', 'gore'],
+    } as unknown as CommunityViewDetailed
+    const start = initialCommunitySettings(community)
+
+    const input = await communityUpdateInput(communityDid, start, {
+      ...start,
+      contentWarnings: ['violence'],
+    })
+
+    expect(input.contentWarnings).toStrictEqual(['violence', 'gore'])
   })
 })

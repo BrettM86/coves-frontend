@@ -161,7 +161,7 @@
             "bio": "Bio",
             "avatar": "Avatar",
             "cropAvatar": "Crop avatar",
-            "cropInstructions": "Drag to reposition. Scroll or pinch to zoom, then apply the crop.",
+            "cropInstructions": "Drag to reposition. Scroll or pinch to zoom, then apply the crop. With the keyboard, use the arrow keys to move the crop.",
             "cropSource": "Selected avatar to crop",
             "applyCrop": "Apply crop",
             "cropFailed": "We couldn't crop that image. Choose another image or try again.",
@@ -1364,6 +1364,7 @@
         "disable": "Disable",
         "add": "Add",
         "cancel": "Cancel",
+        "close": "Close",
         "send": "Send",
         "general": "General",
         "remove": "Remove",
@@ -1877,21 +1878,15 @@
         "general": {
             "displayName": "Display name",
             "description": "Description",
-            "visibility": {
-                "label": "Visibility",
-                "public": "Public",
-                "unlisted": "Unlisted",
-                "private": "Private"
-            },
             "contentWarnings": {
                 "label": "Content warnings",
                 "nsfw": "NSFW",
-                "violence": "Violence",
-                "spoilers": "Spoilers"
+                "violence": "Violence"
             },
-            "allowExternalDiscovery": "Allow other instances to discover this community",
             "avatar": "Avatar",
             "banner": "Banner",
+            "cropBanner": "Crop banner",
+            "cropBannerSource": "Selected banner to crop",
             "save": "Save",
             "displayNameTooLong": "Display name is too long ({{count}}/128).",
             "descriptionTooLong": "Description is too long ({{count}}/1000).",

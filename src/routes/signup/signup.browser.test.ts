@@ -903,7 +903,6 @@ describe('password manager hints', () => {
     expect(username.value).toBe('alice.local.coves.dev')
     expect(username.getAttribute('aria-hidden')).toBe('true')
     expect(username.tabIndex).toBe(-1)
-    expect(username.readOnly).toBe(true)
     expect(field('username').getAttribute('autocomplete')).toBe('off')
 
     const password = field('password')
@@ -926,13 +925,20 @@ describe('password manager hints', () => {
     expect(username.value).toBe('alice.local.coves.dev')
     expect(username.getAttribute('aria-hidden')).toBe('true')
     expect(username.tabIndex).toBe(-1)
-    expect(username.readOnly).toBe(true)
     expect(field('code').form).toBe(username.form)
     expect(
       username.compareDocumentPosition(field('code')) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(field('code').getAttribute('autocomplete')).toBe('one-time-code')
+  })
+
+  it('offers no username until one is typed', async () => {
+    await mountSignup('http://127.0.0.1:8090/signup')
+    expect(usernameFields('1')[0].value).toBe('')
+    type('username', 'alice')
+    type('username', '  ')
+    expect(usernameFields('1')[0].value).toBe('')
   })
 
   it('the email card offers email, not a username', async () => {

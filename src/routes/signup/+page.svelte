@@ -191,8 +191,7 @@
     type="text"
     name="handle"
     autocomplete="username"
-    value={flow.handle}
-    readonly
+    value={flow.username.trim() === '' ? '' : flow.handle}
     tabindex="-1"
     aria-hidden="true"
     class="sr-only"

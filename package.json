@@ -69,7 +69,9 @@
   "type": "module",
   "pnpm": {
     "overrides": {
-      "cookie": "^0.7.2"
+      "cookie": "^0.7.2",
+      "cross-spawn@>=7 <7.1.1": "^7.1.1",
+      "ws@>=8 <8.23": "^8.23.0"
     }
   }
 }

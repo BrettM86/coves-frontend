@@ -896,12 +896,14 @@ describe('password manager hints', () => {
 
   it('card 1 saves the full handle, not the typed part, with the new password', async () => {
     await mountSignup('http://127.0.0.1:8090/signup')
-    type('username', 'alice')
+    type('username', ' Alice')
 
     const [username, ...others] = usernameFields('1')
     expect(others).toEqual([])
     expect(username.value).toBe('alice.local.coves.dev')
-    expect(username.hidden).toBe(true)
+    expect(username.getAttribute('aria-hidden')).toBe('true')
+    expect(username.tabIndex).toBe(-1)
+    expect(username.readOnly).toBe(true)
     expect(field('username').getAttribute('autocomplete')).toBe('off')
 
     const password = field('password')
@@ -922,8 +924,14 @@ describe('password manager hints', () => {
     const [username, ...others] = usernameFields('3')
     expect(others).toEqual([])
     expect(username.value).toBe('alice.local.coves.dev')
-    expect(username.hidden).toBe(true)
+    expect(username.getAttribute('aria-hidden')).toBe('true')
+    expect(username.tabIndex).toBe(-1)
+    expect(username.readOnly).toBe(true)
     expect(field('code').form).toBe(username.form)
+    expect(
+      username.compareDocumentPosition(field('code')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(field('code').getAttribute('autocomplete')).toBe('one-time-code')
   })
 

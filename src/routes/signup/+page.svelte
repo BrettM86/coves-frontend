@@ -183,7 +183,9 @@
 {/snippet}
 
 <!-- The visible field holds only the typed part of the handle, so password
-     managers save this full handle as the username instead. -->
+     managers save this full handle as the username instead. It is rendered
+     but clipped rather than display:none, because some managers (Proton Pass)
+     skip fields that are not rendered. -->
 {#snippet savedUsername()}
   <input
     type="text"
@@ -191,8 +193,10 @@
     autocomplete="username"
     value={flow.handle}
     readonly
-    hidden
     tabindex="-1"
+    aria-hidden="true"
+    class="sr-only"
+    data-saved-username
   />
 {/snippet}
 

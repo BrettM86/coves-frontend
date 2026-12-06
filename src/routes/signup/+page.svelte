@@ -182,6 +182,20 @@
   {/if}
 {/snippet}
 
+<!-- The visible field holds only the typed part of the handle, so password
+     managers save this full handle as the username instead. -->
+{#snippet savedUsername()}
+  <input
+    type="text"
+    name="handle"
+    autocomplete="username"
+    value={flow.handle}
+    readonly
+    hidden
+    tabindex="-1"
+  />
+{/snippet}
+
 {#snippet alert(card: SignupCard, resend = false)}
   {#if flow.error?.card === card && !!flow.error.resend === resend}
     <div
@@ -258,7 +272,7 @@
               end={availabilityMark}
               value={flow.username}
               oninput={(event) => flow.setUsername(event.currentTarget.value)}
-              autocomplete="username"
+              autocomplete="off"
               autocapitalize="off"
               spellcheck="false"
               required
@@ -306,6 +320,7 @@
               {/if}
             </p>
           </div>
+          {@render savedUsername()}
           <LineField
             label={$t('signup.password')}
             name="password"
@@ -448,6 +463,7 @@
             </button>
           </div>
           {@render alert(3)}
+          {@render savedUsername()}
           <LineField
             label={$t('signup.code')}
             name="code"

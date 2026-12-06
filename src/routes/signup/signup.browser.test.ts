@@ -883,3 +883,57 @@ describe('signup page third review fixes', () => {
     }
   })
 })
+
+describe('password manager hints', () => {
+  /** The inputs a password manager reads as the username, per card. */
+  function usernameFields(card: string): HTMLInputElement[] {
+    return [
+      ...target.querySelectorAll<HTMLInputElement>(
+        `section[data-card="${card}"] form input[autocomplete="username"]`,
+      ),
+    ]
+  }
+
+  it('card 1 saves the full handle, not the typed part, with the new password', async () => {
+    await mountSignup('http://127.0.0.1:8090/signup')
+    type('username', 'alice')
+
+    const [username, ...others] = usernameFields('1')
+    expect(others).toEqual([])
+    expect(username.value).toBe('alice.local.coves.dev')
+    expect(username.hidden).toBe(true)
+    expect(field('username').getAttribute('autocomplete')).toBe('off')
+
+    const password = field('password')
+    expect(password.form).toBe(username.form)
+    expect(password.getAttribute('autocomplete')).toBe('new-password')
+    expect(
+      username.compareDocumentPosition(password) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+  })
+
+  it('card 3 carries the full handle next to the one-time code', async () => {
+    reply(EMAIL_CODE, codeSent('ticket-1'))
+    await mountSignup('http://127.0.0.1:8090/signup')
+    await fillAccountCard('alice')
+    await requestCode()
+
+    const [username, ...others] = usernameFields('3')
+    expect(others).toEqual([])
+    expect(username.value).toBe('alice.local.coves.dev')
+    expect(username.hidden).toBe(true)
+    expect(field('code').form).toBe(username.form)
+    expect(field('code').getAttribute('autocomplete')).toBe('one-time-code')
+  })
+
+  it('the email card offers email, not a username', async () => {
+    await mountSignup('http://127.0.0.1:8090/signup')
+    expect(usernameFields('2')).toEqual([])
+    expect(
+      target
+        .querySelector('section[data-card="2"] input[name="email"]')
+        ?.getAttribute('autocomplete'),
+    ).toBe('email')
+  })
+})

@@ -21,4 +21,7 @@
     record(identity)
     revealed = true
   }}
+  onconceal={() => {
+    revealed = false
+  }}
 />

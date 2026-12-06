@@ -160,18 +160,21 @@
               {row}
               revealed={list.isRevealed(identity)}
               onreveal={list.reveal}
+              onconceal={list.conceal}
             />
           {:else if isModerationOutcomeRow(row)}
             <ModerationOutcomeRow
               {row}
               revealed={list.isRevealed(identity)}
               onreveal={list.reveal}
+              onconceal={list.conceal}
             />
           {:else}
             <ReplyCard
               {row}
               revealed={list.isRevealed(identity)}
               onreveal={list.reveal}
+              onconceal={list.conceal}
             />
           {/if}
         </li>

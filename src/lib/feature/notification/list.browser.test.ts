@@ -3356,6 +3356,27 @@ describe('notification list restored from a return', () => {
 })
 
 // ---------------------------------------------------------------------------
+// Concealing a revealed row
+// ---------------------------------------------------------------------------
+
+describe('notification list concealing a revealed row', () => {
+  it("reports alice's reply as not revealed after conceal(), and the saved snapshot no longer lists it", async () => {
+    const notifications = await alicePageOneShown()
+    const place = { scrollY: 0, targetPath: '/c/gardening/post/3kpostreply1' }
+    expect(
+      notifications.snapshot(place)?.revealed,
+      "precondition: the snapshot lists alice's revealed reply",
+    ).toEqual([aliceReplyIdentity])
+
+    notifications.conceal(aliceReplyIdentity)
+    svelte.flushSync()
+
+    expect(notifications.isRevealed(aliceReplyIdentity)).toBe(false)
+    expect(notifications.snapshot(place)?.revealed).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
 // communityInvitation rows in the rendered list
 // ---------------------------------------------------------------------------
 

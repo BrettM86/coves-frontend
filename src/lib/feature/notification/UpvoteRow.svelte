@@ -25,9 +25,11 @@
     revealed: boolean
     /** Asks the list to reveal the row with this identity (Show). */
     onreveal: (identity: string) => void
+    /** Asks the list to conceal the row with this identity again (Hide). */
+    onconceal: (identity: string) => void
   }
 
-  let { row, revealed, onreveal }: Props = $props()
+  let { row, revealed, onreveal, onconceal }: Props = $props()
 
   // RelativeDate's default options, so the text matches its other uses.
   const timeOptions: Intl.RelativeTimeFormatOptions = {
@@ -186,6 +188,8 @@
       expanded={revealed}
       controls={bodyId}
       onshow={() => onreveal(notificationIdentity(row))}
+      onhide={() => onconceal(notificationIdentity(row))}
+      class="mx-3 mb-3"
     />
   {/if}
 </div>

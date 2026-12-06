@@ -28,6 +28,8 @@ export interface NotificationList {
   /** The page-one boundary, the raw server string. */
   readonly seenAt: string | undefined
   reveal(identity: string): void
+  /** Removes a reveal, so the row is concealed again and the snapshot drops it. */
+  conceal(identity: string): void
   isRevealed(identity: string): boolean
   retry(): void
   /** Requests the page after the shown rows, unless one is in flight or failed. */
@@ -577,6 +579,9 @@ export function createNotificationList(options?: {
     },
     reveal(identity) {
       revealed.add(identity)
+    },
+    conceal(identity) {
+      revealed.delete(identity)
     },
     isRevealed(identity) {
       return revealed.has(identity)

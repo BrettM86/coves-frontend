@@ -41,6 +41,7 @@ interface BannerProps {
   expanded: boolean
   controls: string
   onshow: () => void
+  onhide: () => void
 }
 
 let target: HTMLDivElement
@@ -81,7 +82,12 @@ function onlyButton(): HTMLButtonElement {
 
 describe('SensitiveRowBanner', () => {
   it('renders one plain button reading "NSFW Content" and "Show", named "Show sensitive content", in the post banner style', () => {
-    mountBanner({ expanded: false, controls: 'region-1', onshow: () => {} })
+    mountBanner({
+      expanded: false,
+      controls: 'region-1',
+      onshow: () => {},
+      onhide: () => {},
+    })
 
     const button = onlyButton()
     expect(button.getAttribute('type')).toBe('button')
@@ -101,22 +107,25 @@ describe('SensitiveRowBanner', () => {
     }
   })
 
-  it('reads only "NSFW Content" while expanded, is marked aria-disabled, and does not call onshow when pressed', () => {
+  it('reads "NSFW Content" and "Hide" while expanded, named "Hide sensitive content", is not aria-disabled, and calls onhide (not onshow) when pressed', () => {
     const onshow = vi.fn()
-    mountBanner({ expanded: true, controls: 'region-1', onshow })
+    const onhide = vi.fn()
+    mountBanner({ expanded: true, controls: 'region-1', onshow, onhide })
 
     const button = onlyButton()
-    expect(button.hasAttribute('aria-label')).toBe(false)
     expect(button.textContent).toContain('NSFW Content')
+    expect(button.textContent).toContain('Hide')
     expect(button.textContent).not.toContain('Show')
+    expect(button.getAttribute('aria-label')).toBe('Hide sensitive content')
     expect(button.getAttribute('aria-expanded')).toBe('true')
-    expect(button.getAttribute('aria-disabled')).toBe('true')
+    expect(button.getAttribute('aria-controls')).toBe('region-1')
+    expect(button.hasAttribute('aria-disabled')).toBe(false)
     expect(button.hasAttribute('disabled')).toBe(false)
-    expect(button.classList.contains('hover:bg-slate-200')).toBe(false)
 
     button.click()
     client.flushSync()
 
+    expect(onhide).toHaveBeenCalledTimes(1)
     expect(onshow).not.toHaveBeenCalled()
   })
 })

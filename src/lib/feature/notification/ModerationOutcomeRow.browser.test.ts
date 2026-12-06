@@ -255,11 +255,12 @@ function mountRow(
   row: ModerationOutcomeNotificationRow,
   revealed = false,
   onreveal: (identity: string) => void = () => {},
+  onconceal: (identity: string) => void = () => {},
 ): void {
   mounted = client.mount(ModerationOutcomeRow, {
     target,
     intro: false,
-    props: { row, revealed, onreveal },
+    props: { row, revealed, onreveal, onconceal },
   })
   client.flushSync()
 }
@@ -508,6 +509,21 @@ describe('ModerationOutcomeRow concealment', () => {
 
     expect(onreveal).toHaveBeenCalledWith(notificationIdentity(row))
     expect(target.innerHTML).not.toContain(postPreview)
+  })
+
+  it('asks the list to conceal a revealed row by its identity, and not to reveal it', () => {
+    settings.nsfwBlur = true
+    const row = moderationRow('post', labeled)
+    const onreveal = vi.fn<(identity: string) => void>()
+    const onconceal = vi.fn<(identity: string) => void>()
+    mountRow(row, true, onreveal, onconceal)
+
+    showButton()?.click()
+    client.flushSync()
+
+    expect(onconceal).toHaveBeenCalledTimes(1)
+    expect(onconceal).toHaveBeenCalledWith(notificationIdentity(row))
+    expect(onreveal).not.toHaveBeenCalled()
   })
 
   it.each<[string, Outcome]>([

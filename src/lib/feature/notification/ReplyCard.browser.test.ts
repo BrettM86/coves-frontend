@@ -189,11 +189,12 @@ function mountCard(
   row: ReplyNotificationRow,
   revealed = false,
   onreveal: (identity: string) => void = () => {},
+  onconceal: (identity: string) => void = () => {},
 ): void {
   mounted = client.mount(ReplyCard, {
     target,
     intro: false,
-    props: { row, revealed, onreveal },
+    props: { row, revealed, onreveal, onconceal },
   })
   client.flushSync()
 }
@@ -1165,7 +1166,9 @@ describe('ReplyCard sensitive banner placement', () => {
     if (!button) throw new Error('The card has no button')
     const link = onlyLink()
     expect(button.closest('a')).toBeNull()
-    expect(button.parentElement).toBe(link.parentElement)
+    // In the row card, outside the link (a wrapper may carry its inset).
+    expect(link.parentElement?.contains(button)).toBe(true)
+    expect(link.contains(button)).toBe(false)
     expect(isFollowing(link, button)).toBe(true)
     expect(button.getAttribute('aria-expanded')).toBe('false')
     const region = document.getElementById(
@@ -1183,7 +1186,12 @@ describe('ReplyCard sensitive banner placement', () => {
     const other = client.mount(ReplyCard, {
       target: otherTarget,
       intro: false,
-      props: { row: sensitiveRow(), revealed: false, onreveal: () => {} },
+      props: {
+        row: sensitiveRow(),
+        revealed: false,
+        onreveal: () => {},
+        onconceal: () => {},
+      },
     })
     client.flushSync()
 

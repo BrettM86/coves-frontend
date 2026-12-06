@@ -861,6 +861,31 @@ describe('notifications page sensitive rows', () => {
     expect(target.innerHTML).not.toContain('Tomatillos need husking')
   })
 
+  it('Hide on a revealed reply conceals it again: the excerpt is gone and the banner reads Show, collapsed', async () => {
+    settings.nsfwBlur = true
+    signIn(alice)
+    answerWith({ notifications: [sensitiveReply], seenAt })
+    await mountPage()
+    await settle(svelte)
+
+    showButtonFor(sensitiveReplyHref)?.click()
+    await settle(svelte)
+    expect(text(), 'precondition: the reply is revealed').toContain(
+      'Ghost peppers everywhere',
+    )
+
+    const hide = showButtonFor(sensitiveReplyHref)
+    expect(hide?.getAttribute('aria-label')).toBe('Hide sensitive content')
+    hide?.click()
+    await settle(svelte)
+
+    expect(target.innerHTML).not.toContain('Ghost peppers everywhere')
+    const banner = showButtonFor(sensitiveReplyHref)
+    expect(banner?.getAttribute('aria-expanded')).toBe('false')
+    expect(banner?.getAttribute('aria-label')).toBe('Show sensitive content')
+    expect(banner?.textContent).toContain('Show')
+  })
+
   it('keeps a revealed row revealed when a same-owner reload replaces it with changed content', async () => {
     settings.nsfwBlur = true
     const generation = signIn(alice)

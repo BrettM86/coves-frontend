@@ -367,6 +367,7 @@ const callSites: CallSite[] = [
       row: upvoteRow(),
       revealed: false,
       onreveal: () => {},
+      onconceal: () => {},
     }),
     scope: '[data-part="avatars"]',
     rendered: '',
@@ -381,6 +382,7 @@ const callSites: CallSite[] = [
       ),
       revealed: false,
       onreveal: () => {},
+      onconceal: () => {},
     }),
     scope: '[data-part="author"]',
     rendered: 'Unknown user',
@@ -449,6 +451,7 @@ describe('default avatar at user call sites (PRD §4.5)', () => {
       ),
       revealed: false,
       onreveal: () => {},
+      onconceal: () => {},
     })
 
     const author = scopeOf('[data-part="author"]')

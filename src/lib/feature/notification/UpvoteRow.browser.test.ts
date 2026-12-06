@@ -189,11 +189,12 @@ function mountRow(
   row: UpvoteNotificationRow,
   revealed = false,
   onreveal: (identity: string) => void = () => {},
+  onconceal: (identity: string) => void = () => {},
 ): void {
   mounted = client.mount(UpvoteRow, {
     target,
     intro: false,
-    props: { row, revealed, onreveal },
+    props: { row, revealed, onreveal, onconceal },
   })
   client.flushSync()
 }
@@ -747,8 +748,10 @@ describe('UpvoteRow sensitive banner placement', () => {
     if (!button) throw new Error('The row has no button')
     const link = onlyLink()
     expect(button.closest('a')).toBeNull()
-    expect(button.parentElement).toBe(link.parentElement)
-    expect(link.nextElementSibling).toBe(button)
+    // In the row card, outside the link (a wrapper may carry its inset).
+    expect(link.parentElement?.contains(button)).toBe(true)
+    expect(link.contains(button)).toBe(false)
+    expect(link.nextElementSibling?.contains(button)).toBe(true)
     expect(button.getAttribute('aria-label')).toBe('Show sensitive content')
     expect(button.getAttribute('aria-expanded')).toBe('false')
     const region = document.getElementById(
@@ -772,7 +775,12 @@ describe('UpvoteRow sensitive banner placement', () => {
     const other = client.mount(UpvoteRow, {
       target: otherTarget,
       intro: false,
-      props: { row: sensitiveRootRow(), revealed: false, onreveal: () => {} },
+      props: {
+        row: sensitiveRootRow(),
+        revealed: false,
+        onreveal: () => {},
+        onconceal: () => {},
+      },
     })
     client.flushSync()
 
@@ -813,6 +821,24 @@ describe('UpvoteRow Show', () => {
     expect(onlyLink().getAttribute('aria-label')).toBe(
       'Alice and 3 others liked your comment. 3h ago',
     )
+  })
+})
+
+describe('UpvoteRow Hide', () => {
+  it('asks the list to conceal a revealed row by its identity, and not to reveal it', () => {
+    settings.nsfwBlur = true
+    const onreveal = vi.fn()
+    const onconceal = vi.fn()
+    mountRow(sensitiveRootRow(), true, onreveal, onconceal)
+
+    showButton()?.click()
+    client.flushSync()
+
+    expect(onconceal).toHaveBeenCalledTimes(1)
+    expect(onconceal).toHaveBeenCalledWith(
+      'upvote|at://did:plc:viewer7f3kq2/social.coves.community.comment/3kcommentcats1',
+    )
+    expect(onreveal).not.toHaveBeenCalled()
   })
 })
 

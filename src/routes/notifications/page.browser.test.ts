@@ -3,6 +3,7 @@ import type { AfterNavigate, BeforeNavigate } from '@sveltejs/kit'
 import {
   afterAll,
   afterEach,
+  beforeAll,
   beforeEach,
   describe,
   expect,
@@ -1016,6 +1017,129 @@ describe('notifications page moderation outcome rows', () => {
 
     expect(text()).toContain('Skinny dipping at dawn')
     expect(show?.getAttribute('aria-expanded')).toBe('true')
+  })
+})
+
+/** The community moderator who acted, with a valid handle. */
+const moderator = {
+  did: 'did:plc:moderator9',
+  handle: 'mod.example',
+  displayName: 'Moderator',
+}
+
+/**
+ * A ban as the real listNotifications serves it: no subject key at all and no
+ * rootPost.
+ */
+const communityBanned = {
+  reason: 'communityBanned',
+  sortAt: '2026-10-12T09:48:00.123456789Z',
+  isRead: false,
+  community: gardening,
+  moderator,
+  banReason: 'Repeated spam links',
+  banExpiresAt: '2027-01-05T12:00:00.000Z',
+}
+
+const communityUnbanned = {
+  reason: 'communityUnbanned',
+  sortAt: '2026-10-12T09:47:00.123456789Z',
+  isRead: false,
+  community: gardening,
+}
+const communityHref = '/c/gardening.local.coves.dev'
+
+/** A community moderator removed the viewer's post. */
+const contentRemovedPost = {
+  reason: 'contentRemoved',
+  sortAt: '2026-10-12T09:46:00.123456789Z',
+  isRead: false,
+  subject: {
+    uri: 'at://did:plc:viewer7f3kq2/social.coves.community.post/3kpostrm1',
+    cid: 'bafyreibremovedrm1cid',
+    preview: 'Cheap followers here',
+  },
+  community: gardening,
+  removalScope: 'community',
+  moderator,
+  removalCode: 'spam',
+  removalReason: 'Selling followers',
+}
+const contentRemovedPostHref =
+  '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostrm1'
+
+/**
+ * Coves admins lifted their removal of the viewer's comment; an instance row
+ * carries its reason token in both removalCode and removalReason.
+ */
+const contentRestoredComment = {
+  reason: 'contentRestored',
+  sortAt: '2026-10-12T09:44:00.123456789Z',
+  isRead: false,
+  rootPost: {
+    uri: 'at://did:plc:oprs1/social.coves.community.post/3kthreadrs1',
+    cid: 'bafyreibrootrs1cid',
+    title: 'Tomato blight',
+    community: gardening,
+  },
+  subject: {
+    uri: 'at://did:plc:viewer7f3kq2/social.coves.community.comment/3kcommentrs1',
+    cid: 'bafyreibsubjectrs1cid',
+    preview: 'Copper spray worked for me',
+  },
+  community: gardening,
+  removalScope: 'instance',
+  removalCode: 'social.coves.moderation.defs#reasonSpam',
+  removalReason: 'social.coves.moderation.defs#reasonSpam',
+}
+const contentRestoredCommentHref =
+  '/c/gardening.local.coves.dev/post/did:plc:oprs1/3kthreadrs1/comment/did:plc:viewer7f3kq2/3kcommentrs1'
+
+describe('notifications page ban and removal rows', () => {
+  // The ban-until date is the viewer's local day: pin the zone, as
+  // rows.test.ts does. The instant is 12:00Z.
+  const originalTimeZone = process.env.TZ
+  beforeAll(() => {
+    process.env.TZ = 'UTC'
+  })
+  afterAll(() => {
+    if (originalTimeZone === undefined) delete process.env.TZ
+    else process.env.TZ = originalTimeZone
+  })
+
+  it('B1: renders a ban, an unban, a community removal and an instance restore with their sentences and links', async () => {
+    signIn(alice)
+    answerWith({
+      notifications: [
+        communityBanned,
+        communityUnbanned,
+        contentRemovedPost,
+        contentRestoredComment,
+      ],
+      seenAt,
+    })
+    await mountPage()
+    await settle(svelte)
+
+    expect(target.querySelectorAll('li')).toHaveLength(4)
+    expect(
+      [...target.querySelectorAll('li a[aria-label]')].map((link) =>
+        link.getAttribute('href'),
+      ),
+    ).toEqual([
+      communityHref,
+      communityHref,
+      contentRemovedPostHref,
+      contentRestoredCommentHref,
+    ])
+    for (const sentence of [
+      'You have been banned from !gardening@local.coves.dev until Jan 5, 2027.',
+      'You have been unbanned from !gardening@local.coves.dev.',
+      'Your post “Cheap followers here” was removed from !gardening@local.coves.dev.',
+      'Coves admins lifted their removal of your comment.',
+    ]) {
+      expect(text()).toContain(sentence)
+    }
   })
 })
 

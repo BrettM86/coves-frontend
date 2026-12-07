@@ -517,6 +517,24 @@
                 "grantedComment": "Your appeal was granted. The NSFW label was removed from your comment.",
                 "deniedPost": "Your appeal was denied. The NSFW label stays on your post.",
                 "deniedComment": "Your appeal was denied. The NSFW label stays on your comment.",
+                "bannedUntil": "You have been banned from {{community}} until {{date}}.",
+                "banned": "You have been banned from {{community}}.",
+                "unbanned": "You have been unbanned from {{community}}.",
+                "removedCommunityPostTitled": "Your post “{{preview}}” was removed from {{community}}.",
+                "removedCommunityPost": "Your post was removed from {{community}}.",
+                "removedCommunityComment": "Your comment was removed from {{community}}.",
+                "removedInstancePostTitled": "Your post “{{preview}}” was removed by Coves admins.",
+                "removedInstancePost": "Your post was removed by Coves admins.",
+                "removedInstanceComment": "Your comment was removed by Coves admins.",
+                "liftedCommunityPostTitled": "{{community}} lifted its removal of your post “{{preview}}”.",
+                "liftedCommunityPost": "{{community}} lifted its removal of your post.",
+                "liftedCommunityComment": "{{community}} lifted its removal of your comment.",
+                "liftedInstancePostTitled": "Coves admins lifted their removal of your post “{{preview}}”.",
+                "liftedInstancePost": "Coves admins lifted their removal of your post.",
+                "liftedInstanceComment": "Coves admins lifted their removal of your comment.",
+                "reasonLine": "Reason: {{label}}.",
+                "reasonQuote": "“{{text}}”",
+                "reasonLabel": "Reason: {{label}}",
                 "appeal": "Appeal"
             },
             "linkName": {
@@ -525,6 +543,7 @@
                 "mention": "{{name}} mentioned you",
                 "inCommunity": "{{head}} in {{community}}",
                 "withText": "{{head}}: {{text}}",
+                "withNote": "{{head}}. {{note}}",
                 "withTime": "{{head}}. {{time}}"
             },
             "reason": {

@@ -1511,6 +1511,10 @@ export type NotificationReason =
   | 'communityReport'
   | 'contentLabeled'
   | 'appealResolved'
+  | 'communityBanned'
+  | 'communityUnbanned'
+  | 'contentRemoved'
+  | 'contentRestored'
   | (string & {})
 
 /** Read-time status of a reference that is no longer available. */
@@ -1580,6 +1584,12 @@ export interface NotificationView {
   reportCount?: number
   /** On `appealResolved` rows: whether the label was retracted (granted) or stays. */
   appealOutcome?: 'granted' | 'denied' | (string & {})
+  banReason?: string
+  banExpiresAt?: string
+  moderator?: NotificationActor
+  removalScope?: 'community' | 'instance' | (string & {})
+  removalCode?: string
+  removalReason?: string
 }
 
 /** Output of `social.coves.notification.listNotifications`. */

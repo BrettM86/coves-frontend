@@ -4,22 +4,27 @@
   import { isWebUrl } from '$lib/app/util/url'
   import AppealDialog from '$lib/feature/moderation/AppealDialog.svelte'
   import { Button } from '$lib/ui/kit'
-  import { Flag, Icon } from '$lib/ui/kit/icon'
+  import { Flag, Icon, MessageSquare } from '$lib/ui/kit/icon'
   import { formatRelativeDate } from '$lib/ui/util/RelativeDate.svelte'
   import {
+    isBanRow,
+    isRemovalRow,
     isSensitiveRow,
-    moderationOutcomeKey,
+    moderationOutcomeSentence,
     notificationHref,
     notificationIdentity,
     notificationLinkName,
+    placeholderCopyKey,
+    removalCodeLabel,
+    removalCommentPreview,
     subjectText,
-    type ModerationOutcomeNotificationRow,
+    type ModerationNotificationRow,
   } from './rows'
   import SensitiveRowBanner from './SensitiveRowBanner.svelte'
   import { usableDate } from './timestamp'
 
   interface Props {
-    row: ModerationOutcomeNotificationRow
+    row: ModerationNotificationRow
     /** Whether the viewer chose to show this row's sensitive content. */
     revealed: boolean
     /** Asks the list to reveal the row with this identity (Show). */
@@ -50,9 +55,41 @@
 
   // The helpers read the locale through `t.get`, so `$locale` is read here to
   // follow it live.
+  let sentence = $derived.by(() => {
+    void $locale
+    return moderationOutcomeSentence(row, { concealed })
+  })
+  // The author's own comment preview on a removal or restore (shown even
+  // while the comment is removed), or a label row's subject.
   let preview = $derived.by(() => {
     void $locale
+    if (isBanRow(row)) return undefined
+    if (isRemovalRow(row)) return removalCommentPreview(row)
     return subjectText(row.subject)
+  })
+  // A removal's code label; an instance row's reason is a token, shown only
+  // as this label. A restore shows no code or reason.
+  let reasonLabel = $derived.by(() => {
+    void $locale
+    return row.reason === 'contentRemoved' ? removalCodeLabel(row) : undefined
+  })
+  // A ban's reason, or a community's message with its removal; free text the
+  // row never shows while concealed.
+  let reasonQuote = $derived.by(() => {
+    if (concealed) return undefined
+    if (isBanRow(row)) return row.banReason?.trim() || undefined
+    if (row.reason === 'contentRemoved' && row.removalScope === 'community') {
+      return row.removalReason?.trim() || undefined
+    }
+    return undefined
+  })
+  // A lifted removal whose subject is still unavailable (another removal, or
+  // a delete) says so.
+  let statusNote = $derived.by(() => {
+    void $locale
+    if (row.reason !== 'contentRestored' || !row.subject.status)
+      return undefined
+    return t.get(placeholderCopyKey(row.subject.status))
   })
   let linkName = $derived.by(() => {
     void $locale
@@ -60,15 +97,18 @@
   })
 
   let thumbnail = $derived.by(() => {
-    const url = row.subject.thumbnail
-    return url && isWebUrl(url) ? url : undefined
+    if (isBanRow(row)) return undefined
+    const { thumbnail: url, thumbnailAlt } = row.subject
+    return url && isWebUrl(url) ? { url, alt: thumbnailAlt ?? '' } : undefined
   })
 
   let showBody = $derived(!concealed && Boolean(preview || thumbnail))
 
   // A removed or deleted subject has nothing left to appeal.
-  let canAppeal = $derived(
-    row.reason === 'contentLabeled' && !row.subject.status,
+  let appealSubject = $derived(
+    row.reason === 'contentLabeled' && !row.subject.status
+      ? { uri: row.subject.uri, cid: row.subject.cid }
+      : undefined,
   )
   let appealOpen = $state(false)
 </script>
@@ -92,7 +132,7 @@
         class="flex flex-1 min-w-0 items-center gap-1.5 text-sm font-medium text-slate-900 dark:text-zinc-100"
       >
         <Icon src={Flag} size="14" class="shrink-0" />
-        {$t(moderationOutcomeKey(row))}
+        {sentence}
       </span>
       {#if date}
         <time
@@ -105,34 +145,68 @@
         </time>
       {/if}
     </div>
-    <div id={bodyId} class={['flex items-start gap-3', !showBody && 'hidden']}>
-      {#if !concealed}
-        {#if preview}
-          <div
-            data-part="preview-quote"
-            class="flex-1 min-w-0 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/30 px-3 py-2.5"
-          >
-            <p
-              data-part="preview"
-              class="text-sm text-slate-600 dark:text-zinc-400 line-clamp-3 break-words"
-            >
-              {preview}
-            </p>
-          </div>
+    {#if reasonLabel || reasonQuote}
+      <p
+        data-part="reason"
+        class="text-sm text-slate-600 dark:text-zinc-400 line-clamp-3 break-words"
+      >
+        <Icon
+          src={MessageSquare}
+          size="14"
+          class="inline-block align-[-2px] mr-1.5"
+        />
+        {#if reasonLabel}
+          {$t('routes.notifications.moderation.reasonLine', {
+            label: reasonLabel,
+          })}
         {/if}
-        {#if thumbnail}
-          <img
-            data-part="thumbnail"
-            src={thumbnail}
-            alt={row.subject.thumbnailAlt ?? ''}
-            loading="lazy"
-            class="ml-auto size-16 shrink-0 rounded-lg object-cover"
-          />
+        {#if reasonQuote}
+          {$t('routes.notifications.moderation.reasonQuote', {
+            text: reasonQuote,
+          })}
+        {/if}
+      </p>
+    {/if}
+    {#if statusNote}
+      <p
+        data-part="status-note"
+        class="text-sm text-slate-600 dark:text-zinc-400"
+      >
+        {statusNote}
+      </p>
+    {/if}
+    <div id={bodyId} class={['flex flex-col gap-3', !showBody && 'hidden']}>
+      {#if !concealed}
+        {#if preview || thumbnail}
+          <div class="flex items-start gap-3">
+            {#if preview}
+              <div
+                data-part="preview-quote"
+                class="flex-1 min-w-0 rounded-xl border border-slate-200 dark:border-zinc-800 bg-white dark:bg-zinc-900/30 px-3 py-2.5"
+              >
+                <p
+                  data-part="preview"
+                  class="text-sm text-slate-600 dark:text-zinc-400 line-clamp-3 break-words"
+                >
+                  {preview}
+                </p>
+              </div>
+            {/if}
+            {#if thumbnail}
+              <img
+                data-part="thumbnail"
+                src={thumbnail.url}
+                alt={thumbnail.alt}
+                loading="lazy"
+                class="ml-auto size-16 shrink-0 rounded-lg object-cover"
+              />
+            {/if}
+          </div>
         {/if}
       {/if}
     </div>
   </a>
-  {#if canAppeal}
+  {#if appealSubject}
     <div class="px-3 pb-3">
       <Button size="sm" onclick={() => (appealOpen = true)}>
         {$t('routes.notifications.moderation.appeal')}
@@ -151,11 +225,11 @@
 </div>
 
 <!-- Mounted only while open: the list renders many rows. -->
-{#if appealOpen}
+{#if appealOpen && appealSubject}
   <AppealDialog
     bind:open={appealOpen}
     origin="instance"
-    subject={{ uri: row.subject.uri, cid: row.subject.cid }}
+    subject={appealSubject}
     currentVersionHref={notificationHref(row)}
   />
 {/if}

@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { afterAll, beforeAll, describe, it, expect } from 'vitest'
 import type { DID, Handle } from '$lib/types/atproto'
 import type {
   AtUri,
@@ -13,6 +13,7 @@ import type {
 import {
   actorName,
   isSensitiveRow,
+  moderationOutcomeSentence,
   notificationAuthor,
   notificationHref,
   notificationIdentity,
@@ -20,6 +21,7 @@ import {
   notificationRootRef,
   parseNotificationRows,
   placeholderCopyKey,
+  removalCodeLabel,
   repliedToComment,
   replyRecordText,
   uniqueRows,
@@ -2840,5 +2842,699 @@ describe('notificationHref for moderation outcomes', () => {
     ],
   ])('links %s to its subject', (_title, row, expected) => {
     expect(notificationHref(asModerationRow(row))).toBe(expected)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Moderation outcome rows: communityBanned, communityUnbanned, contentRemoved
+// and contentRestored
+// ---------------------------------------------------------------------------
+
+/**
+ * The wire community of a ban or removal row. It reads "!gardening@local.coves.dev"
+ * and links to "/c/gardening.local.coves.dev".
+ */
+function gardeningWire(): Record<string, unknown> {
+  return {
+    did: 'did:plc:gardening',
+    handle: 'c-gardening.local.coves.dev',
+    name: 'gardening',
+  }
+}
+
+/** The community moderator who acted, with a valid handle. */
+function moderatorWire(): Record<string, unknown> {
+  return {
+    did: 'did:plc:moderator9',
+    handle: 'mod.example',
+    displayName: 'Moderator',
+  }
+}
+
+/**
+ * A wire ban or unban row as the real listNotifications serves it: no
+ * subject key at all (a community ban has no record, so no uri and cid) and
+ * no rootPost.
+ */
+function banRow(
+  reason: 'communityBanned' | 'communityUnbanned',
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    reason,
+    sortAt: '2026-12-01T10:00:00.000Z',
+    isRead: false,
+    community: gardeningWire(),
+    ...extra,
+  }
+}
+
+/** A wire community-scope removal or restore of the viewer's post: no rootPost. */
+function removalPostRow(
+  key: string,
+  reason: 'contentRemoved' | 'contentRestored',
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    reason,
+    sortAt: '2026-12-01T10:00:00.000Z',
+    isRead: false,
+    subject: labeledPostSubject(key),
+    community: gardeningWire(),
+    removalScope: 'community',
+    ...extra,
+  }
+}
+
+/** The same row on the viewer's comment: rootPost is the comment's thread. */
+function removalCommentRow(
+  key: string,
+  reason: 'contentRemoved' | 'contentRestored',
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return {
+    reason,
+    sortAt: '2026-12-01T10:00:00.000Z',
+    isRead: false,
+    rootPost: commentThreadRoot(key),
+    subject: labeledCommentSubject(key),
+    community: gardeningWire(),
+    removalScope: 'community',
+    ...extra,
+  }
+}
+
+describe('parseNotificationRows for bans and removals', () => {
+  it.each<[string, Record<string, unknown>]>([
+    [
+      'a communityBanned row with its moderator, expiry and reason',
+      banRow('communityBanned', {
+        moderator: moderatorWire(),
+        banReason: 'Repeated spam links',
+        banExpiresAt: '2027-01-05T12:00:00.000Z',
+      }),
+    ],
+    [
+      'a communityBanned row without moderator, expiry or reason',
+      banRow('communityBanned'),
+    ],
+    ['a communityUnbanned row without moderator', banRow('communityUnbanned')],
+    [
+      "a communityBanned row that carries the community's authority-only subject",
+      banRow('communityBanned', { subject: { uri: 'at://did:plc:gardening' } }),
+    ],
+    [
+      'a community-scope contentRemoved post with its moderator, code and reason',
+      removalPostRow('pv1', 'contentRemoved', {
+        moderator: moderatorWire(),
+        removalCode: 'spam',
+        removalReason: 'Selling followers',
+      }),
+    ],
+    [
+      'a withheld contentRemoved comment with a code and no preview or reason',
+      removalCommentRow('pv2', 'contentRemoved', {
+        subject: without(labeledCommentSubject('pv2'), 'preview'),
+        removalCode: 'doxing',
+      }),
+    ],
+    [
+      'a contentRemoved post whose subject is removedByModerator and still has its preview',
+      removalPostRow('pv3', 'contentRemoved', {
+        subject: { ...labeledPostSubject('pv3'), status: 'removedByModerator' },
+      }),
+    ],
+    [
+      'an instance-scope contentRestored comment',
+      removalCommentRow('pv4', 'contentRestored', {
+        removalScope: 'instance',
+        removalCode: 'social.coves.moderation.defs#reasonSpam',
+        removalReason: 'social.coves.moderation.defs#reasonSpam',
+      }),
+    ],
+    [
+      'a community-scope contentRestored post',
+      removalPostRow('pv5', 'contentRestored', { moderator: moderatorWire() }),
+    ],
+  ])('B2: keeps %s as received', (_title, row) => {
+    expect(parseNotificationRows(listOf(row))).toEqual([row])
+  })
+
+  it.each<[string, unknown, Record<string, unknown>]>([
+    [
+      'a communityBanned row without community',
+      without(banRow('communityBanned'), 'community'),
+      banRow('communityBanned'),
+    ],
+    [
+      'a communityBanned row whose community DID is invalid',
+      banRow('communityBanned', {
+        community: { did: 'not-a-did', name: 'gardening' },
+      }),
+      banRow('communityBanned'),
+    ],
+    [
+      'a communityUnbanned row without community',
+      without(banRow('communityUnbanned'), 'community'),
+      banRow('communityUnbanned'),
+    ],
+    [
+      'a communityBanned row whose banExpiresAt is not a date',
+      banRow('communityBanned', { banExpiresAt: 'next tuesday' }),
+      banRow('communityBanned'),
+    ],
+    [
+      'a communityBanned row whose banExpiresAt has no time or offset',
+      banRow('communityBanned', { banExpiresAt: '2027-01-05' }),
+      banRow('communityBanned'),
+    ],
+    [
+      'a communityBanned row whose banExpiresAt is a number',
+      banRow('communityBanned', { banExpiresAt: 1799150400000 }),
+      banRow('communityBanned'),
+    ],
+    [
+      'a contentRemoved post whose subject has no uri',
+      removalPostRow('sk1', 'contentRemoved', {
+        subject: without(labeledPostSubject('sk1'), 'uri'),
+      }),
+      removalPostRow('ok1', 'contentRemoved'),
+    ],
+    [
+      'a contentRemoved post whose subject has no cid',
+      removalPostRow('sk2', 'contentRemoved', {
+        subject: without(labeledPostSubject('sk2'), 'cid'),
+      }),
+      removalPostRow('ok2', 'contentRemoved'),
+    ],
+    [
+      'a contentRestored comment whose subject has no cid',
+      removalCommentRow('sk3', 'contentRestored', {
+        subject: without(labeledCommentSubject('sk3'), 'cid'),
+      }),
+      removalCommentRow('ok3', 'contentRestored'),
+    ],
+    [
+      'a contentRemoved post without community',
+      without(removalPostRow('sk4', 'contentRemoved'), 'community'),
+      removalPostRow('ok4', 'contentRemoved'),
+    ],
+    [
+      'a contentRestored post whose community name is not a string',
+      removalPostRow('sk5', 'contentRestored', {
+        community: { did: 'did:plc:gardening', name: 7 },
+      }),
+      removalPostRow('ok5', 'contentRestored'),
+    ],
+    [
+      'a contentRemoved post without removalScope',
+      without(removalPostRow('sk6', 'contentRemoved'), 'removalScope'),
+      removalPostRow('ok6', 'contentRemoved'),
+    ],
+    [
+      'a contentRemoved post with an unknown removalScope',
+      removalPostRow('sk7', 'contentRemoved', { removalScope: 'global' }),
+      removalPostRow('ok7', 'contentRemoved'),
+    ],
+    [
+      'a contentRemoved comment without rootPost',
+      without(removalCommentRow('sk8', 'contentRemoved'), 'rootPost'),
+      removalCommentRow('ok8', 'contentRemoved'),
+    ],
+    [
+      'a contentRestored comment whose rootPost is null',
+      removalCommentRow('sk9', 'contentRestored', { rootPost: null }),
+      removalCommentRow('ok9', 'contentRestored'),
+    ],
+  ])(
+    'B2: skips %s while a valid row of its reason in the same response still parses',
+    (_title, skipped, kept) => {
+      expect(parseNotificationRows(listOf(skipped, kept))).toEqual([kept])
+    },
+  )
+
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'a communityBanned row whose moderator is a string',
+      banRow('communityBanned', { moderator: 'mod.example' }),
+      'moderator',
+    ],
+    [
+      'a communityUnbanned row whose moderator has no did',
+      banRow('communityUnbanned', {
+        moderator: { handle: 'mod.example', displayName: 'Moderator' },
+      }),
+      'moderator',
+    ],
+    [
+      'a contentRemoved post whose moderator did is a number',
+      removalPostRow('dr1', 'contentRemoved', {
+        moderator: { did: 42, handle: 'mod.example' },
+      }),
+      'moderator',
+    ],
+    [
+      'a communityBanned row whose banReason is a number',
+      banRow('communityBanned', { banReason: 42 }),
+      'banReason',
+    ],
+    [
+      'a contentRemoved post whose removalCode is an object',
+      removalPostRow('dr2', 'contentRemoved', {
+        removalCode: { code: 'spam' },
+      }),
+      'removalCode',
+    ],
+    [
+      'a contentRemoved comment whose removalReason is an array',
+      removalCommentRow('dr3', 'contentRemoved', {
+        removalReason: ['Selling followers'],
+      }),
+      'removalReason',
+    ],
+  ])('B2: keeps %s without that field', (_title, received, field) => {
+    expect(parseNotificationRows(listOf(received))).toEqual([
+      without(received, field),
+    ])
+  })
+
+  it.each<[string, Record<string, unknown>]>([
+    [
+      'a contentRemoved post',
+      removalPostRow('np1', 'contentRemoved', {
+        subject: { ...labeledPostSubject('np1'), preview: 42 },
+      }),
+    ],
+    [
+      'a contentRestored comment',
+      removalCommentRow('np2', 'contentRestored', {
+        subject: { ...labeledCommentSubject('np2'), preview: 42 },
+      }),
+    ],
+    [
+      'a contentLabeled post',
+      moderationPostRow('np3', 'contentLabeled', {
+        subject: { ...labeledPostSubject('np3'), preview: 42 },
+      }),
+    ],
+  ])(
+    'keeps %s whose subject preview is a number without the preview, next to a valid row, and reads its sentence',
+    (_title, received) => {
+      const kept = removalPostRow('np4', 'contentRemoved')
+      const subject = without(received.subject as object, 'preview')
+
+      const rows = parseNotificationRows(listOf(received, kept))
+
+      expect(rows).toEqual([{ ...received, subject }, kept])
+      for (const row of rows) {
+        expect(() =>
+          notificationLinkName(row, { time: '10m ago', concealed: false }),
+        ).not.toThrow()
+      }
+    },
+  )
+})
+
+describe('moderationOutcomeSentence', () => {
+  // The ban-until date is the viewer's local day: pin the zone so the
+  // expected literal does not depend on the host. The instant is 12:00Z.
+  const originalTimeZone = process.env.TZ
+  beforeAll(() => {
+    process.env.TZ = 'UTC'
+  })
+  afterAll(() => {
+    if (originalTimeZone === undefined) delete process.env.TZ
+    else process.env.TZ = originalTimeZone
+  })
+
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'a ban by a named moderator until a date, without naming the moderator',
+      banRow('communityBanned', {
+        moderator: moderatorWire(),
+        banExpiresAt: '2027-01-05T12:00:00.000Z',
+        banReason: 'Repeated spam links',
+      }),
+      'You have been banned from !gardening@local.coves.dev until Jan 5, 2027.',
+    ],
+    [
+      'a ban by a named moderator without expiry, without naming the moderator',
+      banRow('communityBanned', { moderator: moderatorWire() }),
+      'You have been banned from !gardening@local.coves.dev.',
+    ],
+    [
+      'a ban without moderator or expiry',
+      banRow('communityBanned'),
+      'You have been banned from !gardening@local.coves.dev.',
+    ],
+    [
+      'an unban by a named moderator, without naming the moderator',
+      banRow('communityUnbanned', { moderator: moderatorWire() }),
+      'You have been unbanned from !gardening@local.coves.dev.',
+    ],
+    [
+      'an unban without moderator',
+      banRow('communityUnbanned'),
+      'You have been unbanned from !gardening@local.coves.dev.',
+    ],
+    [
+      'a community removal of a post with its preview, without naming the moderator',
+      removalPostRow('se1', 'contentRemoved', {
+        moderator: moderatorWire(),
+        removalCode: 'spam',
+        removalReason: 'Selling followers',
+      }),
+      'Your post “Beach day se1” was removed from !gardening@local.coves.dev.',
+    ],
+    [
+      'a withheld community removal of a post with no preview',
+      removalPostRow('se2', 'contentRemoved', {
+        subject: without(labeledPostSubject('se2'), 'preview'),
+        removalCode: 'doxing',
+      }),
+      'Your post was removed from !gardening@local.coves.dev.',
+    ],
+    [
+      'a community removal of a comment, without naming the moderator',
+      removalCommentRow('se3', 'contentRemoved', {
+        moderator: moderatorWire(),
+      }),
+      'Your comment was removed from !gardening@local.coves.dev.',
+    ],
+    [
+      'an instance removal of a post that carries a moderator field',
+      removalPostRow('se4', 'contentRemoved', {
+        removalScope: 'instance',
+        moderator: moderatorWire(),
+        removalCode: 'social.coves.moderation.defs#reasonSpam',
+        removalReason: 'social.coves.moderation.defs#reasonSpam',
+      }),
+      'Your post “Beach day se4” was removed by Coves admins.',
+    ],
+    [
+      'an instance removal of a post with no preview',
+      removalPostRow('se12', 'contentRemoved', {
+        removalScope: 'instance',
+        subject: without(labeledPostSubject('se12'), 'preview'),
+      }),
+      'Your post was removed by Coves admins.',
+    ],
+    [
+      'an instance removal of a comment',
+      removalCommentRow('se13', 'contentRemoved', { removalScope: 'instance' }),
+      'Your comment was removed by Coves admins.',
+    ],
+    [
+      'a community restore of a post, without naming the moderator',
+      removalPostRow('se5', 'contentRestored', { moderator: moderatorWire() }),
+      '!gardening@local.coves.dev lifted its removal of your post “Beach day se5”.',
+    ],
+    [
+      'a community restore of a post with no preview',
+      removalPostRow('se14', 'contentRestored', {
+        subject: without(labeledPostSubject('se14'), 'preview'),
+      }),
+      '!gardening@local.coves.dev lifted its removal of your post.',
+    ],
+    [
+      'a community restore of a comment without moderator',
+      removalCommentRow('se6', 'contentRestored'),
+      '!gardening@local.coves.dev lifted its removal of your comment.',
+    ],
+    [
+      'an instance restore of a comment',
+      removalCommentRow('se7', 'contentRestored', { removalScope: 'instance' }),
+      'Coves admins lifted their removal of your comment.',
+    ],
+    [
+      'an instance restore of a post',
+      removalPostRow('se8', 'contentRestored', { removalScope: 'instance' }),
+      'Coves admins lifted their removal of your post “Beach day se8”.',
+    ],
+    [
+      'an instance restore of a post with no preview',
+      removalPostRow('se15', 'contentRestored', {
+        removalScope: 'instance',
+        subject: without(labeledPostSubject('se15'), 'preview'),
+      }),
+      'Coves admins lifted their removal of your post.',
+    ],
+    [
+      'a contentLabeled post',
+      moderationPostRow('se9', 'contentLabeled'),
+      'Coves moderation labeled your post NSFW.',
+    ],
+    [
+      'a granted appealResolved comment',
+      moderationCommentRow('se10', 'appealResolved', {
+        appealOutcome: 'granted',
+      }),
+      'Your appeal was granted. The NSFW label was removed from your comment.',
+    ],
+  ])('B3: reads %s', (_title, row, expected) => {
+    expect(moderationOutcomeSentence(asModerationRow(row))).toBe(expected)
+  })
+
+  it('B3: leaves the post preview out of the sentence when concealed', () => {
+    const row = asModerationRow(
+      removalPostRow('se11', 'contentRemoved', {
+        moderator: moderatorWire(),
+        subject: { ...labeledPostSubject('se11'), labels: nsfwLabels },
+      }),
+    )
+
+    expect(moderationOutcomeSentence(row, { concealed: true })).toBe(
+      'Your post was removed from !gardening@local.coves.dev.',
+    )
+  })
+})
+
+describe('notificationLinkName for moderation outcomes', () => {
+  // The ban-until date is the viewer's local day: pin the zone so the
+  // expected literal does not depend on the host. The instant is 12:00Z.
+  const originalTimeZone = process.env.TZ
+  beforeAll(() => {
+    process.env.TZ = 'UTC'
+  })
+  afterAll(() => {
+    if (originalTimeZone === undefined) delete process.env.TZ
+    else process.env.TZ = originalTimeZone
+  })
+
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'an unban without moderator',
+      banRow('communityUnbanned'),
+      'You have been unbanned from !gardening@local.coves.dev. 10m ago',
+    ],
+    [
+      'a ban with moderator, expiry and reason',
+      banRow('communityBanned', {
+        moderator: moderatorWire(),
+        banExpiresAt: '2027-01-05T12:00:00.000Z',
+        banReason: 'Spamming the sidebar',
+      }),
+      'You have been banned from !gardening@local.coves.dev until Jan 5, 2027: Spamming the sidebar. 10m ago',
+    ],
+    [
+      'a contentLabeled post',
+      moderationPostRow('lnm3', 'contentLabeled'),
+      'Coves moderation labeled your post NSFW: Beach day lnm3. 10m ago',
+    ],
+    [
+      'a community removal of a post whose title ends in a closing quote',
+      removalPostRow('lnm4', 'contentRemoved', { moderator: moderatorWire() }),
+      'Your post “Beach day lnm4” was removed from !gardening@local.coves.dev. 10m ago',
+    ],
+  ])(
+    'ends the sentence of %s with one separator, not a doubled period',
+    (_title, row, expected) => {
+      const name = notificationLinkName(asModerationRow(row), {
+        time: '10m ago',
+        concealed: false,
+      })
+
+      expect(name).toBe(expected)
+    },
+  )
+
+  it.each<[string, Record<string, unknown>, boolean, string]>([
+    [
+      "a community removal of a comment, with its code label, the community's reason and the preview",
+      removalCommentRow('lnm5', 'contentRemoved', {
+        moderator: moderatorWire(),
+        removalCode: 'spam',
+        removalReason: '  Selling followers  ',
+      }),
+      false,
+      'Your comment was removed from !gardening@local.coves.dev. Reason: Spam: Selling followers. Sunburn photo lnm5. 10m ago',
+    ],
+    [
+      'a concealed community removal, with its code label and without the reason',
+      removalPostRow('lnm6', 'contentRemoved', {
+        moderator: moderatorWire(),
+        removalCode: 'spam',
+        removalReason: 'Selling followers',
+      }),
+      true,
+      'Your post was removed from !gardening@local.coves.dev. Reason: Spam. 10m ago',
+    ],
+    [
+      'an instance removal, with its token as a label and never the raw token',
+      removalPostRow('lnm7', 'contentRemoved', {
+        removalScope: 'instance',
+        removalCode: 'social.coves.moderation.defs#reasonSpam',
+        removalReason: 'social.coves.moderation.defs#reasonSpam',
+      }),
+      false,
+      'Your post “Beach day lnm7” was removed by Coves admins. Reason: Spam. 10m ago',
+    ],
+    [
+      'a restore whose subject is still removed, with its status note and preview',
+      removalCommentRow('lnm8', 'contentRestored', {
+        moderator: moderatorWire(),
+        removalCode: 'spam',
+        removalReason: 'Selling followers',
+        subject: {
+          ...labeledCommentSubject('lnm8'),
+          status: 'removedByModerator',
+        },
+      }),
+      false,
+      '!gardening@local.coves.dev lifted its removal of your comment. [Removed by community moderator]: Sunburn photo lnm8. 10m ago',
+    ],
+    [
+      'a ban whose reason is only whitespace',
+      banRow('communityBanned', { banReason: '   ' }),
+      false,
+      'You have been banned from !gardening@local.coves.dev. 10m ago',
+    ],
+  ])('names %s', (_title, row, concealed, expected) => {
+    const name = notificationLinkName(asModerationRow(row), {
+      time: '10m ago',
+      concealed,
+    })
+
+    expect(name).toBe(expected)
+  })
+})
+
+describe('removalCodeLabel', () => {
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'a community spam code',
+      removalPostRow('cd1', 'contentRemoved', { removalCode: 'spam' }),
+      'Spam',
+    ],
+    [
+      'a community rule-violation code',
+      removalPostRow('cd2', 'contentRemoved', {
+        removalCode: 'rule-violation',
+      }),
+      'Breaks a community rule',
+    ],
+    [
+      'an unknown community code',
+      removalPostRow('cd3', 'contentRemoved', { removalCode: 'brigading' }),
+      'Other reason',
+    ],
+    [
+      'an instance reason token in removalCode',
+      removalPostRow('cd4', 'contentRemoved', {
+        removalScope: 'instance',
+        removalCode: 'social.coves.moderation.defs#reasonHarassment',
+        removalReason: 'social.coves.moderation.defs#reasonHarassment',
+      }),
+      'Harassment',
+    ],
+    [
+      'an unknown instance reason token',
+      removalCommentRow('cd5', 'contentRemoved', {
+        removalScope: 'instance',
+        removalCode: 'social.coves.moderation.defs#reasonBrigading',
+      }),
+      'Other reason',
+    ],
+    [
+      'an instance row whose only token is in removalReason',
+      removalPostRow('cd6', 'contentRemoved', {
+        removalScope: 'instance',
+        removalReason: 'social.coves.moderation.defs#reasonRuleViolation',
+      }),
+      'Rule violation',
+    ],
+  ])('B4: labels %s', (_title, row, expected) => {
+    expect(removalCodeLabel(asModerationRow(row))).toBe(expected)
+  })
+})
+
+describe('notificationHref, notificationIdentity and isSensitiveRow for bans and removals', () => {
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'a communityBanned row',
+      banRow('communityBanned', { moderator: moderatorWire() }),
+      '/c/gardening.local.coves.dev',
+    ],
+    [
+      'a communityUnbanned row',
+      banRow('communityUnbanned'),
+      '/c/gardening.local.coves.dev',
+    ],
+    [
+      'a contentRemoved post',
+      removalPostRow('lk1', 'contentRemoved'),
+      '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostlk1',
+    ],
+    [
+      'a contentRestored post',
+      removalPostRow('lk2', 'contentRestored', { removalScope: 'instance' }),
+      '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostlk2',
+    ],
+  ])('B5: links %s', (_title, row, expected) => {
+    expect(notificationHref(asModerationRow(row))).toBe(expected)
+  })
+
+  it.each<[string, (sortAt: string) => Record<string, unknown>]>([
+    [
+      'communityBanned rows of one community',
+      (sortAt) => banRow('communityBanned', { sortAt }),
+    ],
+    [
+      'contentRemoved rows on one post',
+      (sortAt) => removalPostRow('id3', 'contentRemoved', { sortAt }),
+    ],
+  ])(
+    'B5: keys two %s apart when only sortAt differs, so both rows stay',
+    (_title, build) => {
+      const first = asModerationRow(build('2026-12-01T10:00:00.000Z'))
+      const second = asModerationRow(build('2026-12-02T10:00:00.000Z'))
+
+      expect(notificationIdentity(first)).not.toBe(notificationIdentity(second))
+      expect(uniqueRows([first, second])).toEqual([first, second])
+    },
+  )
+
+  it.each<[string, Record<string, unknown>, boolean]>([
+    ['a communityBanned row', banRow('communityBanned'), false],
+    ['a communityUnbanned row', banRow('communityUnbanned'), false],
+    [
+      'a contentRemoved post without labels',
+      removalPostRow('sn1', 'contentRemoved'),
+      false,
+    ],
+    [
+      'a contentRestored post without labels',
+      removalPostRow('sn2', 'contentRestored'),
+      false,
+    ],
+    [
+      'a contentRemoved post that self-labels NSFW',
+      removalPostRow('sn3', 'contentRemoved', {
+        subject: { ...labeledPostSubject('sn3'), labels: nsfwLabels },
+      }),
+      true,
+    ],
+  ])('B5: isSensitiveRow on %s', (_title, row, expected) => {
+    expect(isSensitiveRow(asModerationRow(row))).toBe(expected)
   })
 })

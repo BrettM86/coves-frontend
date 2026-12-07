@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import {
+  afterAll,
   afterEach,
   beforeAll,
   beforeEach,
@@ -17,7 +18,7 @@ import type {
 } from '$lib/api/coves/types'
 import type { DID, Handle } from '$lib/types/atproto'
 import english from '$lib/app/state/i18n/en.json'
-import { locale } from '$lib/app/state/i18n'
+import { loadTranslations, locale } from '$lib/app/state/i18n'
 import { settings } from '$lib/app/state/settings.svelte'
 import { XrpcError } from '$lib/api/coves/xrpc'
 import { accessibleName } from './notification-test-harness'
@@ -609,4 +610,360 @@ describe('ModerationOutcomeRow subject status', () => {
       expect(appealButton()).toBeUndefined()
     },
   )
+})
+
+// ---------------------------------------------------------------------------
+// B6: communityBanned, communityUnbanned, contentRemoved and contentRestored.
+// Wire shapes match rows.test.ts: a ban row has no subject key at all (the
+// real listNotifications sends none) and no rootPost; a removal
+// row carries its community and removalScope. A row draws at most one box,
+// `[data-part="preview-quote"]`, and only for the viewer's own comment. A ban
+// or removal reason is one inline `[data-part="reason"]` line that starts
+// with a decorative MessageSquare icon. Every row here carries a moderator,
+// and no sentence names them.
+// ---------------------------------------------------------------------------
+
+const moderator = {
+  did: 'did:plc:moderator9',
+  handle: 'mod.example',
+  displayName: 'Moderator',
+}
+const communityHref = '/c/gardening.local.coves.dev'
+const removedPostHref =
+  '/c/gardening.local.coves.dev/post/did:plc:viewer7f3kq2/3kpostbeach1'
+const banExpiresAt = '2027-01-05T12:00:00.000Z'
+const banReason = 'Repeated spam links'
+const removalReason = 'Selling followers'
+const instanceSpamToken = 'social.coves.moderation.defs#reasonSpam'
+
+const BANNED_UNTIL =
+  'You have been banned from !gardening@local.coves.dev until Jan 5, 2027.'
+const BANNED = 'You have been banned from !gardening@local.coves.dev.'
+const UNBANNED = 'You have been unbanned from !gardening@local.coves.dev.'
+const REMOVED_POST =
+  'Your post “Beach day with friends” was removed from !gardening@local.coves.dev.'
+const REMOVED_POST_CONCEALED =
+  'Your post was removed from !gardening@local.coves.dev.'
+const REMOVED_COMMENT =
+  'Your comment was removed from !gardening@local.coves.dev.'
+const INSTANCE_REMOVED_POST =
+  'Your post “Beach day with friends” was removed by Coves admins.'
+const RESTORED_COMMENT =
+  '!gardening@local.coves.dev lifted its removal of your comment.'
+const MODERATOR_PLACEHOLDER = '[Removed by community moderator]'
+
+function banRow(
+  reason: 'communityBanned' | 'communityUnbanned',
+  extra: Record<string, unknown> = {},
+): ModerationOutcomeNotificationRow {
+  return {
+    reason,
+    sortAt: threeHoursAgo,
+    isRead: false,
+    community: gardening,
+    ...extra,
+  } as unknown as ModerationOutcomeNotificationRow
+}
+
+/** A community-scope removal or restore of the viewer's post or comment. */
+function removalRow(
+  kind: Kind,
+  reason: 'contentRemoved' | 'contentRestored',
+  extra: Record<string, unknown> = {},
+  subject: Partial<NotificationSubject> = {},
+): ModerationOutcomeNotificationRow {
+  return {
+    ...moderationRow(kind, labeled, subject),
+    reason,
+    community: gardening,
+    removalScope: 'community',
+    moderator,
+    ...extra,
+  } as unknown as ModerationOutcomeNotificationRow
+}
+
+/** Withheld content (doxing, illegal content): no preview or thumbnail. */
+function withheld(
+  row: ModerationOutcomeNotificationRow,
+): ModerationOutcomeNotificationRow {
+  delete row.subject.preview
+  delete row.subject.thumbnail
+  delete row.subject.thumbnailAlt
+  return row
+}
+
+const quoteBlocks = () => [
+  ...target.querySelectorAll<HTMLElement>('[data-part$="quote"]'),
+]
+const normalized = (element: Element) =>
+  element.textContent?.replace(/\s+/g, ' ').trim()
+const reasonLines = () => [
+  ...target.querySelectorAll<HTMLElement>('[data-part="reason"]'),
+]
+const reasonBoxes = () => [
+  ...target.querySelectorAll<HTMLElement>('[data-part="reason-quote"]'),
+]
+const previewBoxes = () => [
+  ...target.querySelectorAll<HTMLElement>('[data-part="preview-quote"]'),
+]
+
+/**
+ * The row has exactly one reason line, reading `expected`, whose first child
+ * is the decorative MessageSquare icon, and no boxed reason.
+ */
+function expectReasonLine(expected: string) {
+  const lines = reasonLines()
+  expect(lines.map(normalized)).toEqual([expected])
+  const icon = lines[0]?.firstElementChild
+  expect(icon?.tagName.toLowerCase(), 'reason icon').toBe('svg')
+  expect(icon?.getAttribute('aria-hidden')).toBe('true')
+  expect(icon?.classList.contains('lucide-message-square')).toBe(true)
+  expect(reasonBoxes()).toEqual([])
+}
+
+describe('ModerationOutcomeRow bans', () => {
+  // The ban-until date is the viewer's local day: pin the zone, as
+  // rows.test.ts does. The instant is 12:00Z.
+  const originalTimeZone = process.env.TZ
+  beforeAll(() => {
+    process.env.TZ = 'UTC'
+  })
+  afterAll(() => {
+    if (originalTimeZone === undefined) delete process.env.TZ
+    else process.env.TZ = originalTimeZone
+  })
+
+  it('B5: shows the ban sentence and the ban reason as one quoted reason line, with no box, linked to the community', () => {
+    mountRow(banRow('communityBanned', { moderator, banExpiresAt, banReason }))
+
+    expect(text()).toContain(BANNED_UNTIL)
+    expectReasonLine('“Repeated spam links”')
+    expect(quoteBlocks()).toEqual([])
+    expect(rowLink(communityHref), `link to ${communityHref}`).not.toBeNull()
+  })
+
+  it('B5: shows no reason line and no box on a ban without a reason', () => {
+    mountRow(banRow('communityBanned', { moderator }))
+
+    expect(text()).toContain(BANNED)
+    expect(reasonLines()).toEqual([])
+    expect(quoteBlocks()).toEqual([])
+  })
+
+  it('B6: writes the ban-until date in the new locale when the locale changes', async () => {
+    mountRow(banRow('communityBanned', { moderator, banExpiresAt }))
+    expect(text()).toContain(BANNED_UNTIL)
+
+    await loadTranslations('de')
+    locale.set('de')
+    client.flushSync()
+
+    expect(text()).toContain('5. Jan. 2027')
+    expect(text()).not.toContain('Jan 5, 2027')
+  })
+
+  it("B6: starts the link's accessible name with the sentence", () => {
+    mountRow(banRow('communityUnbanned', { moderator }))
+
+    const link = rowLink(communityHref)
+    expect(link, `link to ${communityHref}`).not.toBeNull()
+    if (link) expect(accessibleName(link).startsWith(UNBANNED)).toBe(true)
+  })
+})
+
+describe('ModerationOutcomeRow removals', () => {
+  it("B6: shows a removed post's preview only in the sentence, with its thumbnail, linked to the post", () => {
+    settings.nsfwBlur = false
+    mountRow(removalRow('post', 'contentRemoved', { removalCode: 'spam' }))
+
+    expect(text()).toContain(REMOVED_POST)
+    expect(quoteBlocks()).toEqual([])
+    expectReasonLine('Reason: Spam.')
+    expect(thumbnail()?.getAttribute('alt')).toBe(thumbnailAlt)
+    expect(
+      rowLink(removedPostHref),
+      `link to ${removedPostHref}`,
+    ).not.toBeNull()
+  })
+
+  it('B5: shows the community code label and the removal reason on one reason line', () => {
+    settings.nsfwBlur = false
+    mountRow(
+      removalRow('post', 'contentRemoved', {
+        removalCode: 'spam',
+        removalReason,
+      }),
+    )
+
+    expectReasonLine('Reason: Spam. “Selling followers”')
+  })
+
+  it("B5: shows a community removal's free text alone on the reason line when it has no code", () => {
+    settings.nsfwBlur = false
+    mountRow(removalRow('post', 'contentRemoved', { removalReason }))
+
+    expectReasonLine('“Selling followers”')
+  })
+
+  it("names the link with the code label and the community's removal reason", () => {
+    settings.nsfwBlur = false
+    mountRow(
+      removalRow('post', 'contentRemoved', {
+        removalCode: 'spam',
+        removalReason,
+      }),
+    )
+
+    const link = rowLink(removedPostHref)
+    expect(link, `link to ${removedPostHref}`).not.toBeNull()
+    const name = link ? accessibleName(link) : ''
+    expect(name).toContain('Reason: Spam')
+    expect(name).toContain(removalReason)
+  })
+
+  it('B6: shows an instance reason token as its label and never the raw token', () => {
+    settings.nsfwBlur = false
+    mountRow(
+      removalRow('post', 'contentRemoved', {
+        removalScope: 'instance',
+        removalCode: instanceSpamToken,
+        removalReason: instanceSpamToken,
+      }),
+    )
+
+    expect(text()).toContain(INSTANCE_REMOVED_POST)
+    expectReasonLine('Reason: Spam.')
+    expect(target.innerHTML).not.toContain('reasonSpam')
+    const link = rowLink(removedPostHref)
+    expect(link, `link to ${removedPostHref}`).not.toBeNull()
+    if (link) {
+      expect(accessibleName(link)).not.toContain('reasonSpam')
+      expect(accessibleName(link)).toContain('Reason: Spam')
+    }
+  })
+
+  it('B6: shows the comment preview of a removal whose subject is removedByModerator, not the placeholder', () => {
+    settings.nsfwBlur = false
+    mountRow(
+      removalRow(
+        'comment',
+        'contentRemoved',
+        { removalCode: 'spam' },
+        { status: 'removedByModerator' },
+      ),
+    )
+
+    expect(text()).toContain(REMOVED_COMMENT)
+    expect(previewBoxes().map(normalized)).toEqual([commentPreview])
+    expect(reasonBoxes()).toEqual([])
+    expect(text()).not.toContain(MODERATOR_PLACEHOLDER)
+  })
+
+  it.each<[string, Partial<NotificationSubject>]>([
+    ['without a status', {}],
+    ['whose subject is removedByModerator', { status: 'removedByModerator' }],
+  ])(
+    'B6: shows a withheld comment removal %s with its sentence and label, and no quote, image text or placeholder',
+    (_title, subject) => {
+      settings.nsfwBlur = false
+      mountRow(
+        withheld(
+          removalRow(
+            'comment',
+            'contentRemoved',
+            { removalCode: 'doxing' },
+            subject,
+          ),
+        ),
+      )
+
+      expect(text()).toContain(REMOVED_COMMENT)
+      expectReasonLine('Reason: Doxing.')
+      expect(quoteBlocks()).toEqual([])
+      const link = rowLink(commentHref)
+      expect(link, `link to ${commentHref}`).not.toBeNull()
+      const name = link ? accessibleName(link) : ''
+      for (const shown of [text(), name]) {
+        expect(shown).not.toContain('Image')
+        expect(shown).not.toContain(MODERATOR_PLACEHOLDER)
+      }
+    },
+  )
+
+  it("B6: conceals a self-labelled NSFW post removal's title and thumbnail until revealed", async () => {
+    settings.nsfwBlur = true
+    const row = removalRow(
+      'post',
+      'contentRemoved',
+      { removalCode: 'spam', removalReason },
+      { labels: nsfwSelfLabels },
+    )
+    mountRow(row)
+
+    expect(text()).toContain(REMOVED_POST_CONCEALED)
+    expectReasonLine('Reason: Spam.')
+    expect(target.innerHTML).not.toContain(removalReason)
+    expect(showButton(), 'Show button').not.toBeNull()
+    expect(target.innerHTML).not.toContain(postPreview)
+    expect(target.innerHTML).not.toContain(thumbnailUrl)
+    expect(target.innerHTML).not.toContain(thumbnailAlt)
+    const link = rowLink(removedPostHref)
+    expect(link, `link to ${removedPostHref}`).not.toBeNull()
+    if (link) expect(accessibleName(link)).not.toContain(postPreview)
+
+    if (mounted) await client.unmount(mounted, { outro: false })
+    mounted = undefined
+    mountRow(row, true)
+
+    expect(text()).toContain(REMOVED_POST)
+    expect(thumbnail()?.getAttribute('alt')).toBe(thumbnailAlt)
+  })
+})
+
+describe('ModerationOutcomeRow restores', () => {
+  it('B6: shows the preview and the status note of a restore whose subject is still removed, and no code or reason', () => {
+    settings.nsfwBlur = false
+    mountRow(
+      removalRow(
+        'comment',
+        'contentRestored',
+        { removalCode: 'spam', removalReason },
+        { status: 'removedByModerator' },
+      ),
+    )
+
+    expect(text()).toContain(RESTORED_COMMENT)
+    expect(previewBoxes().map(normalized)).toEqual([commentPreview])
+    expect(reasonLines()).toEqual([])
+    expect(reasonBoxes()).toEqual([])
+    expect(text()).toContain(MODERATOR_PLACEHOLDER)
+    expect(text()).not.toContain('Reason:')
+    expect(text()).not.toContain('Spam')
+    expect(text()).not.toContain(removalReason)
+  })
+
+  it('shows no status note on a restore whose subject has no status', () => {
+    settings.nsfwBlur = false
+    mountRow(removalRow('comment', 'contentRestored'))
+
+    expect(text()).toContain(RESTORED_COMMENT)
+    expect(target.querySelector('[data-part="status-note"]')).toBeNull()
+    expect(text()).not.toContain(MODERATOR_PLACEHOLDER)
+  })
+
+  it('names the link with the status note of a restore whose subject is still removed', () => {
+    settings.nsfwBlur = false
+    mountRow(
+      removalRow(
+        'comment',
+        'contentRestored',
+        {},
+        { status: 'removedByModerator' },
+      ),
+    )
+
+    const link = rowLink(commentHref)
+    expect(link, `link to ${commentHref}`).not.toBeNull()
+    if (link) expect(accessibleName(link)).toContain(MODERATOR_PLACEHOLDER)
+  })
 })

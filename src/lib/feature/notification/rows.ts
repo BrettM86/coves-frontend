@@ -10,9 +10,11 @@ import {
   type NotificationView,
   parseAtUri,
 } from '$lib/api/coves/types'
-import { t } from '$lib/app/state/i18n'
+import { locale, t } from '$lib/app/state/i18n'
 import { communityMention } from '$lib/app/util/community'
 import { communityLink } from '$lib/app/util/links'
+import { communityRemovalCodeLabel } from '$lib/feature/moderation/community-removal-code'
+import { modlogReasonTextKey } from '$lib/feature/modlog/entry-text'
 import { hasNSFWLabel } from '$lib/feature/post/content-labels'
 import {
   commentLink,
@@ -55,20 +57,54 @@ export type CommunityReportNotificationRow = NotificationView & {
  * `appealOutcome`). `rootPost` is the thread post when the subject is a
  * comment, and absent when the subject is a post.
  */
-export type ModerationOutcomeNotificationRow = NotificationView & {
+export type LabelNotificationRow = NotificationView & {
   reason: 'contentLabeled' | 'appealResolved'
   subject: NotificationSubject
   appealOutcome?: 'granted' | 'denied'
 }
 
-/** A row about a post or comment: every reason but an invitation or report. */
+/**
+ * A community's moderators (`removalScope: 'community'`) or Coves admins
+ * (`'instance'`) removed the viewer's post or comment, or lifted that removal.
+ * `rootPost` is as on a label row. `moderator`, set only for community scope,
+ * is parsed but never shown.
+ */
+export type RemovalNotificationRow = NotificationView & {
+  reason: 'contentRemoved' | 'contentRestored'
+  subject: NotificationSubject
+  community: CommunityRef
+  removalScope: 'community' | 'instance'
+}
+
+/**
+ * A community's moderator banned or unbanned the viewer. The row is about the
+ * community, so it has no subject (the backend sends none, and one that arrives
+ * is never read) and no root post.
+ */
+export type BanNotificationRow = Omit<NotificationView, 'subject'> & {
+  reason: 'communityBanned' | 'communityUnbanned'
+  community: CommunityRef
+  subject?: undefined
+}
+
+/** A moderation outcome on the viewer's post or comment. */
+export type ModerationOutcomeNotificationRow =
+  LabelNotificationRow | RemovalNotificationRow
+
+/** A moderation outcome on the viewer's content, or a ban or unban. */
+export type ModerationNotificationRow =
+  ModerationOutcomeNotificationRow | BanNotificationRow
+
+/** A row about a post or comment: every reason but an invitation, report or ban. */
 export type PostNotificationRow =
   | ReplyNotificationRow
   | UpvoteNotificationRow
-  | ModerationOutcomeNotificationRow
+  | LabelNotificationRow
+  | RemovalNotificationRow
 
 export type NotificationRow =
   | PostNotificationRow
+  | BanNotificationRow
   | CommunityInvitationNotificationRow
   | CommunityReportNotificationRow
 
@@ -78,10 +114,35 @@ const replyReasons: ReadonlySet<string> = new Set([
   'mention',
 ])
 
-const moderationOutcomeReasons: ReadonlySet<string> = new Set([
+const labelReasons: ReadonlySet<string> = new Set([
   'contentLabeled',
   'appealResolved',
 ])
+
+const removalReasons: ReadonlySet<string> = new Set([
+  'contentRemoved',
+  'contentRestored',
+])
+
+const banReasons: ReadonlySet<string> = new Set([
+  'communityBanned',
+  'communityUnbanned',
+])
+
+const moderationOutcomeReasons: ReadonlySet<string> = new Set([
+  ...labelReasons,
+  ...removalReasons,
+  ...banReasons,
+])
+
+const removalScopes: ReadonlySet<unknown> = new Set(['community', 'instance'])
+
+/** The optional text fields of a ban or removal row. */
+const moderationTextFields = [
+  'banReason',
+  'removalCode',
+  'removalReason',
+] as const
 
 const appealOutcomes: ReadonlySet<unknown> = new Set(['granted', 'denied'])
 
@@ -172,7 +233,7 @@ function parseNotificationRow(received: unknown): NotificationRow | undefined {
   }
   const { reason } = received
   if (moderationOutcomeReasons.has(reason)) {
-    return parseModerationOutcomeRow(received)
+    return parseModerationOutcomeRow(received, reason)
   }
   if (!isObject(received.rootPost) || !hasRecordUri(received.rootPost)) {
     return undefined
@@ -214,11 +275,56 @@ function parseNotificationRow(received: unknown): NotificationRow | undefined {
 }
 
 /**
- * A `contentLabeled` or `appealResolved` row needs its subject with a cid, and
- * an `appealResolved` row a known outcome. A comment subject needs its thread
- * post to be linked; a post subject has none, and a null one is dropped.
+ * A ban or unban row needs a valid community; a `banExpiresAt` that is present
+ * must be a usable date. A removal or restore row needs a valid community and
+ * a known `removalScope`. Each other moderation outcome row needs its subject
+ * with a cid, and an `appealResolved` row a known outcome. A comment subject
+ * needs its thread post to be linked; a post subject has none, and a null one
+ * is dropped. An invalid `moderator` and non-string `banReason`,
+ * `removalCode` and `removalReason` are dropped, in a shallow copy.
  */
 function parseModerationOutcomeRow(
+  received: Record<string, unknown>,
+  reason: string,
+): ModerationNotificationRow | undefined {
+  const isBan = banReasons.has(reason)
+  const isRemoval = removalReasons.has(reason)
+  if ((isBan || isRemoval) && !communityRef(received.community)) {
+    return undefined
+  }
+  if (isBan) {
+    if (
+      received.banExpiresAt !== undefined &&
+      !usableDate(received.banExpiresAt)
+    ) {
+      return undefined
+    }
+    return withValidModerationFields(received) as unknown as BanNotificationRow
+  }
+  if (isRemoval && !removalScopes.has(received.removalScope)) return undefined
+  const row = parseSubjectOutcomeRow(received)
+  return row && withValidModerationFields(row)
+}
+
+/** The row without an invalid `moderator` or non-string text fields. */
+function withValidModerationFields<Row extends object>(row: Row): Row {
+  const fields = row as Record<string, unknown>
+  const invalid: string[] = moderationTextFields.filter(
+    (field) => !isOptionalString(fields[field]),
+  )
+  if (
+    fields.moderator !== undefined &&
+    !isNotificationActor(fields.moderator)
+  ) {
+    invalid.push('moderator')
+  }
+  if (invalid.length === 0) return row
+  const sanitized = { ...fields }
+  for (const field of invalid) delete sanitized[field]
+  return sanitized as Row
+}
+
+function parseSubjectOutcomeRow(
   received: Record<string, unknown>,
 ): ModerationOutcomeNotificationRow | undefined {
   if (!hasRecordUri(received.subject)) return undefined
@@ -231,6 +337,13 @@ function parseModerationOutcomeRow(
     !appealOutcomes.has(received.appealOutcome)
   ) {
     return undefined
+  }
+  // A non-string preview is dropped, so the row reads as one without it.
+  const preview = (received.subject as { preview?: unknown }).preview
+  if (preview !== undefined && typeof preview !== 'string') {
+    const subject = { ...(received.subject as Record<string, unknown>) }
+    delete subject.preview
+    received = { ...received, subject }
   }
   const { rootPost } = received
   if (rootPost === undefined || rootPost === null) {
@@ -359,7 +472,7 @@ export function notificationAuthor(
 
 /**
  * A stable key for a row: its reason and the record or upvoted subject URI;
- * for an invitation or report, the community and when it was sent.
+ * for an invitation, report or ban, the community and when it was sent.
  * Moderation outcome rows are one per event, so one subject can have several
  * of a reason; their key adds `sortAt`.
  */
@@ -367,11 +480,15 @@ export function notificationIdentity(row: NotificationRow): string {
   switch (row.reason) {
     case 'communityInvitation':
     case 'communityReport':
+    case 'communityBanned':
+    case 'communityUnbanned':
       return `${row.reason}|${row.community.did}|${row.sortAt}`
     case 'upvote':
       return `upvote|${row.subject.uri}`
     case 'contentLabeled':
     case 'appealResolved':
+    case 'contentRemoved':
+    case 'contentRestored':
       return `${row.reason}|${row.subject.uri}|${row.sortAt}`
     default:
       return `${row.reason}|${row.record.uri}`
@@ -393,7 +510,8 @@ export function uniqueRows(
 
 /**
  * The link ref for a row's root post: for a moderation outcome on a post,
- * which has no root post, the subject post itself. `rootPost.community` is unvalidated wire
+ * which has no root post, the subject post itself, in the row's community when
+ * it names one. `rootPost.community` is unvalidated wire
  * data: it is used only when its `did` is a valid DID and its `name` a string,
  * keeping `handle` only when it is a valid handle and `origin` when a string.
  * Otherwise (placeholder roots, live roots the appview served without a
@@ -402,7 +520,7 @@ export function uniqueRows(
  */
 export function notificationRootRef(row: PostNotificationRow): PostLinkRef {
   const root = isModerationOutcomeRow(row)
-    ? (row.rootPost ?? { uri: row.subject.uri, community: undefined })
+    ? (row.rootPost ?? { uri: row.subject.uri, community: row.community })
     : row.rootPost
   return {
     uri: root.uri,
@@ -446,11 +564,25 @@ function isReplyRow(row: NotificationRow): row is ReplyNotificationRow {
   return replyReasons.has(row.reason)
 }
 
-/** Whether a row is a `contentLabeled` or `appealResolved` row. */
+/** Whether a row tells the viewer of a moderation action on their content or on them. */
 export function isModerationOutcomeRow(
   row: NotificationRow,
-): row is ModerationOutcomeNotificationRow {
+): row is ModerationNotificationRow {
   return moderationOutcomeReasons.has(row.reason)
+}
+
+function isLabelRow(row: NotificationRow): row is LabelNotificationRow {
+  return labelReasons.has(row.reason)
+}
+
+export function isRemovalRow(
+  row: NotificationRow,
+): row is RemovalNotificationRow {
+  return removalReasons.has(row.reason)
+}
+
+export function isBanRow(row: NotificationRow): row is BanNotificationRow {
+  return banReasons.has(row.reason)
 }
 
 /** Whether `uri` names a comment record. */
@@ -460,18 +592,20 @@ export function isCommentUri(uri: AtUri): boolean {
 
 /**
  * Where a row leads: an invitation to its community page with the invitation
- * open, a report to its community's Reports tab, a reply or mention to its
+ * open, a report to its community's Reports tab, a ban or unban to its
+ * community page, a reply or mention to its
  * record, and anything else to the upvoted or moderated subject. Reply and
  * mention records are named by their author; a subject is named by its repo
  * DID, never by an upvoter.
  */
 export function notificationHref(row: NotificationRow): string {
   if (row.reason === 'communityInvitation') {
-    return `${communityLink(invitedCommunity(row))}?invitation=1`
+    return `${communityLink(rowCommunity(row))}?invitation=1`
   }
   if (row.reason === 'communityReport') {
-    return `${communityLink(invitedCommunity(row))}/settings/reports`
+    return `${communityLink(rowCommunity(row))}/settings/reports`
   }
+  if (isBanRow(row)) return communityLink(rowCommunity(row))
   const rootRef = notificationRootRef(row)
   const isReply = isReplyRow(row)
   const uri = isReply ? row.record.uri : row.subject.uri
@@ -507,12 +641,18 @@ export function placeholderCopyKey(status: string): PlaceholderCopyKey {
  * post or comment) or its record is labelled NSFW. A moderation outcome row
  * looks at its subject only: a `contentLabeled` or denied `appealResolved`
  * subject carries the instance's NSFW label, which `labels` (self-labels) does
- * not show; a granted one is sensitive only when it self-labels NSFW.
+ * not show; a granted one, or a removal or restore, is sensitive only when it
+ * self-labels NSFW. Invitations, reports and bans have no content.
  */
 export function isSensitiveRow(row: NotificationRow): boolean {
-  if (row.reason === 'communityInvitation' || row.reason === 'communityReport')
+  if (
+    row.reason === 'communityInvitation' ||
+    row.reason === 'communityReport' ||
+    isBanRow(row)
+  )
     return false
-  if (isModerationOutcomeRow(row)) {
+  if (isRemovalRow(row)) return hasNSFWLabel(row.subject.labels)
+  if (isLabelRow(row)) {
     return (
       row.reason === 'contentLabeled' ||
       row.appealOutcome !== 'granted' ||
@@ -526,7 +666,7 @@ export function isSensitiveRow(row: NotificationRow): boolean {
   )
 }
 
-export type ModerationOutcomeKey =
+type ModerationOutcomeKey =
   | 'routes.notifications.moderation.labeledPost'
   | 'routes.notifications.moderation.labeledComment'
   | 'routes.notifications.moderation.grantedPost'
@@ -538,9 +678,7 @@ export type ModerationOutcomeKey =
  * The i18n key of a moderation outcome row's sentence: "Coves moderation
  * labeled your post NSFW.", or the appeal's outcome, for a post or a comment.
  */
-export function moderationOutcomeKey(
-  row: ModerationOutcomeNotificationRow,
-): ModerationOutcomeKey {
+function moderationOutcomeKey(row: LabelNotificationRow): ModerationOutcomeKey {
   const comment = isCommentUri(row.subject.uri)
   if (row.reason === 'contentLabeled') {
     return comment
@@ -641,7 +779,7 @@ export function notificationLinkName(
   row: NotificationRow,
   options: { time: string; concealed: boolean },
 ): string {
-  const head = linkNameHead(row)
+  const head = linkNameHead(row, options.concealed)
   const text = options.concealed ? undefined : linkNameText(row)
   const withText = text
     ? t.get('routes.notifications.linkName.withText', { head, text })
@@ -653,10 +791,10 @@ export function notificationLinkName(
   })
 }
 
-/** The community an invitation or report row names, as validated when it was parsed. */
-function invitedCommunity(
-  row: CommunityInvitationNotificationRow | CommunityReportNotificationRow,
-): PostLinkRef['community'] {
+/** The community a row names, as validated when it was parsed. */
+function rowCommunity(row: {
+  community: CommunityRef
+}): PostLinkRef['community'] {
   return communityRef(row.community) ?? { did: row.community.did, name: '' }
 }
 
@@ -666,7 +804,7 @@ export function invitationSentence(
 ): string {
   return t.get('routes.notifications.communityInvitation', {
     inviter: actorName(row.author),
-    community: communityMention(invitedCommunity(row)),
+    community: communityMention(rowCommunity(row)),
   })
 }
 
@@ -674,11 +812,11 @@ export function invitationSentence(
 export function reportSentence(row: CommunityReportNotificationRow): string {
   return t.get('routes.notifications.communityReport', {
     count: row.reportCount,
-    community: communityMention(invitedCommunity(row)),
+    community: communityMention(rowCommunity(row)),
   })
 }
 
-function linkNameHead(row: NotificationRow): string {
+function linkNameHead(row: NotificationRow, concealed: boolean): string {
   if (row.reason === 'communityInvitation') return invitationSentence(row)
   if (row.reason === 'communityReport') return reportSentence(row)
   if (row.reason === 'upvote') {
@@ -687,7 +825,19 @@ function linkNameHead(row: NotificationRow): string {
       .join('')
   }
   if (isModerationOutcomeRow(row)) {
-    return t.get(moderationOutcomeKey(row))
+    // The sentence ends in a period; drop it so the link-name separators
+    // that follow ("head: text", "head. time") do not double it.
+    const sentence = moderationOutcomeSentence(row, { concealed }).replace(
+      /\.$/,
+      '',
+    )
+    const note = moderationOutcomeNote(row)
+    return note
+      ? t.get('routes.notifications.linkName.withNote', {
+          head: sentence,
+          note,
+        })
+      : sentence
   }
   const head = t.get(`routes.notifications.linkName.${row.reason}`, {
     name: notificationAuthor(row).name,
@@ -700,6 +850,26 @@ function linkNameHead(row: NotificationRow): string {
   })
 }
 
+/**
+ * The line a moderation outcome row shows under its sentence even while
+ * concealed: a removal's code label ("Reason: Spam"), or the status note of a
+ * restore whose subject is still unavailable.
+ */
+function moderationOutcomeNote(
+  row: ModerationNotificationRow,
+): string | undefined {
+  if (row.reason === 'contentRemoved') {
+    const label = removalCodeLabel(row)
+    return (
+      label && t.get('routes.notifications.moderation.reasonLabel', { label })
+    )
+  }
+  if (row.reason === 'contentRestored' && row.subject.status) {
+    return t.get(placeholderCopyKey(row.subject.status))
+  }
+  return undefined
+}
+
 /** Graphemes of a row's text the link name keeps. */
 const MAX_LINK_NAME_TEXT_GRAPHEMES = 140
 
@@ -708,7 +878,7 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
 function linkNameText(row: NotificationRow): string | undefined {
   if (row.reason === 'communityInvitation' || row.reason === 'communityReport')
     return undefined
-  const text = isReplyRow(row) ? replyRecordText(row) : subjectText(row.subject)
+  const text = rowText(row)
   if (!text) return text
   let kept = ''
   let count = 0
@@ -718,6 +888,37 @@ function linkNameText(row: NotificationRow): string | undefined {
     count++
   }
   return kept
+}
+
+/**
+ * The text a row shows under its sentence: a ban's reason, a community's
+ * reason for a removal and a removed or restored comment's preview (a post's
+ * is in the sentence), a reply or mention's record, else its subject.
+ */
+function rowText(
+  row: Exclude<
+    NotificationRow,
+    CommunityInvitationNotificationRow | CommunityReportNotificationRow
+  >,
+): string | undefined {
+  if (isBanRow(row)) return row.banReason?.trim() || undefined
+  if (isRemovalRow(row)) {
+    // An instance row's reason is a token, named only by its code label.
+    const reason =
+      row.reason === 'contentRemoved' && row.removalScope === 'community'
+        ? row.removalReason?.trim()
+        : undefined
+    const preview = removalCommentPreview(row)
+    if (reason && preview) {
+      return t.get('routes.notifications.linkName.withNote', {
+        head: reason,
+        note: preview,
+      })
+    }
+    return reason || preview
+  }
+  if (isReplyRow(row)) return replyRecordText(row)
+  return subjectText(row.subject)
 }
 
 /**
@@ -815,4 +1016,76 @@ export function replyRecordText(row: ReplyNotificationRow): string | undefined {
     return undefined
   }
   return excerpt
+}
+
+/**
+ * The author's preview of a removed or restored comment, shown even while the
+ * comment is removed; undefined for a post (its preview is in the sentence)
+ * and for withheld content, which arrives without one.
+ */
+export function removalCommentPreview(
+  row: RemovalNotificationRow,
+): string | undefined {
+  const { uri, preview } = row.subject
+  return isCommentUri(uri) && !isBlank(preview) ? preview : undefined
+}
+
+/**
+ * A moderation outcome row's sentence: "You have been banned from !c@o until
+ * Jan 5, 2027.", "Your post “Title” was removed by Coves admins." and so on.
+ * No moderator or admin is named. A post's preview is its title in the
+ * sentence, left out when `concealed` (the caller's sensitive-content
+ * decision) or withheld.
+ */
+export function moderationOutcomeSentence(
+  row: ModerationNotificationRow,
+  options: { concealed?: boolean } = {},
+): string {
+  if (isLabelRow(row)) return t.get(moderationOutcomeKey(row))
+  const community = communityMention(rowCommunity(row))
+  if (isBanRow(row)) {
+    if (row.reason === 'communityUnbanned') {
+      return t.get('routes.notifications.moderation.unbanned', { community })
+    }
+    const until = usableDate(row.banExpiresAt)
+    if (!until) {
+      return t.get('routes.notifications.moderation.banned', { community })
+    }
+    return t.get('routes.notifications.moderation.bannedUntil', {
+      community,
+      date: new Intl.DateTimeFormat(locale.get(), {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      }).format(until),
+    })
+  }
+  const action = row.reason === 'contentRemoved' ? 'removed' : 'lifted'
+  const scope = row.removalScope === 'instance' ? 'Instance' : 'Community'
+  const key = `routes.notifications.moderation.${action}${scope}` as const
+  if (isCommentUri(row.subject.uri)) {
+    return t.get(`${key}Comment`, { community })
+  }
+  const preview = options.concealed ? undefined : row.subject.preview?.trim()
+  if (!preview) return t.get(`${key}Post`, { community })
+  return t.get(`${key}PostTitled`, { community, preview })
+}
+
+/**
+ * The label of a removal row's reason: a community code's label, or an
+ * instance reason token's (from `removalCode`, else `removalReason`), never
+ * the raw token. Unknown codes and tokens read as "Other reason"; undefined
+ * for a row without a code or token, and for any other reason.
+ */
+export function removalCodeLabel(
+  row: ModerationNotificationRow,
+): string | undefined {
+  if (!isRemovalRow(row)) return undefined
+  if (row.removalScope === 'instance') {
+    const key = modlogReasonTextKey(row.removalCode || row.removalReason)
+    return key && t.get(key)
+  }
+  return row.removalCode
+    ? t.get(communityRemovalCodeLabel(row.removalCode))
+    : undefined
 }

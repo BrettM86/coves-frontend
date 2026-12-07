@@ -16,6 +16,7 @@
     onselect?: (item: CommunityView | undefined) => void
     label?: string
     required?: boolean
+    'aria-required'?: 'true' | 'false'
   }
 
   let {

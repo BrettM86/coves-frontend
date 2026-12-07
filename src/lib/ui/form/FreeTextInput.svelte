@@ -33,12 +33,7 @@
 
 <label class="w-full">
   {#if label}
-    <div class="text-sm font-medium">
-      {label}
-      {#if required}
-        <span class="text-red-600 font-bold">*</span>
-      {/if}
-    </div>
+    <div class="text-sm font-medium">{label}</div>
   {/if}
   <textarea
     bind:this={textarea}

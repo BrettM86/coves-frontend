@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BlueskyButterfly from '$lib/feature/post/media/BlueskyButterfly.svelte'
   import { t } from '$lib/app/state/i18n'
   import LilDude from '$lib/ui/generic/LilDude.svelte'
   import LabelStat from '$lib/ui/info/LabelStat.svelte'
@@ -167,6 +168,16 @@
           </svg>
         </a>
       {/each}
+      <a
+        href="https://bsky.app/profile/coves.team"
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label="Coves on Bluesky"
+        title="Coves on Bluesky"
+        class="inline-flex items-center justify-center p-1 rounded-sm hover:text-slate-900 dark:hover:text-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-4"
+      >
+        <BlueskyButterfly width={16} height={14} />
+      </a>
     </span>
   </nav>
 </aside>

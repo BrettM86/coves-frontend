@@ -51,6 +51,13 @@ export function validateCommunityName(
   return undefined
 }
 
+/** The first character not allowed in a community name, if any. */
+export function firstInvalidCommunityNameChar(
+  name: string,
+): string | undefined {
+  return /[^a-z0-9-]/u.exec(name)?.[0]
+}
+
 /** The community's name as people will see it: !<name>@<community domain>. */
 export function communityNamePreview(
   name: string,
@@ -58,6 +65,14 @@ export function communityNamePreview(
 ): string | undefined {
   if (name === '' || domain === null) return undefined
   return `!${name}@${domain}`
+}
+
+export function isCommunityNotFoundError(error: unknown): boolean {
+  return (
+    error instanceof XrpcError &&
+    error.status === 404 &&
+    (error.errorName === 'NotFound' || error.errorName === 'CommunityNotFound')
+  )
 }
 
 const createCommunityErrorKeys: Record<string, string> = {

@@ -123,7 +123,7 @@
     e.preventDefault()
     submit()
   }}
-  class="flex flex-col gap-4 h-full"
+  class="flex flex-col gap-4"
 >
   {#if title}
     {@render title()}
@@ -139,7 +139,7 @@
       onselect={(c) => {
         form.community = c
       }}
-      required
+      aria-required="true"
     />
   {:else}
     <div class="flex flex-col gap-1">
@@ -227,7 +227,7 @@
 
   <Switch bind:checked={form.nsfw}>{$t('form.post.nsfw')}</Switch>
 
-  <Button submit color="primary" {loading} size="lg" class="mt-auto">
+  <Button submit color="primary" {loading} size="lg" class="mt-2">
     {$t('form.submit')}
   </Button>
 </form>

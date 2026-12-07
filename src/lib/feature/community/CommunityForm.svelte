@@ -2,10 +2,7 @@
   import { tick, untrack } from 'svelte'
   import { goto } from '$app/navigation'
   import { coves } from '$lib/api/client.svelte'
-  import type {
-    CommunityVisibility,
-    CreationAllowance,
-  } from '$lib/api/coves/types'
+  import type { CreationAllowance } from '$lib/api/coves/types'
   import { XrpcError } from '$lib/api/coves/xrpc'
   import { profile } from '$lib/app/state/auth.svelte'
   import { locale, t } from '$lib/app/state/i18n'
@@ -20,14 +17,16 @@
     communityNamePreview,
     createCommunityErrorMessage,
     creationAllowanceNotice,
+    firstInvalidCommunityNameChar,
+    isCommunityNotFoundError,
     validateCommunityName,
     type CommunityNameError,
   } from './create-community'
   import MarkdownEditor from '$lib/feature/markdown/MarkdownEditor.svelte'
   import Placeholder from '$lib/ui/info/Placeholder.svelte'
   import { Header } from '$lib/ui/layout'
-  import { Button, Option, Select, TextInput, toast } from '$lib/ui/kit'
-  import { Clock, Globe, Icon, Lock, MapPin } from '$lib/ui/kit/icon'
+  import { Button, Label, TextInput, toast } from '$lib/ui/kit'
+  import { Check, Clock, Icon, Lock, X } from '$lib/ui/kit/icon'
   interface Props {
     formtitle?: import('svelte').Snippet
   }
@@ -38,7 +37,6 @@
     name: '',
     displayName: '',
     description: '',
-    visibility: 'public' as CommunityVisibility,
     submitting: false,
   })
 
@@ -49,6 +47,7 @@
     reservedPrefix: 'form.createCommunity.nameReservedPrefix',
   }
   const formId = $props.id()
+  const nameInputId = `${formId}-name`
   const nameErrorId = `${formId}-name-error`
   const nameHelpId = `${formId}-name-help`
   const displayNameErrorId = `${formId}-display-name-error`
@@ -58,14 +57,39 @@
   // An empty name is only an error once the viewer has typed or submitted.
   let nameTouched = $state(false)
   let shownNameError = $derived(nameTouched ? nameError : undefined)
+  let invalidNameChar = $derived(
+    shownNameError === 'invalidCharacters'
+      ? firstInvalidCommunityNameChar(formData.name)
+      : undefined,
+  )
   let namePreview = $derived(
     communityNamePreview(formData.name, LOCAL_INSTANCE_DOMAIN),
   )
   let nameElement: HTMLInputElement | undefined = $state()
   // The backend's verdict on the name last submitted, cleared once it changes.
   let takenName: string | undefined = $state()
+  // Live availability verdict for the name currently typed.
+  let checkedName: { name: string; status: 'available' | 'taken' } | undefined =
+    $state()
+  let availabilityRequest = 0
+
   let nameTaken = $derived(
-    takenName !== undefined && takenName === formData.name,
+    (takenName !== undefined && takenName === formData.name) ||
+      (checkedName?.name === formData.name && checkedName.status === 'taken'),
+  )
+  let nameAvailable = $derived(
+    !nameTaken &&
+      !nameError &&
+      checkedName?.name === formData.name &&
+      checkedName.status === 'available',
+  )
+  let nameDescribedBy = $derived(
+    [
+      shownNameError || nameTaken ? nameErrorId : undefined,
+      namePreview ? nameHelpId : undefined,
+    ]
+      .filter(Boolean)
+      .join(' ') || undefined,
   )
   let descriptionTooLong = $derived(
     formData.description.length > COMMUNITY_DESCRIPTION_MAX_LENGTH,
@@ -138,6 +162,42 @@
     })
   })
 
+  $effect(() => {
+    const name = formData.name
+    const invalid = nameError !== undefined
+    const request = ++availabilityRequest
+    if (invalid) return
+
+    const timer = setTimeout(() => {
+      try {
+        coves()
+          .getCommunity({ community: name })
+          .then(
+            () => {
+              if (request === availabilityRequest) {
+                checkedName = { name, status: 'taken' }
+              }
+            },
+            (err) => {
+              if (request !== availabilityRequest) return
+              if (isCommunityNotFoundError(err)) {
+                checkedName = { name, status: 'available' }
+              } else if (checkedName?.name === name) {
+                checkedName = undefined
+              }
+            },
+          )
+      } catch {
+        // Availability check is advisory; submit still enforces uniqueness.
+      }
+    }, 300)
+
+    return () => {
+      clearTimeout(timer)
+      availabilityRequest++
+    }
+  })
+
   async function submit() {
     if (formData.submitting || limitReached) return
     nameTouched = true
@@ -151,7 +211,11 @@
       name: formData.name,
       displayName: formData.displayName.trim(),
       description: formData.description.trim(),
-      visibility: formData.visibility,
+      visibility: 'public' as const,
+    }
+    if (nameTaken) {
+      nameElement?.focus()
+      return
     }
     if (
       nameError ||
@@ -162,6 +226,8 @@
       return
 
     formData.submitting = true
+    // Drop any pending availability lookup so it can't flag the name we just created.
+    availabilityRequest++
     const submittedBy = viewerDid
 
     let res
@@ -225,7 +291,7 @@
       e.preventDefault()
       submit()
     }}
-    class="flex flex-col gap-4 h-full w-full"
+    class="flex flex-col gap-4 w-full"
   >
     {#if formtitle}{@render formtitle()}{:else}
       <Header>{$t('form.post.community')}</Header>
@@ -262,42 +328,108 @@
         </p>
       </div>
     {/if}
-    <TextInput
-      required
-      label={$t('form.name')}
-      bind:value={formData.name}
-      bind:element={nameElement}
-      maxlength={COMMUNITY_NAME_MAX_LENGTH}
-      aria-invalid={shownNameError || nameTaken ? 'true' : undefined}
-      aria-describedby={shownNameError || nameTaken
-        ? `${nameErrorId} ${nameHelpId}`
-        : nameHelpId}
-      oninput={() => {
-        nameTouched = true
-        formData.name = formData.name.toLowerCase().replaceAll(/[\s_]+/g, '-')
-      }}
-    >
+    <div class="flex flex-col gap-1">
+      <Label for={nameInputId} text={$t('form.name')} />
+      <div
+        class={[
+          'shadow-xs border border-slate-200 border-b-slate-300 dark:border-zinc-800',
+          'focus-within:border-primary-900 dark:focus-within:border-primary-100 focus-within:ring-2',
+          'ring-slate-300 dark:ring-zinc-700 transition-colors',
+          'bg-white dark:bg-zinc-900 rounded-xl flex flex-row items-center text-sm',
+        ]}
+      >
+        <div class="relative min-w-0 flex-1 overflow-hidden">
+          {#if LOCAL_INSTANCE_DOMAIN}
+            <div
+              aria-hidden="true"
+              class="pointer-events-none absolute inset-0 flex items-center overflow-hidden px-3.5 py-1.5 text-sm"
+            >
+              <span class="invisible whitespace-nowrap">
+                {formData.name || $t('form.createCommunity.namePlaceholder')}
+              </span>
+              <span
+                class="select-none whitespace-nowrap text-slate-500 dark:text-zinc-400"
+              >
+                @{LOCAL_INSTANCE_DOMAIN}
+              </span>
+            </div>
+          {/if}
+          <input
+            id={nameInputId}
+            type="text"
+            placeholder={$t('form.createCommunity.namePlaceholder')}
+            bind:value={formData.name}
+            bind:this={nameElement}
+            maxlength={COMMUNITY_NAME_MAX_LENGTH}
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+            aria-required="true"
+            aria-invalid={shownNameError || nameTaken ? 'true' : undefined}
+            aria-describedby={nameDescribedBy}
+            oninput={() => {
+              nameTouched = true
+              formData.name = formData.name
+                .toLowerCase()
+                .replaceAll(/[\s_]+/g, '-')
+            }}
+            class="relative z-10 w-full bg-transparent px-3.5 py-1.5 text-sm focus:outline-hidden placeholder:text-slate-500 dark:placeholder:text-zinc-400"
+          />
+        </div>
+        <div
+          class="flex h-5 w-4 shrink-0 items-center justify-center py-1.5 pr-3 box-content"
+          data-name-status={nameTaken
+            ? 'taken'
+            : nameAvailable
+              ? 'available'
+              : undefined}
+        >
+          {#if nameTaken}
+            <Icon src={X} size="16" class="text-red-500" aria-hidden="true" />
+          {:else if nameAvailable}
+            <Icon
+              src={Check}
+              size="16"
+              class="text-green-600 dark:text-green-500"
+              aria-hidden="true"
+            />
+          {/if}
+        </div>
+      </div>
+      <span class="sr-only" aria-live="polite">
+        {nameTaken
+          ? $t('form.createCommunity.nameTaken')
+          : nameAvailable
+            ? $t('form.createCommunity.nameAvailable')
+            : ''}
+      </span>
       {#if shownNameError}
         <p id={nameErrorId} class="text-sm text-red-500">
-          {$t(nameErrorKeys[shownNameError])}
+          {invalidNameChar
+            ? $t('form.createCommunity.nameInvalidSymbol', {
+                char: invalidNameChar,
+              })
+            : $t(nameErrorKeys[shownNameError])}
         </p>
       {:else if nameTaken}
         <p id={nameErrorId} class="text-sm text-red-500">
           {$t('form.createCommunity.nameTaken')}
         </p>
       {/if}
-      <p id={nameHelpId} class="text-sm text-slate-600 dark:text-zinc-400">
-        {$t('form.createCommunity.nameHelp')}
-        {#if namePreview}
-          <span class="block font-medium">{namePreview}</span>
-        {/if}
-      </p>
-    </TextInput>
+      {#if namePreview}
+        <p
+          id={nameHelpId}
+          class="text-sm font-medium text-slate-600 dark:text-zinc-400"
+        >
+          {namePreview}
+        </p>
+      {/if}
+    </div>
     <TextInput
-      required
       label={$t('form.createCommunity.displayName')}
       bind:value={formData.displayName}
       maxlength={COMMUNITY_DISPLAY_NAME_MAX_LENGTH}
+      aria-required="true"
       aria-invalid={displayNameMissing ? 'true' : undefined}
       aria-describedby={displayNameMissing ? displayNameErrorId : undefined}
     >
@@ -310,9 +442,9 @@
     <div class="flex flex-col gap-1">
       <MarkdownEditor
         previewButton
-        required
         label={$t('form.description')}
         bind:value={formData.description}
+        aria-required="true"
         aria-invalid={descriptionError ? 'true' : undefined}
         aria-describedby={descriptionError ? descriptionErrorId : undefined}
       />
@@ -323,17 +455,11 @@
       {/if}
     </div>
 
-    <Select label="Visibility" class="w-max" bind:value={formData.visibility}>
-      <Option icon={Globe} value="public">Public</Option>
-      <Option icon={MapPin} value="unlisted">Unlisted</Option>
-      <Option icon={Lock} value="private">Private</Option>
-    </Select>
-
     <Button
       submit
       color="primary"
       size="lg"
-      class="mt-auto"
+      class="mt-2"
       loading={formData.submitting}
       disabled={formData.submitting || limitReached}
     >

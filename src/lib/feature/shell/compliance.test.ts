@@ -48,6 +48,7 @@ describe('instance sidebar external icon links', () => {
       'Get Coves on Google Play',
       'https://play.google.com/store/apps/details?id=social.coves',
     ],
+    ['Coves on Bluesky', 'https://bsky.app/profile/coves.team'],
   ])('links to %s in a new tab', (label, url) => {
     const anchors =
       render(CovesSidebar, renderOptions()).body.match(

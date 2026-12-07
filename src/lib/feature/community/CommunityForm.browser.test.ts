@@ -57,9 +57,10 @@ vi.mock('svelte/transition', async (importOriginal) => ({
 }))
 
 const createCommunity = vi.hoisted(() => vi.fn())
+const getCommunity = vi.hoisted(() => vi.fn())
 const getCreationAllowance = vi.hoisted(() => vi.fn())
 vi.mock('$lib/api/client.svelte', () => ({
-  coves: () => ({ createCommunity, getCreationAllowance }),
+  coves: () => ({ createCommunity, getCommunity, getCreationAllowance }),
 }))
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('$lib/ui/kit', async (importOriginal) => ({
@@ -125,6 +126,16 @@ beforeEach(async () => {
     },
   )
   createCommunity.mockReset()
+  getCommunity.mockReset()
+  getCommunity.mockRejectedValue(
+    new XrpcError(
+      404,
+      'CommunityNotFound',
+      'community not found',
+      undefined,
+      'social.coves.community.get',
+    ),
+  )
   getCreationAllowance.mockReset()
   getCreationAllowance.mockResolvedValue({ canCreate: true })
   toast.mockReset()
@@ -269,9 +280,9 @@ describe('CommunityForm', () => {
     expect(createCommunity).not.toHaveBeenCalled()
   })
 
-  it('explains the name rules and previews the name on the configured community domain', async () => {
+  it('omits static name help text and previews the name on the configured community domain', async () => {
     await mountForm()
-    expect(target.textContent).toContain(
+    expect(target.textContent).not.toContain(
       "Lowercase letters, numbers and hyphens. Can't be changed later.",
     )
     expect(target.textContent).not.toContain('!@coves.example.test')
@@ -554,15 +565,11 @@ describe('CommunityForm', () => {
     },
   )
 
-  it('sends the chosen visibility', async () => {
+  it('omits the visibility selector and defaults visibility to public', async () => {
     createCommunity.mockResolvedValue(createdOrchids)
     await mountForm()
+    expect(target.querySelector('form select')).toBeNull()
     fill('orchids', 'Orchid Growers', 'Orchid growers.')
-    const select = target.querySelector<HTMLSelectElement>('form select')
-    if (!select) throw new Error('Missing visibility select')
-    select.value = 'private'
-    select.dispatchEvent(new Event('change', { bubbles: true }))
-    client.flushSync()
     submit()
 
     await vi.waitFor(() =>
@@ -570,9 +577,127 @@ describe('CommunityForm', () => {
         name: 'orchids',
         displayName: 'Orchid Growers',
         description: 'Orchid growers.',
-        visibility: 'private',
+        visibility: 'public',
       }),
     )
+  })
+
+  it('shows ghost text, keeps @host visible while typing, and omits required asterisks on labels', async () => {
+    await mountForm()
+    expect(nameInput().getAttribute('placeholder')).toBe('gardening')
+    expect(nameInput().parentElement?.textContent).toContain(
+      '@coves.example.test',
+    )
+    type(nameInput(), 'orchids')
+    expect(nameInput().parentElement?.textContent).toContain(
+      '@coves.example.test',
+    )
+    for (const label of target.querySelectorAll('form label')) {
+      expect(label.className).not.toContain("after:content-['*']")
+    }
+    expect(nameInput().getAttribute('aria-required')).toBe('true')
+    expect(displayNameInput().getAttribute('aria-required')).toBe('true')
+    expect(
+      target.querySelector('form textarea')?.getAttribute('aria-required'),
+    ).toBe('true')
+  })
+
+  it('places the submit button directly under the description field', async () => {
+    await mountForm()
+    const button = submitButton()
+    expect(button.className).not.toContain('mt-auto')
+    expect(
+      button.previousElementSibling?.querySelector('textarea'),
+    ).not.toBeNull()
+  })
+
+  it('shows a green check when the name is available', async () => {
+    vi.useFakeTimers()
+    try {
+      await mountForm()
+      type(nameInput(), 'orchids')
+      expect(target.querySelector('[data-name-status]')).toBeNull()
+
+      await vi.advanceTimersByTimeAsync(300)
+      client.flushSync()
+
+      expect(getCommunity).toHaveBeenCalledWith({ community: 'orchids' })
+      const indicator = target.querySelector('[data-name-status="available"]')
+      expect(indicator).not.toBeNull()
+      expect(indicator?.querySelector('svg')).not.toBeNull()
+      expect(nameFieldText()).not.toContain('That name is already taken.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows a red X and taken message in the same red when the name is taken', async () => {
+    vi.useFakeTimers()
+    try {
+      getCommunity.mockResolvedValue({ did: 'did:plc:orchids' })
+      await mountForm()
+      fill('orchids', 'Orchid Growers', 'Orchid growers.')
+
+      await vi.advanceTimersByTimeAsync(300)
+      client.flushSync()
+
+      const indicator = target.querySelector('[data-name-status="taken"]')
+      expect(indicator).not.toBeNull()
+      const icon = indicator?.querySelector('svg')
+      expect(icon?.getAttribute('class')).toContain('text-red-500')
+
+      const errorMessage = [...target.querySelectorAll('form p')].find((p) =>
+        p.textContent?.includes('That name is already taken.'),
+      )
+      expect(errorMessage?.className).toContain('text-red-500')
+
+      submit()
+      expect(createCommunity).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('shows neither check nor X when availability lookup fails with a server error', async () => {
+    vi.useFakeTimers()
+    try {
+      getCommunity.mockRejectedValue(
+        new XrpcError(500, 'InternalServerError', 'boom'),
+      )
+      await mountForm()
+      type(nameInput(), 'orchids')
+
+      await vi.advanceTimersByTimeAsync(300)
+      client.flushSync()
+
+      expect(getCommunity).toHaveBeenCalledWith({ community: 'orchids' })
+      expect(target.querySelector('[data-name-status]')).toBeNull()
+      expect(nameFieldText()).not.toContain('That name is already taken.')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('skips lookup for invalid names and clears status when edited', async () => {
+    vi.useFakeTimers()
+    try {
+      await mountForm()
+      type(nameInput(), 'c-gaming')
+      await vi.advanceTimersByTimeAsync(300)
+      expect(getCommunity).not.toHaveBeenCalled()
+
+      type(nameInput(), 'orchids')
+      await vi.advanceTimersByTimeAsync(300)
+      client.flushSync()
+      expect(
+        target.querySelector('[data-name-status="available"]'),
+      ).not.toBeNull()
+
+      type(nameInput(), 'orchid')
+      expect(target.querySelector('[data-name-status]')).toBeNull()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('moves focus to the name field when the name is taken', async () => {
@@ -598,7 +723,17 @@ describe('CommunityForm', () => {
   it.each([
     { name: 'c-gaming', message: 'Names can\'t start with "c-".' },
     {
+      name: 'a%b',
+      message:
+        'Cannot contain "%". Use lowercase letters, numbers and hyphens.',
+    },
+    {
       name: 'a.b',
+      message:
+        'Cannot contain ".". Use lowercase letters, numbers and hyphens.',
+    },
+    {
+      name: '-abc',
       message:
         'Use only lowercase letters, numbers and hyphens, starting and ending with a letter or number.',
     },

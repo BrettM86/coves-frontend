@@ -5,6 +5,8 @@ import {
   communityNamePreview,
   createCommunityErrorMessage,
   creationAllowanceNotice,
+  firstInvalidCommunityNameChar,
+  isCommunityNotFoundError,
   validateCommunityName,
 } from './create-community'
 
@@ -23,6 +25,51 @@ describe('validateCommunityName', () => {
     { name: 'ac-b', expected: undefined },
   ])('"$name" → $expected', ({ name, expected }) => {
     expect(validateCommunityName(name)).toBe(expected)
+  })
+})
+
+describe('firstInvalidCommunityNameChar', () => {
+  it.each([
+    { name: 'orchids', expected: undefined },
+    { name: '-abc', expected: undefined },
+    { name: 'my%name', expected: '%' },
+    { name: 'a.b', expected: '.' },
+    { name: 'foo@bar!', expected: '@' },
+  ])('"$name" → $expected', ({ name, expected }) => {
+    expect(firstInvalidCommunityNameChar(name)).toBe(expected)
+  })
+})
+
+describe('isCommunityNotFoundError', () => {
+  it.each(['NotFound', 'CommunityNotFound'])(
+    'returns true for 404 %s',
+    (errorName) => {
+      expect(
+        isCommunityNotFoundError(
+          new XrpcError(
+            404,
+            errorName,
+            'not found',
+            undefined,
+            NSID.getCommunity,
+          ),
+        ),
+      ).toBe(true)
+    },
+  )
+
+  it.each([
+    {
+      case: 'a 500 error',
+      error: new XrpcError(500, 'InternalServerError', 'boom'),
+    },
+    {
+      case: 'a 404 with another error name',
+      error: new XrpcError(404, 'OtherError', 'nope'),
+    },
+    { case: 'a non-XRPC error', error: new Error('network down') },
+  ])('returns false for $case', ({ error }) => {
+    expect(isCommunityNotFoundError(error)).toBe(false)
   })
 })
 

@@ -1,5 +1,14 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 import { XrpcError } from '$lib/api/coves/xrpc'
 
 vi.mock('$app/environment', () => ({
@@ -48,22 +57,59 @@ vi.mock('svelte/transition', async (importOriginal) => ({
 }))
 
 const createCommunity = vi.hoisted(() => vi.fn())
+const getCreationAllowance = vi.hoisted(() => vi.fn())
 vi.mock('$lib/api/client.svelte', () => ({
-  coves: () => ({ createCommunity }),
+  coves: () => ({ createCommunity, getCreationAllowance }),
 }))
 const toast = vi.hoisted(() => vi.fn())
 vi.mock('$lib/ui/kit', async (importOriginal) => ({
   ...(await importOriginal<typeof import('$lib/ui/kit')>()),
   toast,
 }))
-const profile = vi.hoisted(() => ({
-  current: { jwt: 'fixture-session' as string | undefined },
-  sessionExpired: false,
-}))
-vi.mock('$lib/app/state/auth.svelte', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('$lib/app/state/auth.svelte')>()),
-  profile,
-}))
+type ProfileFixture =
+  { type?: 'authenticated'; jwt: string | undefined; did?: string } | undefined
+/**
+ * `current` reads from a SvelteMap once the module mock is built, so a
+ * component effect re-runs when a test signs the viewer in after mount.
+ */
+const profile = vi.hoisted(() => {
+  let values = new Map<string, ProfileFixture>([
+    [
+      'current',
+      { type: 'authenticated', jwt: 'authenticated', did: 'did:plc:viewera' },
+    ],
+  ])
+  return {
+    get current(): ProfileFixture {
+      return values.get('current')
+    },
+    set current(value: ProfileFixture) {
+      values.set('current', value)
+    },
+    sessionExpired: false,
+    useReactiveStore(store: Map<string, ProfileFixture>) {
+      store.set('current', values.get('current'))
+      values = store
+    },
+  }
+})
+vi.mock('$lib/app/state/auth.svelte', async (importOriginal) => {
+  const { SvelteMap } = await import('svelte/reactivity')
+  profile.useReactiveStore(new SvelteMap<string, ProfileFixture>())
+  return {
+    ...(await importOriginal<typeof import('$lib/app/state/auth.svelte')>()),
+    profile,
+  }
+})
+
+const originalTimeZone = process.env.TZ
+beforeAll(() => {
+  process.env.TZ = 'UTC'
+})
+afterAll(() => {
+  if (originalTimeZone === undefined) delete process.env.TZ
+  else process.env.TZ = originalTimeZone
+})
 
 let target: HTMLDivElement
 let mounted: ReturnType<(typeof import('svelte'))['mount']> | undefined
@@ -79,8 +125,10 @@ beforeEach(async () => {
     },
   )
   createCommunity.mockReset()
+  getCreationAllowance.mockReset()
+  getCreationAllowance.mockResolvedValue({ canCreate: true })
   toast.mockReset()
-  profile.current = { jwt: 'fixture-session' }
+  profile.current = viewerA
   profile.sessionExpired = false
   const { goto } = await import('$app/navigation')
   vi.mocked(goto).mockReset()
@@ -162,11 +210,43 @@ function submitButton(): HTMLButtonElement {
   return button
 }
 
+/** Two signed-in accounts: the real auth state shares one `jwt` constant. */
+const viewerA = {
+  type: 'authenticated',
+  jwt: 'authenticated',
+  did: 'did:plc:viewera',
+} as const
+const viewerB = {
+  type: 'authenticated',
+  jwt: 'authenticated',
+  did: 'did:plc:viewerb',
+} as const
+
 const createdOrchids = {
   uri: 'at://did:plc:orchids/social.coves.community.profile/self',
   cid: 'bafyorchids',
   did: 'did:plc:orchids',
   handle: 'c-orchids.example.test',
+}
+
+/** The form's text with every run of whitespace (ICU emits U+202F) as one space. */
+function pageText(): string {
+  return (target.textContent ?? '').replace(/\s+/g, ' ')
+}
+
+/** The limit notice's text, whitespace-normalised; empty when it is absent. */
+function limitNoticeText(): string {
+  const notice = [...target.querySelectorAll('[role="status"]')].find(
+    (element) => element.textContent?.includes('reached the limit'),
+  )
+  return (notice?.textContent ?? '').replace(/\s+/g, ' ')
+}
+
+const limitReachedFull = {
+  canCreate: true,
+  limit: 4,
+  remaining: 0,
+  nextAvailableAt: '2026-12-13T15:30:00Z',
 }
 
 function submit() {
@@ -406,9 +486,9 @@ describe('CommunityForm', () => {
   it('shows a refusal in a toast and keeps the form', async () => {
     createCommunity.mockRejectedValue(
       new XrpcError(
-        400,
-        'TooManyCommunities',
-        'too many communities',
+        429,
+        'RateLimitExceeded',
+        'rate limit exceeded',
         undefined,
         'social.coves.community.create',
       ),
@@ -420,12 +500,14 @@ describe('CommunityForm', () => {
     await vi.waitFor(() =>
       expect(toast).toHaveBeenCalledWith(
         expect.objectContaining({
-          content: "You've reached the limit on communities you can create.",
+          content: 'Too many requests. Try again later.',
           type: 'error',
         }),
       ),
     )
     expect(nameInput().value).toBe('orchids')
+    await vi.waitFor(() => expect(submitButton().disabled).toBe(false))
+    expect(pageText()).not.toContain('reached the limit')
   })
 
   it('shows an error toast for an auth refusal while the session is still current', async () => {
@@ -545,5 +627,422 @@ describe('CommunityForm', () => {
         visibility: 'public',
       }),
     )
+  })
+})
+
+describe('CommunityForm creation allowance', () => {
+  it.each([
+    { remaining: 3, text: 'You can create 3 more communities this week.' },
+    { remaining: 1, text: 'You can create 1 more community this week.' },
+  ])(
+    'tells a signed-in viewer they can create $remaining more',
+    async ({ remaining, text }) => {
+      getCreationAllowance.mockResolvedValue({
+        canCreate: true,
+        limit: 4,
+        remaining,
+      })
+      await mountForm()
+
+      await vi.waitFor(() => expect(pageText()).toContain(text))
+      expect(submitButton().disabled).toBe(false)
+    },
+  )
+
+  it('shows the limit and when the next community frees up, and blocks creating', async () => {
+    getCreationAllowance.mockResolvedValue(limitReachedFull)
+    await mountForm()
+
+    await vi.waitFor(() =>
+      expect(limitNoticeText()).toContain(
+        "You've reached the limit of 4 new communities per week.",
+      ),
+    )
+    expect(limitNoticeText()).toContain(
+      'You can create another on Dec 13, 2026, 3:30 PM.',
+    )
+    expect(submitButton().disabled).toBe(true)
+
+    fill('orchids', 'Orchid Growers', 'Orchid growers.')
+    expect(nameInput().value).toBe('orchids')
+    const form = target.querySelector('form')
+    if (!form) throw new Error('Missing form')
+    form.requestSubmit()
+    await settle()
+    expect(createCommunity).not.toHaveBeenCalled()
+  })
+
+  it("formats the next available time in the reader's language", async () => {
+    const { loadTranslations } = await import('$lib/app/state/i18n')
+    await loadTranslations('de')
+    try {
+      getCreationAllowance.mockResolvedValue(limitReachedFull)
+      await mountForm()
+
+      await vi.waitFor(() =>
+        expect(limitNoticeText()).toContain('13.12.2026, 15:30'),
+      )
+    } finally {
+      await loadTranslations('en')
+    }
+  })
+
+  it.each([
+    {
+      case: 'the allowance has no limit fields',
+      arrange: () =>
+        getCreationAllowance.mockResolvedValue({ canCreate: true }),
+    },
+    {
+      case: 'the allowance request fails',
+      arrange: () =>
+        getCreationAllowance.mockRejectedValue(new Error('network down')),
+    },
+    {
+      case: 'the allowance request is still pending',
+      arrange: () =>
+        getCreationAllowance.mockReturnValue(new Promise(() => {})),
+    },
+    {
+      case: 'the allowance call throws synchronously',
+      arrange: () =>
+        getCreationAllowance.mockImplementation(() => {
+          throw new Error('client unavailable')
+        }),
+    },
+  ])(
+    'shows no allowance and creates as usual when $case',
+    async ({ arrange }) => {
+      arrange()
+      createCommunity.mockResolvedValue(createdOrchids)
+      await mountForm()
+      await settle()
+
+      expect(pageText()).not.toContain('more communit')
+      expect(pageText()).not.toContain('reached the limit')
+      expect(submitButton().disabled).toBe(false)
+      expect(toast).not.toHaveBeenCalled()
+
+      fill('orchids', 'Orchid Growers', 'Orchid growers.')
+      submit()
+      await vi.waitFor(() =>
+        expect(createCommunity).toHaveBeenCalledWith({
+          name: 'orchids',
+          displayName: 'Orchid Growers',
+          description: 'Orchid growers.',
+          visibility: 'public',
+        }),
+      )
+    },
+  )
+
+  const tooManyCommunities = () =>
+    new XrpcError(
+      429,
+      'TooManyCommunities',
+      'too many communities',
+      undefined,
+      'social.coves.community.create',
+    )
+
+  it('shows the refreshed limit notice instead of a toast when the backend refuses at the limit', async () => {
+    getCreationAllowance
+      .mockResolvedValueOnce({
+        canCreate: true,
+        limit: 4,
+        remaining: 2,
+        nextAvailableAt: '2026-12-10T09:00:00Z',
+      })
+      .mockResolvedValueOnce(limitReachedFull)
+    createCommunity.mockRejectedValue(tooManyCommunities())
+    await mountForm()
+    await vi.waitFor(() =>
+      expect(pageText()).toContain(
+        'You can create 2 more communities this week.',
+      ),
+    )
+    fill('orchids', 'Orchid Growers', 'Orchid growers.')
+    submit()
+
+    await vi.waitFor(() =>
+      expect(limitNoticeText()).toContain(
+        'You can create another on Dec 13, 2026, 3:30 PM.',
+      ),
+    )
+    expect(limitNoticeText()).toContain(
+      "You've reached the limit of 4 new communities per week.",
+    )
+    expect(pageText()).not.toContain('Dec 10, 2026')
+    expect(getCreationAllowance).toHaveBeenCalledTimes(2)
+    expect(toast).not.toHaveBeenCalled()
+    expect(nameInput().value).toBe('orchids')
+    expect(displayNameInput().value).toBe('Orchid Growers')
+    expect(submitButton().disabled).toBe(true)
+  })
+
+  it('shows the plain limit notice when refreshing the allowance after a refusal fails', async () => {
+    getCreationAllowance
+      .mockResolvedValueOnce({
+        canCreate: true,
+        limit: 4,
+        remaining: 2,
+        nextAvailableAt: '2026-12-10T09:00:00Z',
+      })
+      .mockRejectedValueOnce(new Error('network down'))
+    createCommunity.mockRejectedValue(tooManyCommunities())
+    await mountForm()
+    await vi.waitFor(() =>
+      expect(pageText()).toContain(
+        'You can create 2 more communities this week.',
+      ),
+    )
+    fill('orchids', 'Orchid Growers', 'Orchid growers.')
+    submit()
+
+    await vi.waitFor(() =>
+      expect(limitNoticeText()).toContain(
+        "You've reached the limit on communities you can create.",
+      ),
+    )
+    await settle()
+    expect(pageText()).not.toContain('limit of 4')
+    expect(pageText()).not.toContain('You can create another on')
+    expect(getCreationAllowance).toHaveBeenCalledTimes(2)
+    expect(toast).not.toHaveBeenCalled()
+    expect(nameInput().value).toBe('orchids')
+    expect(submitButton().disabled).toBe(true)
+  })
+
+  it('loads the allowance once the viewer signs in after the form opened', async () => {
+    profile.current = undefined
+    getCreationAllowance.mockResolvedValue({
+      canCreate: true,
+      limit: 4,
+      remaining: 3,
+    })
+    await mountForm()
+    await settle()
+    expect(getCreationAllowance).not.toHaveBeenCalled()
+    expect(pageText()).not.toContain('more communities')
+
+    profile.current = viewerA
+    client.flushSync()
+
+    await vi.waitFor(() =>
+      expect(pageText()).toContain(
+        'You can create 3 more communities this week.',
+      ),
+    )
+    expect(getCreationAllowance).toHaveBeenCalledTimes(1)
+  })
+
+  const threeLeft = { canCreate: true, limit: 4, remaining: 3 }
+  const threeLeftText = 'You can create 3 more communities this week.'
+
+  /** A promise the test settles by hand. */
+  function deferred<T>() {
+    let resolve: (value: T) => void = () => {}
+    let reject: (error: unknown) => void = () => {}
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res
+      reject = rej
+    })
+    return { promise, resolve, reject }
+  }
+
+  it("refetches the allowance and shows the new account's when the viewer switches accounts", async () => {
+    getCreationAllowance
+      .mockResolvedValueOnce(limitReachedFull)
+      .mockResolvedValue(threeLeft)
+    await mountForm()
+    await vi.waitFor(() =>
+      expect(limitNoticeText()).toContain(
+        "You've reached the limit of 4 new communities per week.",
+      ),
+    )
+    expect(submitButton().disabled).toBe(true)
+
+    profile.current = viewerB
+    client.flushSync()
+
+    await vi.waitFor(() => expect(pageText()).toContain(threeLeftText))
+    expect(limitNoticeText()).toBe('')
+    expect(submitButton().disabled).toBe(false)
+  })
+
+  it.each([
+    {
+      case: 'a remaining count',
+      allowanceB: threeLeft,
+      expectedText: threeLeftText,
+    },
+    {
+      case: 'no limit fields',
+      allowanceB: { canCreate: true },
+      expectedText: undefined,
+    },
+  ])(
+    "does not carry account A's limit refusal over to account B with $case",
+    async ({ allowanceB, expectedText }) => {
+      getCreationAllowance
+        .mockResolvedValueOnce({ canCreate: true, limit: 4, remaining: 2 })
+        .mockRejectedValueOnce(new Error('network down'))
+        .mockResolvedValue(allowanceB)
+      createCommunity.mockRejectedValue(tooManyCommunities())
+      await mountForm()
+      await vi.waitFor(() =>
+        expect(pageText()).toContain(
+          'You can create 2 more communities this week.',
+        ),
+      )
+      fill('orchids', 'Orchid Growers', 'Orchid growers.')
+      submit()
+      await vi.waitFor(() =>
+        expect(limitNoticeText()).toContain(
+          "You've reached the limit on communities you can create.",
+        ),
+      )
+
+      profile.current = viewerB
+      client.flushSync()
+
+      await vi.waitFor(() => {
+        if (expectedText) expect(pageText()).toContain(expectedText)
+        expect(limitNoticeText()).toBe('')
+      })
+      expect(submitButton().disabled).toBe(false)
+    },
+  )
+
+  it("clears the previous account's allowance when the viewer signs out", async () => {
+    getCreationAllowance.mockResolvedValue(threeLeft)
+    await mountForm()
+    await vi.waitFor(() => expect(pageText()).toContain(threeLeftText))
+
+    profile.current = undefined
+    client.flushSync()
+    await settle()
+
+    expect(pageText()).not.toContain('more communities')
+    expect(limitNoticeText()).toBe('')
+  })
+
+  it("drops account A's allowance when it arrives after the switch to account B", async () => {
+    const allowanceA = deferred<unknown>()
+    getCreationAllowance
+      .mockReturnValueOnce(allowanceA.promise)
+      .mockResolvedValue(threeLeft)
+    await mountForm()
+
+    profile.current = viewerB
+    client.flushSync()
+    await vi.waitFor(() => expect(pageText()).toContain(threeLeftText))
+
+    allowanceA.resolve(limitReachedFull)
+    await settle()
+
+    expect(pageText()).toContain(threeLeftText)
+    expect(limitNoticeText()).toBe('')
+    expect(submitButton().disabled).toBe(false)
+  })
+
+  it("drops account A's allowance when it arrives after the viewer signs out", async () => {
+    const allowanceA = deferred<unknown>()
+    getCreationAllowance.mockReturnValueOnce(allowanceA.promise)
+    await mountForm()
+
+    profile.current = undefined
+    client.flushSync()
+
+    allowanceA.resolve({ canCreate: true, limit: 4, remaining: 3 })
+    await settle()
+
+    expect(pageText()).not.toContain('more communities')
+    expect(limitNoticeText()).toBe('')
+  })
+
+  it('shows the refetched remaining count after a limit refusal when communities are free again', async () => {
+    getCreationAllowance
+      .mockResolvedValueOnce({ canCreate: true, limit: 4, remaining: 2 })
+      .mockResolvedValueOnce({ canCreate: true, limit: 4, remaining: 1 })
+    createCommunity.mockRejectedValue(tooManyCommunities())
+    await mountForm()
+    await vi.waitFor(() =>
+      expect(pageText()).toContain(
+        'You can create 2 more communities this week.',
+      ),
+    )
+    fill('orchids', 'Orchid Growers', 'Orchid growers.')
+    submit()
+
+    await vi.waitFor(() =>
+      expect(getCreationAllowance).toHaveBeenCalledTimes(2),
+    )
+    await vi.waitFor(() =>
+      expect(pageText()).toContain(
+        'You can create 1 more community this week.',
+      ),
+    )
+    expect(limitNoticeText()).toBe('')
+    expect(submitButton().disabled).toBe(false)
+  })
+
+  it('keeps the refetched date when the first allowance request answers last', async () => {
+    const firstAllowance = deferred<unknown>()
+    getCreationAllowance
+      .mockReturnValueOnce(firstAllowance.promise)
+      .mockResolvedValueOnce(limitReachedFull)
+    createCommunity.mockRejectedValue(tooManyCommunities())
+    await mountForm()
+    fill('orchids', 'Orchid Growers', 'Orchid growers.')
+    submit()
+    await vi.waitFor(() =>
+      expect(limitNoticeText()).toContain(
+        'You can create another on Dec 13, 2026, 3:30 PM.',
+      ),
+    )
+
+    firstAllowance.resolve({
+      canCreate: true,
+      limit: 4,
+      remaining: 0,
+      nextAvailableAt: '2026-12-10T09:00:00Z',
+    })
+    await settle()
+
+    expect(limitNoticeText()).toContain(
+      'You can create another on Dec 13, 2026, 3:30 PM.',
+    )
+    expect(pageText()).not.toContain('Dec 10, 2026')
+  })
+
+  it("ignores account A's limit refusal that arrives after the switch to account B", async () => {
+    const createA = deferred<typeof createdOrchids>()
+    getCreationAllowance
+      .mockResolvedValueOnce({ canCreate: true, limit: 4, remaining: 2 })
+      .mockResolvedValueOnce(threeLeft)
+      .mockResolvedValue(limitReachedFull)
+    createCommunity.mockReturnValue(createA.promise)
+    await mountForm()
+    await vi.waitFor(() =>
+      expect(pageText()).toContain(
+        'You can create 2 more communities this week.',
+      ),
+    )
+    fill('orchids', 'Orchid Growers', 'Orchid growers.')
+    submit()
+    await vi.waitFor(() => expect(createCommunity).toHaveBeenCalledTimes(1))
+
+    profile.current = viewerB
+    client.flushSync()
+    await vi.waitFor(() => expect(pageText()).toContain(threeLeftText))
+
+    createA.reject(tooManyCommunities())
+    await settle()
+    await settle()
+
+    expect(pageText()).toContain(threeLeftText)
+    expect(limitNoticeText()).toBe('')
+    expect(submitButton().disabled).toBe(false)
   })
 })

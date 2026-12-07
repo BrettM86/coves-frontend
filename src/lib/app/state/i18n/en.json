@@ -253,7 +253,10 @@
             "descriptionTooLong": "Descriptions can be at most 1000 characters.",
             "restricted": "Community creation is limited to instance admins right now.",
             "nameTaken": "That name is already taken.",
-            "tooManyCommunities": "You've reached the limit on communities you can create."
+            "tooManyCommunities": "You've reached the limit on communities you can create.",
+            "allowanceRemaining": "You can create {{remaining:number}} more {{remaining; 1:community; default:communities;}} this week.",
+            "limitReached": "You've reached the limit of {{limit:number}} new {{limit; 1:community; default:communities;}} per week.",
+            "nextAvailable": "You can create another on {{date}}."
         },
         "time": {
             "duration": "Duration",

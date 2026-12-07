@@ -1,3 +1,4 @@
+import type { CreationAllowance } from '$lib/api/coves/types'
 import { XrpcError } from '$lib/api/coves/xrpc'
 import { profile } from '$lib/app/state/auth.svelte'
 import { t } from '$lib/app/state/i18n'
@@ -73,4 +74,33 @@ export function createCommunityErrorMessage(error: unknown): string {
     return t.get(createCommunityErrorKeys[error.errorName])
   }
   return errorMessage(error)
+}
+
+export type CreationAllowanceNotice =
+  | { kind: 'remaining'; remaining: number }
+  | { kind: 'reached'; limit?: number; nextAvailableAt?: Date }
+
+function isCount(value: number | undefined): value is number {
+  return Number.isInteger(value) && (value as number) >= 0
+}
+
+/**
+ * What the create form tells the viewer about their creation allowance.
+ * `refused` means the backend refused a create at the per-account limit. A
+ * known allowance wins over the refusal, since it is the fresher answer: one
+ * with creations left shows them. A refusal with no known allowance means the
+ * limit is reached, with no limit or date to show.
+ */
+export function creationAllowanceNotice(
+  allowance: CreationAllowance | undefined,
+  refused: boolean,
+): CreationAllowanceNotice | undefined {
+  const { limit, remaining, nextAvailableAt } = allowance ?? {}
+  const known = isCount(limit) && limit >= 1 && isCount(remaining)
+  if (!known) return refused ? { kind: 'reached' } : undefined
+  if (remaining > 0) return { kind: 'remaining', remaining }
+  const next = nextAvailableAt ? new Date(nextAvailableAt) : undefined
+  return next && !Number.isNaN(next.getTime())
+    ? { kind: 'reached', limit, nextAvailableAt: next }
+    : { kind: 'reached', limit }
 }

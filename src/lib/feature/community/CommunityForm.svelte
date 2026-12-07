@@ -1,13 +1,17 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { goto } from '$app/navigation'
   import { coves } from '$lib/api/client.svelte'
-  import type { CommunityVisibility } from '$lib/api/coves/types'
+  import type {
+    CommunityVisibility,
+    CreationAllowance,
+  } from '$lib/api/coves/types'
   import { XrpcError } from '$lib/api/coves/xrpc'
   import { profile } from '$lib/app/state/auth.svelte'
-  import { t } from '$lib/app/state/i18n'
+  import { locale, t } from '$lib/app/state/i18n'
   import { LOCAL_INSTANCE_DOMAIN } from '$lib/app/state/instance/domain'
   import { communityLink } from '$lib/app/util/links'
+  import { log } from '$lib/app/util/log'
   import { isExpiredSessionError } from '$lib/app/util/session-expired-error'
   import {
     COMMUNITY_DESCRIPTION_MAX_LENGTH,
@@ -15,6 +19,7 @@
     COMMUNITY_NAME_MAX_LENGTH,
     communityNamePreview,
     createCommunityErrorMessage,
+    creationAllowanceNotice,
     validateCommunityName,
     type CommunityNameError,
   } from './create-community'
@@ -22,7 +27,7 @@
   import Placeholder from '$lib/ui/info/Placeholder.svelte'
   import { Header } from '$lib/ui/layout'
   import { Button, Option, Select, TextInput, toast } from '$lib/ui/kit'
-  import { Globe, Lock, MapPin } from '$lib/ui/kit/icon'
+  import { Clock, Globe, Icon, Lock, MapPin } from '$lib/ui/kit/icon'
   interface Props {
     formtitle?: import('svelte').Snippet
   }
@@ -80,8 +85,61 @@
   // The backend refused creation outright, so the form cannot succeed.
   let restricted = $state(false)
 
+  // The signed-in viewer's creation allowance. Loading it never blocks the
+  // form: on any failure the form behaves as if there were no limit.
+  let allowance: CreationAllowance | undefined = $state()
+  // The backend refused the last submit at the per-account limit.
+  let refusedAtLimit = $state(false)
+  let allowanceNotice = $derived(
+    creationAllowanceNotice(allowance, refusedAtLimit),
+  )
+  let limitReached = $derived(allowanceNotice?.kind == 'reached')
+  let nextAvailable = $derived(
+    allowanceNotice?.kind == 'reached' && allowanceNotice.nextAvailableAt
+      ? new Intl.DateTimeFormat($locale, {
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }).format(allowanceNotice.nextAvailableAt)
+      : undefined,
+  )
+  // Only the latest request may store its answer.
+  let allowanceRequest = 0
+
+  function loadAllowance() {
+    const request = ++allowanceRequest
+    try {
+      coves()
+        .getCreationAllowance()
+        .then(
+          (result) => {
+            if (request == allowanceRequest) allowance = result
+          },
+          (err) => {
+            // No allowance shown; the form works as without a limit.
+            log.warn('[create community] getCreationAllowance failed', err)
+          },
+        )
+    } catch (err) {
+      log.warn('[create community] getCreationAllowance failed', err)
+    }
+  }
+
+  // The allowance belongs to one account: switching or signing out drops it.
+  let viewerDid = $derived(
+    profile.current?.type === 'authenticated' ? profile.current.did : undefined,
+  )
+  $effect(() => {
+    const did = viewerDid
+    untrack(() => {
+      allowanceRequest++
+      allowance = undefined
+      refusedAtLimit = false
+      if (did) loadAllowance()
+    })
+  })
+
   async function submit() {
-    if (formData.submitting) return
+    if (formData.submitting || limitReached) return
     nameTouched = true
     submitAttempted = true
     if (!profile.current?.jwt) {
@@ -104,6 +162,7 @@
       return
 
     formData.submitting = true
+    const submittedBy = viewerDid
 
     let res
     try {
@@ -121,6 +180,16 @@
         err.errorName === 'CommunityCreationRestricted'
       ) {
         restricted = true
+        return
+      }
+      if (err instanceof XrpcError && err.errorName === 'TooManyCommunities') {
+        // A refusal for an account the viewer has since left says nothing
+        // about the current one.
+        if (submittedBy !== viewerDid) return
+        // Drop the stale allowance and refetch it for the next free date.
+        allowance = undefined
+        refusedAtLimit = true
+        loadAllowance()
         return
       }
       // The session recovery prompt handles an expired session.
@@ -160,6 +229,38 @@
   >
     {#if formtitle}{@render formtitle()}{:else}
       <Header>{$t('form.post.community')}</Header>
+    {/if}
+    {#if allowanceNotice?.kind == 'remaining'}
+      <p class="text-sm text-slate-600 dark:text-zinc-400">
+        {$t('form.createCommunity.allowanceRemaining', {
+          remaining: allowanceNotice.remaining,
+        })}
+      </p>
+    {:else if allowanceNotice?.kind == 'reached'}
+      <div
+        role="status"
+        class={[
+          'flex gap-3 rounded-xl px-4 py-3 text-sm',
+          'bg-slate-50 text-slate-700 dark:bg-zinc-900 dark:text-zinc-300',
+          'border border-slate-200 dark:border-zinc-800',
+        ]}
+      >
+        <Icon
+          src={Clock}
+          size="18"
+          class="mt-0.5 shrink-0 text-slate-500 dark:text-zinc-400"
+        />
+        <p>
+          {allowanceNotice.limit === undefined
+            ? $t('form.createCommunity.tooManyCommunities')
+            : $t('form.createCommunity.limitReached', {
+                limit: allowanceNotice.limit,
+              })}
+          {#if nextAvailable}
+            {$t('form.createCommunity.nextAvailable', { date: nextAvailable })}
+          {/if}
+        </p>
+      </div>
     {/if}
     <TextInput
       required
@@ -234,7 +335,7 @@
       size="lg"
       class="mt-auto"
       loading={formData.submitting}
-      disabled={formData.submitting}
+      disabled={formData.submitting || limitReached}
     >
       {$t('form.createCommunity.submit')}
     </Button>

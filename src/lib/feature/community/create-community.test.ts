@@ -4,6 +4,7 @@ import { NSID } from '$lib/api/coves/client'
 import {
   communityNamePreview,
   createCommunityErrorMessage,
+  creationAllowanceNotice,
   validateCommunityName,
 } from './create-community'
 
@@ -58,7 +59,7 @@ describe('createCommunityErrorMessage', () => {
     expect(
       createCommunityErrorMessage(
         new XrpcError(
-          400,
+          429,
           'TooManyCommunities',
           'too many communities',
           undefined,
@@ -88,5 +89,71 @@ describe('communityNamePreview', () => {
     { name: '', domain: 'coves.social', expected: undefined },
   ])('("$name", $domain) → $expected', ({ name, domain, expected }) => {
     expect(communityNamePreview(name, domain)).toBe(expected)
+  })
+})
+
+describe('creationAllowanceNotice', () => {
+  it.each([
+    {
+      case: 'remaining below zero',
+      allowance: { canCreate: true, limit: 4, remaining: -1 },
+    },
+    {
+      case: 'a fractional remaining',
+      allowance: { canCreate: true, limit: 4, remaining: 1.5 },
+    },
+    {
+      case: 'remaining without a limit',
+      allowance: { canCreate: false, remaining: 0 },
+    },
+  ])('shows nothing for $case', ({ allowance }) => {
+    expect(creationAllowanceNotice(allowance, false)).toBeUndefined()
+  })
+
+  it('reports the limit without a date when nextAvailableAt does not parse', () => {
+    expect(
+      creationAllowanceNotice(
+        {
+          canCreate: false,
+          limit: 4,
+          remaining: 0,
+          nextAvailableAt: 'not-a-date',
+        },
+        false,
+      ),
+    ).toEqual({ kind: 'reached', limit: 4 })
+  })
+
+  it('reports the remaining count from a fresh allowance even after a refusal', () => {
+    expect(
+      creationAllowanceNotice(
+        { canCreate: true, limit: 4, remaining: 2 },
+        true,
+      ),
+    ).toEqual({ kind: 'remaining', remaining: 2 })
+  })
+
+  it('reports the limit and date after a refusal when none remain', () => {
+    expect(
+      creationAllowanceNotice(
+        {
+          canCreate: true,
+          limit: 4,
+          remaining: 0,
+          nextAvailableAt: '2026-12-13T15:30:00Z',
+        },
+        true,
+      ),
+    ).toEqual({
+      kind: 'reached',
+      limit: 4,
+      nextAvailableAt: new Date('2026-12-13T15:30:00Z'),
+    })
+  })
+
+  it('reports the limit without a number or date after a refusal with no allowance', () => {
+    expect(creationAllowanceNotice(undefined, true)).toEqual({
+      kind: 'reached',
+    })
   })
 })

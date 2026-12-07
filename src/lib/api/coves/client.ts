@@ -98,6 +98,7 @@ import type {
   ListAdminActionsParams,
   ListAdminActionsOutput,
   ViewerAuthority,
+  CreationAllowance,
   ActorRoles,
   GetActorRolesParams,
   CommunityModeratorsOutput,
@@ -140,6 +141,7 @@ export const NSID = {
   listCommunities: 'social.coves.community.list',
   searchCommunities: 'social.coves.community.search',
   createCommunity: 'social.coves.community.create',
+  getCreationAllowance: 'social.coves.community.getCreationAllowance',
   updateCommunity: 'social.coves.community.update',
   subscribe: 'social.coves.community.subscribe',
   unsubscribe: 'social.coves.community.unsubscribe',
@@ -336,6 +338,10 @@ export class CovesClient {
     input: CreateCommunityInput,
   ): Promise<CreateCommunityResponse> {
     return this.xrpc.procedure(NSID.createCommunity, input)
+  }
+
+  getCreationAllowance(): Promise<CreationAllowance> {
+    return this.xrpc.query(NSID.getCreationAllowance)
   }
 
   updateCommunity(input: UpdateCommunityInput): Promise<UpdateCommunityOutput> {

@@ -472,6 +472,45 @@ describe('Community methods', () => {
   })
 })
 
+describe('getCreationAllowance', () => {
+  it('sends GET /xrpc/social.coves.community.getCreationAllowance with no parameters and returns the body', async () => {
+    querySpy.mockRestore()
+    const allowance = {
+      canCreate: true,
+      limit: 4,
+      remaining: 3,
+      nextAvailableAt: '2026-12-13T15:30:00.000Z',
+    }
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify(allowance), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    const urlClient = new CovesClient({
+      fetchFn: fetchSpy as unknown as typeof fetch,
+      baseUrl: 'https://api.coves.social',
+    })
+
+    const result = await urlClient.getCreationAllowance()
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    const [input, init] = fetchSpy.mock.calls[0]
+    const url = new URL(String(input))
+    expect(url.pathname).toBe(
+      '/xrpc/social.coves.community.getCreationAllowance',
+    )
+    expect(url.search).toBe('')
+    expect((init?.method ?? 'GET').toUpperCase()).toBe('GET')
+    expect(result).toEqual({
+      canCreate: true,
+      limit: 4,
+      remaining: 3,
+      nextAvailableAt: '2026-12-13T15:30:00.000Z',
+    })
+  })
+})
+
 // ---------------------------------------------------------------------------
 // Post methods
 // ---------------------------------------------------------------------------

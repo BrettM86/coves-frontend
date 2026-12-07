@@ -1770,6 +1770,13 @@ export interface ViewerAuthority {
   instanceAdmin: boolean
 }
 
+export interface CreationAllowance {
+  canCreate: boolean
+  limit?: number
+  remaining?: number
+  nextAvailableAt?: string
+}
+
 export interface GetActorRolesParams {
   actor: DID
 }

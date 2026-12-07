@@ -1534,6 +1534,8 @@ export interface NotificationRootPost {
   status?: NotificationStatus
   title?: string
   labels?: unknown
+  /** Active moderator and instance content labels; absent when none. */
+  moderation?: ModerationView
   thumbnail?: string
   thumbnailAlt?: string
   community?: CommunityRef
@@ -1548,6 +1550,8 @@ export interface NotificationSubject {
   status?: NotificationStatus
   preview?: string
   labels?: unknown
+  /** Active moderator and instance content labels; absent when none. */
+  moderation?: ModerationView
   thumbnail?: string
   thumbnailAlt?: string
 }
@@ -1559,6 +1563,8 @@ export interface NotificationRecord {
   excerpt?: string
   createdAt?: string
   labels?: unknown
+  /** Active moderator and instance content labels; absent when none. */
+  moderation?: ModerationView
   thumbnail?: string
   thumbnailAlt?: string
 }

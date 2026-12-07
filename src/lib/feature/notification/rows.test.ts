@@ -1287,6 +1287,74 @@ describe('isSensitiveRow', () => {
       expect(isSensitiveRow(unlabeledRow)).toBe(false)
     },
   )
+
+  const nsfwModeration = {
+    state: 'clear',
+    contentLabels: [
+      {
+        value: 'nsfw',
+        sources: [
+          {
+            authorityDid: 'did:plc:instance' as DID,
+            scope: { kind: 'instance' },
+          },
+        ],
+      },
+    ],
+  }
+
+  it.each<[string, NotificationRow]>([
+    [
+      'its rootPost',
+      asReplyRow(
+        replyRow('nm1', {
+          rootPost: {
+            uri: postUri('nm1'),
+            cid: cid('rootnm1'),
+            community: gardening,
+            moderation: nsfwModeration,
+          },
+        }),
+      ),
+    ],
+    [
+      'its record',
+      asReplyRow(
+        replyRow('nm2', {
+          record: { ...replyRecord('nm2'), moderation: nsfwModeration },
+        }),
+      ),
+    ],
+    [
+      'its subject',
+      asUpvoteRow(
+        upvoteRow('nm3', {
+          subject: { ...upvoteSubject('nm3'), moderation: nsfwModeration },
+        }),
+      ),
+    ],
+    [
+      'the subject of a contentRestored removal row',
+      removalPostRow('nm5', 'contentRestored', {
+        subject: { ...labeledPostSubject('nm5'), moderation: nsfwModeration },
+      }) as unknown as NotificationRow,
+    ],
+  ])(
+    'is sensitive when only %s carries a moderator NSFW label',
+    (_title, labeledRow) => {
+      expect(isSensitiveRow(labeledRow)).toBe(true)
+    },
+  )
+
+  it('stays sensitive after a granted appeal while a moderator NSFW label remains', () => {
+    const row = {
+      ...upvoteRow('nm4'),
+      reason: 'appealResolved',
+      appealOutcome: 'granted',
+      subject: { ...upvoteSubject('nm4'), moderation: nsfwModeration },
+    } as unknown as NotificationRow
+    expect(isSensitiveRow(row)).toBe(true)
+  })
 })
 
 // ---------------------------------------------------------------------------

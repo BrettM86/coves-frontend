@@ -3,6 +3,7 @@ import {
   type CommunityRef,
   isValidAtUri,
   type ListNotificationsResponse,
+  type ModerationView,
   type NotificationActor,
   type NotificationRecord,
   type NotificationRootPost,
@@ -15,7 +16,7 @@ import { communityMention } from '$lib/app/util/community'
 import { communityLink } from '$lib/app/util/links'
 import { communityRemovalCodeLabel } from '$lib/feature/moderation/community-removal-code'
 import { modlogReasonTextKey } from '$lib/feature/modlog/entry-text'
-import { hasNSFWLabel } from '$lib/feature/post/content-labels'
+import { isSensitivePost } from '$lib/feature/post/content-labels'
 import {
   commentLink,
   postLink,
@@ -638,11 +639,12 @@ export function placeholderCopyKey(status: string): PlaceholderCopyKey {
 
 /**
  * Whether the root post, the row's subject (the upvoted record, or the replied-to
- * post or comment) or its record is labelled NSFW. A moderation outcome row
- * looks at its subject only: a `contentLabeled` or denied `appealResolved`
- * subject carries the instance's NSFW label, which `labels` (self-labels) does
- * not show; a granted one, or a removal or restore, is sensitive only when it
- * self-labels NSFW. Invitations, reports and bans have no content.
+ * post or comment) or its record is labelled NSFW, by an author self-label or
+ * an active moderator or instance content label. A moderation outcome row
+ * looks at its subject only: a `contentLabeled` or denied `appealResolved` row
+ * is always sensitive; a granted one, or a removal or restore, is sensitive
+ * only when its subject still carries an NSFW label. Invitations, reports and
+ * bans have no content.
  */
 export function isSensitiveRow(row: NotificationRow): boolean {
   if (
@@ -651,19 +653,33 @@ export function isSensitiveRow(row: NotificationRow): boolean {
     isBanRow(row)
   )
     return false
-  if (isRemovalRow(row)) return hasNSFWLabel(row.subject.labels)
+  if (isRemovalRow(row)) return isSensitiveReference(row.subject)
   if (isLabelRow(row)) {
     return (
       row.reason === 'contentLabeled' ||
       row.appealOutcome !== 'granted' ||
-      hasNSFWLabel(row.subject.labels)
+      isSensitiveReference(row.subject)
     )
   }
   return (
-    hasNSFWLabel(row.rootPost.labels) ||
-    hasNSFWLabel(row.subject?.labels) ||
-    hasNSFWLabel(row.record?.labels)
+    isSensitiveReference(row.rootPost) ||
+    isSensitiveReference(row.subject) ||
+    isSensitiveReference(row.record)
   )
+}
+
+/**
+ * Whether a notification's post or comment reference carries an nsfw label:
+ * the author's self-label or an active moderator or instance content label.
+ */
+function isSensitiveReference(
+  reference: { labels?: unknown; moderation?: ModerationView } | undefined,
+): boolean {
+  if (!reference) return false
+  return isSensitivePost({
+    record: { labels: reference.labels },
+    moderation: reference.moderation,
+  })
 }
 
 type ModerationOutcomeKey =

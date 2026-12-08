@@ -16,22 +16,27 @@ export interface CommunityMentionSource {
 /**
  * Splits a resolvable community handle into its `name@origin` parts.
  *
- * Coves handles namespace the community with a `c-` prefix
- * (`c-nba.coves.social` → `nba@coves.social`); bridged communities use a
- * four-label `<name>.<instance>.tdpl.io` handle
- * (`linux.lemmy-ml.tdpl.io` → `linux@lemmy-ml.tdpl.io`). Any other shape is
- * not something we can split confidently, so the caller falls back to the
- * canonical slug.
+ * Older Coves communities carry a `c-` prefix (`c-nba.coves.social` →
+ * `nba@coves.social`); bridged communities use a four-label
+ * `<name>.<instance>.tdpl.io` handle (`linux.lemmy-ml.tdpl.io` →
+ * `linux@lemmy-ml.tdpl.io`); newer Coves communities hold the bare
+ * `<name>.<instance>` handle, split when its first label is the community's
+ * own name. Any other shape is not something we can split confidently, so
+ * the caller falls back to the canonical slug.
  */
-function splitHandle(handle: string): string | undefined {
+function splitHandle(handle: string, name?: string): string | undefined {
   const labels = handle.split('.')
   if (handle.startsWith('c-') && labels.length >= 2) {
-    const [name, ...rest] = labels
-    return `${communitySlug(name)}@${rest.join('.')}`
+    const [label, ...rest] = labels
+    return `${communitySlug(label)}@${rest.join('.')}`
   }
   if (labels.length === 4 && handle.endsWith('.tdpl.io')) {
-    const [name, ...rest] = labels
-    return `${name}@${rest.join('.')}`
+    const [label, ...rest] = labels
+    return `${label}@${rest.join('.')}`
+  }
+  if (name && labels.length >= 3 && labels[0] === name.toLowerCase()) {
+    const [label, ...rest] = labels
+    return `${label}@${rest.join('.')}`
   }
   return undefined
 }
@@ -63,7 +68,7 @@ export function communityAddress(community: CommunityMentionSource): string {
   if (origin) return `${community.name}@${origin}`
   const handle = usableHandle(community.handle)
   if (!handle) return community.name
-  return splitHandle(handle) ?? communitySlug(handle)
+  return splitHandle(handle, community.name) ?? communitySlug(handle)
 }
 
 /** The minimal community shape needed to pick its canonical route param. */

@@ -33,6 +33,24 @@ describe('communityMention', () => {
     ).toBe('!nba@coves.social')
   })
 
+  it('splits a bare handle whose first label is the community name', () => {
+    expect(communityMention({ name: 'nba', handle: 'nba.coves.social' })).toBe(
+      '!nba@coves.social',
+    )
+  })
+
+  it('does not split a bare handle whose first label is another name', () => {
+    expect(
+      communityMention({ name: 'nba', handle: 'basketball.coves.social' }),
+    ).toBe('!basketball.coves.social')
+  })
+
+  it('does not split a two-label custom domain', () => {
+    expect(communityMention({ name: 'nba', handle: 'nba.com' })).toBe(
+      '!nba.com',
+    )
+  })
+
   it('splits a four-label tdpl.io bridge handle', () => {
     expect(
       communityMention({ name: 'linux', handle: 'linux.lemmy-ml.tdpl.io' }),

@@ -42,6 +42,7 @@
 
   const nameErrorKeys: Record<CommunityNameError, string> = {
     required: 'form.createCommunity.nameRequired',
+    tooShort: 'form.createCommunity.nameTooShort',
     tooLong: 'form.createCommunity.nameTooLong',
     invalidCharacters: 'form.createCommunity.nameInvalidCharacters',
     reservedPrefix: 'form.createCommunity.nameReservedPrefix',

@@ -5,13 +5,14 @@ import { t } from '$lib/app/state/i18n'
 import { errorMessage } from '$lib/app/util/error'
 
 export type CommunityNameError =
-  'required' | 'tooLong' | 'invalidCharacters' | 'reservedPrefix'
+  'required' | 'tooShort' | 'tooLong' | 'invalidCharacters' | 'reservedPrefix'
 
 /**
- * The handle is c-<name>.<instance>, and the PDS caps a handle's first label
- * at 18 characters, so a longer name fails at the PDS with a generic error.
+ * The handle is <name>.<instance>, and the PDS bounds a handle's first label
+ * at 3 to 18 characters, so a name outside that fails at the PDS.
  */
-export const COMMUNITY_NAME_MAX_LENGTH = 16
+export const COMMUNITY_NAME_MIN_LENGTH = 3
+export const COMMUNITY_NAME_MAX_LENGTH = 18
 
 export const COMMUNITY_DISPLAY_NAME_MAX_LENGTH = 128
 
@@ -46,7 +47,9 @@ export function validateCommunityName(
   if (name === '') return 'required'
   if (name.length > COMMUNITY_NAME_MAX_LENGTH) return 'tooLong'
   if (!COMMUNITY_NAME_PATTERN.test(name)) return 'invalidCharacters'
-  // The backend prefixes every community handle with c-.
+  if (name.length < COMMUNITY_NAME_MIN_LENGTH) return 'tooShort'
+  // Older communities hold c-<name> handles, so the backend reserves the
+  // prefix: c-sharp would read as the community named sharp.
   if (name.startsWith('c-')) return 'reservedPrefix'
   return undefined
 }

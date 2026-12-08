@@ -13,10 +13,12 @@ import {
 describe('validateCommunityName', () => {
   it.each([
     { name: '', expected: 'required' },
-    { name: 'a', expected: undefined },
+    { name: 'a', expected: 'tooShort' },
+    { name: 'ab', expected: 'tooShort' },
+    { name: 'abc', expected: undefined },
     { name: 'a-b', expected: undefined },
-    { name: 'abcdefghijklmnop', expected: undefined },
-    { name: 'abcdefghijklmnopq', expected: 'tooLong' },
+    { name: 'abcdefghijklmnopqr', expected: undefined },
+    { name: 'abcdefghijklmnopqrs', expected: 'tooLong' },
     { name: 'a.b', expected: 'invalidCharacters' },
     { name: '-abc', expected: 'invalidCharacters' },
     { name: 'abc-', expected: 'invalidCharacters' },
@@ -99,7 +101,7 @@ describe('createCommunityErrorMessage', () => {
           NSID.createCommunity,
         ),
       ),
-    ).toBe('That name is already taken.')
+    ).toBe('That name is already taken by a community or a person.')
   })
 
   it('explains that the viewer has reached their community limit', () => {

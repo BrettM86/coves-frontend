@@ -267,13 +267,25 @@ function submit() {
 }
 
 describe('CommunityForm', () => {
-  it('limits the name to 16 characters and refuses to submit a longer one', async () => {
+  it('limits the name to 18 characters and refuses to submit a longer one', async () => {
     await mountForm()
-    expect(nameInput().getAttribute('maxlength')).toBe('16')
+    expect(nameInput().getAttribute('maxlength')).toBe('18')
 
-    type(nameInput(), 'abcdefghijklmnopq')
+    type(nameInput(), 'abcdefghijklmnopqrs')
     expect(target.textContent).toContain(
-      'Community names can be at most 16 characters.',
+      'Community names can be at most 18 characters.',
+    )
+    submit()
+    await settle()
+    expect(createCommunity).not.toHaveBeenCalled()
+  })
+
+  it('refuses to submit a name shorter than 3 characters', async () => {
+    await mountForm()
+
+    type(nameInput(), 'ab')
+    expect(target.textContent).toContain(
+      'Community names need at least 3 characters.',
     )
     submit()
     await settle()
@@ -380,7 +392,9 @@ describe('CommunityForm', () => {
     submit()
 
     await vi.waitFor(() =>
-      expect(nameFieldText()).toContain('That name is already taken.'),
+      expect(nameFieldText()).toContain(
+        'That name is already taken by a community or a person.',
+      ),
     )
   })
 
@@ -426,9 +440,13 @@ describe('CommunityForm', () => {
     )
     await vi.waitFor(() => expect(submitButton().disabled).toBe(false))
 
-    expect(nameFieldText()).not.toContain('That name is already taken.')
+    expect(nameFieldText()).not.toContain(
+      'That name is already taken by a community or a person.',
+    )
     type(nameInput(), 'orchids')
-    expect(nameFieldText()).toContain('That name is already taken.')
+    expect(nameFieldText()).toContain(
+      'That name is already taken by a community or a person.',
+    )
   })
 
   it('shows no error toast when the session expired during the request', async () => {
@@ -625,7 +643,9 @@ describe('CommunityForm', () => {
       const indicator = target.querySelector('[data-name-status="available"]')
       expect(indicator).not.toBeNull()
       expect(indicator?.querySelector('svg')).not.toBeNull()
-      expect(nameFieldText()).not.toContain('That name is already taken.')
+      expect(nameFieldText()).not.toContain(
+        'That name is already taken by a community or a person.',
+      )
     } finally {
       vi.useRealTimers()
     }
@@ -647,7 +667,9 @@ describe('CommunityForm', () => {
       expect(icon?.getAttribute('class')).toContain('text-red-500')
 
       const errorMessage = [...target.querySelectorAll('form p')].find((p) =>
-        p.textContent?.includes('That name is already taken.'),
+        p.textContent?.includes(
+          'That name is already taken by a community or a person.',
+        ),
       )
       expect(errorMessage?.className).toContain('text-red-500')
 
@@ -672,7 +694,9 @@ describe('CommunityForm', () => {
 
       expect(getCommunity).toHaveBeenCalledWith({ community: 'orchids' })
       expect(target.querySelector('[data-name-status]')).toBeNull()
-      expect(nameFieldText()).not.toContain('That name is already taken.')
+      expect(nameFieldText()).not.toContain(
+        'That name is already taken by a community or a person.',
+      )
     } finally {
       vi.useRealTimers()
     }
@@ -715,7 +739,9 @@ describe('CommunityForm', () => {
     submit()
 
     await vi.waitFor(() =>
-      expect(nameFieldText()).toContain('That name is already taken.'),
+      expect(nameFieldText()).toContain(
+        'That name is already taken by a community or a person.',
+      ),
     )
     await vi.waitFor(() => expect(document.activeElement).toBe(nameInput()))
   })

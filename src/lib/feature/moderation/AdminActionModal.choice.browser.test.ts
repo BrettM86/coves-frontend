@@ -702,3 +702,35 @@ describe('authority choice lock', () => {
     },
   )
 })
+
+describe('authority choice retract-label copy', () => {
+  async function openRetractLabelChoice() {
+    const Modal = (await import('./AdminActionModal.svelte')).default
+    const request = choiceRequest('remove', 'post', COMMUNITY)
+    const props: { open: boolean } & AuthorityChoiceRequest<Item> = {
+      open: true,
+      ...request,
+      communityAction: { ...request.communityAction, mode: 'retract-label' },
+    }
+    mounted = client.mount(Modal, { target, props, intro: false })
+    client.flushSync()
+    expect(dialog()).not.toBeNull()
+  }
+
+  it('the pending Confirm uses the retract-label copy, not a raw key', async () => {
+    const roles = deferred<ActorRoles>()
+    apiMocks.getActorRoles.mockReturnValue(roles.promise)
+    await openRetractLabelChoice()
+
+    expect(button('Remove label')?.disabled).toBe(true)
+    expect(textOf(dialog())).not.toContain('moderation.communityAction')
+  })
+
+  it('Community shows the retract-label title, not a raw key', async () => {
+    await openRetractLabelChoice()
+
+    expect(await settledAuthority()).toBe('Community')
+    expect(textOf(dialog())).toContain('Remove NSFW label')
+    expect(textOf(dialog())).not.toContain('moderation.communityAction')
+  })
+})

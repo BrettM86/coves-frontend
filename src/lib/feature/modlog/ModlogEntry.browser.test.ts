@@ -606,6 +606,28 @@ describe('moderation log entry', () => {
     expect(entryText()).toContain('Moved between communities')
   })
 
+  it('B5: names no actor on a system community retract-label after a comment moved', async () => {
+    await mountEntry(
+      {
+        ...baseAction,
+        action: 'retract-label',
+        labelValue: 'nsfw',
+        reason: 'social.coves.moderation.defs#reasonSubjectMoved',
+        authorityDid: 'did:plc:c' as DID,
+        scope: { kind: 'community', communityDid: 'did:plc:c' as DID },
+        subject: comment,
+      },
+      resolvedNames,
+    )
+
+    expect(
+      (target.querySelector('p')?.textContent ?? '')
+        .replace(/\s+/g, ' ')
+        .trim(),
+    ).toBe("A community's NSFW label on a comment stopped applying")
+    expect(entryText()).not.toContain('Server admin')
+  })
+
   describe('admin details', () => {
     it.each<{ caseName: string; names: ModlogNames; expected: string }>([
       {

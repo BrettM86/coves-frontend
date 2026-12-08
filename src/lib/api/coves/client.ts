@@ -5,6 +5,8 @@ import type {
   DenyAppealOutput,
   ListAppealsOutput,
   ListAppealsParams,
+  AppealCommunityContentLabelInput,
+  AppealCommunityContentLabelOutput,
   CreateReportInput,
   CreateReportOutput,
   AtUri,
@@ -30,6 +32,10 @@ import type {
   ListReportsParams,
   DismissReportsInput,
   DismissReportsOutput,
+  LabelCommunityContentInput,
+  RetractCommunityContentLabelInput,
+  DenyCommunityAppealInput,
+  DenyCommunityAppealOutput,
   CommunityContentMutationOutput,
   CommunityModerationState,
   CommunityRemoveCommentInput,
@@ -177,6 +183,10 @@ export const NSID = {
   listBans: 'social.coves.community.listBans',
   listReports: 'social.coves.community.listReports',
   dismissReports: 'social.coves.community.dismissReports',
+  labelCommunityContent: 'social.coves.community.labelContent',
+  retractCommunityContentLabel: 'social.coves.community.retractContentLabel',
+  denyCommunityAppeal: 'social.coves.community.denyAppeal',
+  appealCommunityContentLabel: 'social.coves.community.appealContentLabel',
   listAppeals: 'social.coves.moderation.listAppeals',
   denyAppeal: 'social.coves.moderation.denyAppeal',
   listActions: 'social.coves.moderation.listActions',
@@ -537,6 +547,30 @@ export class CovesClient {
 
   dismissReports(input: DismissReportsInput): Promise<DismissReportsOutput> {
     return this.xrpc.procedure(NSID.dismissReports, input)
+  }
+
+  labelCommunityContent(
+    input: LabelCommunityContentInput,
+  ): Promise<CommunityContentMutationOutput> {
+    return this.xrpc.procedure(NSID.labelCommunityContent, input)
+  }
+
+  retractCommunityContentLabel(
+    input: RetractCommunityContentLabelInput,
+  ): Promise<CommunityContentMutationOutput> {
+    return this.xrpc.procedure(NSID.retractCommunityContentLabel, input)
+  }
+
+  denyCommunityAppeal(
+    input: DenyCommunityAppealInput,
+  ): Promise<DenyCommunityAppealOutput> {
+    return this.xrpc.procedure(NSID.denyCommunityAppeal, input)
+  }
+
+  appealCommunityContentLabel(
+    input: AppealCommunityContentLabelInput,
+  ): Promise<AppealCommunityContentLabelOutput> {
+    return this.xrpc.procedure(NSID.appealCommunityContentLabel, input)
   }
 
   createReport(input: CreateReportInput): Promise<CreateReportOutput> {

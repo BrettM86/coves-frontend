@@ -77,6 +77,44 @@ describe('modlog entry text', () => {
     expect(String(englishValue(key))).not.toContain('{{actor}}')
   })
 
+  it.each([
+    ['label', 'post', "A community's NSFW label on a post took effect again"],
+    [
+      'label',
+      'comment',
+      "A community's NSFW label on a comment took effect again",
+    ],
+    ['label', 'other', "A community's NSFW label on content took effect again"],
+    [
+      'retract-label',
+      'post',
+      "A community's NSFW label on a post stopped applying",
+    ],
+    [
+      'retract-label',
+      'comment',
+      "A community's NSFW label on a comment stopped applying",
+    ],
+    [
+      'retract-label',
+      'other',
+      "A community's NSFW label on content stopped applying",
+    ],
+  ] as const)(
+    'B5: a system %s on a %s (reasonSubjectMoved) reads as the mark moving',
+    (action, kind, text) => {
+      expect(
+        englishValue(
+          modlogVerbTextKey(
+            action,
+            kind,
+            'social.coves.moderation.defs#reasonSubjectMoved',
+          ),
+        ),
+      ).toBe(text)
+    },
+  )
+
   it('reasonSubjectMoved has its own reason text', () => {
     expect(
       englishValue(

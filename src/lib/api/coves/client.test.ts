@@ -23,6 +23,10 @@ import type {
   ListReportsOutput,
   DismissReportsInput,
   DismissReportsOutput,
+  RetractCommunityContentLabelInput,
+  LabelCommunityContentInput,
+  DenyCommunityAppealInput,
+  DenyCommunityAppealOutput,
   CommunityModerationState,
   CommunityRemoveCommentInput,
   CommunityRemovePostInput,
@@ -1356,6 +1360,41 @@ describe('Community moderation methods', () => {
     idempotencyKey: 'dismiss-key-1',
   }
   const dismissed: DismissReportsOutput = { dismissedCount: 2 }
+  const retractLabelInput: RetractCommunityContentLabelInput = {
+    subject: commentUri,
+    labelValue: 'nsfw',
+    expectedVersion: 7,
+    idempotencyKey: 'retract-key-1',
+  }
+  const labelRetracted: CommunityContentMutationOutput = {
+    uri: 'at://did:plc:community/social.coves.community.contentLabel/l1' as AtUri,
+    version: 8,
+    actionId: 'action-3',
+    alreadyApplied: false,
+  }
+  const labelInput: LabelCommunityContentInput = {
+    subject: commentUri,
+    cid: 'bafyreicommentcid' as CID,
+    labelValue: 'nsfw',
+    expectedVersion: 7,
+    idempotencyKey: 'label-key-1',
+  }
+  const labelApplied: CommunityContentMutationOutput = {
+    uri: 'at://did:plc:community/social.coves.community.contentLabel/l2' as AtUri,
+    version: 8,
+    actionId: 'action-4',
+    alreadyApplied: false,
+  }
+  const denyAppealInput: DenyCommunityAppealInput = {
+    appealId: '42',
+    idempotencyKey: 'deny-key-1',
+  }
+  const appealDenied: DenyCommunityAppealOutput = {
+    appealId: '42',
+    status: 'resolved',
+    outcome: 'denied',
+    resolvedAt: '2026-12-01T12:00:00.000Z',
+  }
 
   it.each([
     {
@@ -1526,6 +1565,42 @@ describe('Community moderation methods', () => {
       },
       response: dismissed,
       call: (c: CovesClient) => c.dismissReports(dismissInput),
+    },
+    {
+      method: 'retractCommunityContentLabel',
+      transport: 'procedure',
+      nsid: 'social.coves.community.retractContentLabel',
+      argument: {
+        subject: commentUri,
+        labelValue: 'nsfw',
+        expectedVersion: 7,
+        idempotencyKey: 'retract-key-1',
+      },
+      response: labelRetracted,
+      call: (c: CovesClient) =>
+        c.retractCommunityContentLabel(retractLabelInput),
+    },
+    {
+      method: 'labelCommunityContent',
+      transport: 'procedure',
+      nsid: 'social.coves.community.labelContent',
+      argument: {
+        subject: commentUri,
+        cid: 'bafyreicommentcid',
+        labelValue: 'nsfw',
+        expectedVersion: 7,
+        idempotencyKey: 'label-key-1',
+      },
+      response: labelApplied,
+      call: (c: CovesClient) => c.labelCommunityContent(labelInput),
+    },
+    {
+      method: 'denyCommunityAppeal',
+      transport: 'procedure',
+      nsid: 'social.coves.community.denyAppeal',
+      argument: { appealId: '42', idempotencyKey: 'deny-key-1' },
+      response: appealDenied,
+      call: (c: CovesClient) => c.denyCommunityAppeal(denyAppealInput),
     },
   ])(
     'B1: $method calls $transport $nsid and returns the response unchanged',

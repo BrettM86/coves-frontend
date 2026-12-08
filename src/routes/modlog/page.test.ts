@@ -202,6 +202,21 @@ describe('modlog loader', () => {
     })
   })
 
+  it.each([
+    {
+      path: '/modlog?community=gaming&action=label',
+      expected: { limit: 50, community: 'gaming', action: 'label' },
+    },
+    { path: '/modlog?action=label', expected: { limit: 50 } },
+  ])(
+    'B2: $path requests listActions with a label action only alongside a community',
+    async ({ path, expected }) => {
+      await load(makeArgs(path))
+
+      expect(mockCovesMethods.listActions).toHaveBeenCalledWith(expected)
+    },
+  )
+
   it('C14-B6: retries an invalid cursor without it and returns the replacement page with a notice', async () => {
     const secondPage: ListActionsOutput = {
       actions: [
@@ -845,7 +860,7 @@ describe('modlog loader', () => {
       })
     })
 
-    it('L5: denied admin view drops admin-only filters and cursor on public fallback', async () => {
+    it('L5: denied admin view drops private filters and cursor but keeps a community label action on public fallback', async () => {
       mockCovesMethods.getViewerAuthority.mockResolvedValue({
         instanceAdmin: false,
       })
@@ -860,6 +875,7 @@ describe('modlog loader', () => {
       expect(mockCovesMethods.listAdminActions).not.toHaveBeenCalled()
       expect(mockCovesMethods.listActions).toHaveBeenCalledTimes(1)
       expect(mockCovesMethods.listActions).toHaveBeenCalledWith({
+        action: 'label',
         community: 'gaming',
         limit: 50,
       })

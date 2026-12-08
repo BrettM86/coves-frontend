@@ -191,10 +191,10 @@ describe('AdminActionModal with a comment subject', () => {
     },
     {
       mode: 'retract',
-      title: 'Retract comment NSFW label',
+      title: 'Remove comment NSFW label',
       scope:
         "This server's NSFW label will be retracted from this comment for everyone.",
-      postTitle: 'Retract post NSFW label',
+      postTitle: 'Remove post NSFW label',
       postScope:
         "This server's NSFW label will be retracted from this post for everyone.",
     },

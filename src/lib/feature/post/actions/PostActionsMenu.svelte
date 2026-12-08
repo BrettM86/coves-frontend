@@ -16,16 +16,19 @@
     setCommunityBlocked,
   } from '$lib/feature/community/blocking.svelte'
   import {
+    communityActionKey,
     openAdminAction,
     openAuthorityChoice,
     openCommunityAction,
     report,
   } from '$lib/feature/moderation/moderation.svelte'
   import type { AdminActionStrongSubject } from '$lib/feature/moderation/admin-action'
+  import { markCommunityNsfw } from '$lib/feature/moderation/community-label-mark'
   import type {
     AdminActionRequest,
-    CommunityActionRequest,
     CommunityBanRequest,
+    CommunityContentRequest,
+    CommunityLabelRequest,
     CommunitySettledOutcome,
     LabelSettledOutcome,
     RemovalSettledOutcome,
@@ -83,8 +86,16 @@
   let canBanAuthor = $derived(
     post.viewer?.communityModeration?.includes('ban-author') ?? false,
   )
-  // Remove listed by both authorities is one item that asks which to act as.
+  let canCommunityLabel = $derived(
+    post.viewer?.communityModeration?.includes('label') ?? false,
+  )
+  let canCommunityRetractLabel = $derived(
+    post.viewer?.communityModeration?.includes('retract-label') ?? false,
+  )
+  // An action listed by both authorities is one item that asks which to act as.
   let chooseRemove = $derived(canRemove && canCommunityRemove)
+  let chooseLabel = $derived(canLabel && canCommunityLabel)
+  let chooseRetract = $derived(canRetractLabel && canCommunityRetractLabel)
 
   function crosspostSource(): string {
     return new URL(postLink(post), page.url.origin).toString()
@@ -213,7 +224,10 @@
     }
   }
 
-  function labelPost(): void {
+  function adminLabelRequest(): Extract<
+    AdminActionRequest<PostRefreshResult>,
+    { mode: 'label' }
+  > {
     const target = post
     // The modal may re-read the post (ContentChanged) before the label lands;
     // a later failed re-read must keep that edited post, not the clicked one.
@@ -265,17 +279,20 @@
         content: $t(`moderation.adminAction.label.post.${message}`),
       })
     }
-    openAdminAction<PostRefreshResult>({
+    return {
       mode: 'label',
       subject: { kind: 'post', uri: target.uri, cid: target.cid },
       refresh: createPostRefresh(coves()),
       subjectOf: postSubjectOf,
       onRefreshed,
       onSettled,
-    })
+    }
   }
 
-  function retractPostLabel(): void {
+  function adminRetractRequest(): Extract<
+    AdminActionRequest<PostRefreshResult>,
+    { mode: 'retract' }
+  > {
     const target = post
     // A recovery read can replace the clicked post before a final refresh fails.
     let current = target
@@ -326,7 +343,7 @@
         content: $t(`moderation.adminAction.retract.post.${message}`),
       })
     }
-    openAdminAction<PostRefreshResult>({
+    return {
       mode: 'retract',
       subject: { kind: 'post', uri: target.uri, cid: target.cid },
       refresh: createPostRefresh(coves()),
@@ -334,13 +351,14 @@
         postSubjectOf(item) ?? { kind: 'post', uri: target.uri },
       onRefreshed,
       onSettled,
-    })
+    }
   }
 
-  function communityRequest(
-    mode: 'remove' | 'restore',
-  ): CommunityActionRequest<PostRefreshResult> {
+  function communityRequest<
+    Mode extends 'remove' | 'restore' | 'retract-label',
+  >(mode: Mode): CommunityContentRequest<PostRefreshResult, Mode> {
     const target = post
+    const key = communityActionKey(mode)
     const onRefreshed = createOnRefreshed(target)
     const onSettled = (
       outcome: CommunitySettledOutcome<PostRefreshResult>,
@@ -368,7 +386,7 @@
         }
         toast({
           type: 'warning',
-          content: $t(`moderation.communityAction.${mode}.post.refreshFailed`),
+          content: $t(`moderation.communityAction.${key}.post.refreshFailed`),
         })
         return
       }
@@ -389,7 +407,7 @@
           : {
               type: 'success',
               content: $t(
-                `moderation.communityAction.remove.post.${outcome.code === 'Applied' ? 'applied' : 'alreadyApplied'}`,
+                `moderation.communityAction.${key}.post.${outcome.code === 'Applied' ? 'applied' : 'alreadyApplied'}`,
               ),
             },
       )
@@ -398,6 +416,72 @@
       authority: 'community',
       mode,
       subject: { kind: 'post', uri: target.uri },
+      refresh: createPostRefresh(coves()),
+      onRefreshed,
+      onSettled,
+    }
+  }
+
+  function communityLabelRequest(): Omit<
+    CommunityLabelRequest<PostRefreshResult>,
+    'submission' | 'outcome'
+  > {
+    const target = post
+    // The dialog may re-read the post (ContentChanged) before the mark lands;
+    // a later failed re-read must keep that edited post, not the clicked one.
+    let current = target
+    const writeRefreshed = createOnRefreshed(target)
+    const onRefreshed = (item: PostRefreshResult): void => {
+      if (item.kind === 'live' && item.post.uri === target.uri) {
+        current = item.post
+      }
+      writeRefreshed(item)
+    }
+    const onSettled = (
+      outcome: CommunitySettledOutcome<PostRefreshResult>,
+    ): void => {
+      // Feeds serve this post and its labels from their cache; drop it so a
+      // revisit shows the mark.
+      feeds.clear()
+      if (outcome.code === 'AppliedRefreshFailed') {
+        // Until a re-read, neither authority's tokens are known to apply.
+        onPostRefreshed?.(target.uri, {
+          ...current,
+          viewer: {
+            saved: current.viewer?.saved ?? false,
+            ...current.viewer,
+            moderation: [],
+            communityModeration: [],
+          },
+        })
+        toast({
+          type: 'warning',
+          content: $t('moderation.communityAction.label.post.refreshFailed'),
+        })
+        return
+      }
+      onRefreshed(outcome.item)
+      toast({
+        type: 'success',
+        content: $t(
+          `moderation.communityAction.label.post.${outcome.code === 'Applied' ? 'applied' : 'alreadyApplied'}`,
+        ),
+      })
+    }
+    return {
+      authority: 'community',
+      mode: 'label',
+      subject: { kind: 'post', uri: target.uri, cid: target.cid },
+      subjectOf: (item) =>
+        item.kind === 'live'
+          ? { kind: 'post', uri: item.post.uri, cid: item.post.cid }
+          : undefined,
+      textOf: (item) =>
+        item.kind === 'live'
+          ? [item.post.record?.title, item.post.record?.content]
+              .filter(Boolean)
+              .join('\n\n')
+          : undefined,
       refresh: createPostRefresh(coves()),
       onRefreshed,
       onSettled,
@@ -462,6 +546,24 @@
       community: post.community.did,
       admin: adminRemoveRequest(),
       communityAction: communityRequest('remove'),
+    })
+  }
+
+  function chooseLabelAuthority(): void {
+    openAuthorityChoice<PostRefreshResult>({
+      authority: 'choice',
+      community: post.community.did,
+      admin: adminLabelRequest(),
+      communityAction: communityLabelRequest(),
+    })
+  }
+
+  function chooseRetractAuthority(): void {
+    openAuthorityChoice<PostRefreshResult>({
+      authority: 'choice',
+      community: post.community.did,
+      admin: adminRetractRequest(),
+      communityAction: communityRequest('retract-label'),
     })
   }
 
@@ -541,25 +643,43 @@
       {$t('post.actions.more.delete')}
     </MenuButton>
   {/if}
-  {#if chooseRemove}
+  {#if chooseRemove || chooseLabel || chooseRetract}
     <MenuDivider>{$t('moderation.menuSection.moderation')}</MenuDivider>
-    <MenuButton
-      onclick={chooseRemoveAuthority}
-      color="danger-subtle"
-      icon={Trash2}
-    >
-      {$t('moderation.communityAction.remove.menu')}
-    </MenuButton>
-  {/if}
-  {#if (canRemove && !chooseRemove) || canLabel || canRetractLabel}
-    <MenuDivider>{$t('moderation.menuSection.admin')}</MenuDivider>
-    {#if canLabel}
-      <MenuButton onclick={labelPost} icon={Tag}>
+    {#if chooseLabel}
+      <MenuButton onclick={chooseLabelAuthority} icon={Tag}>
         {$t('moderation.adminAction.label.menu')}
       </MenuButton>
     {/if}
-    {#if canRetractLabel}
-      <MenuButton onclick={retractPostLabel} icon={Tag}>
+    {#if chooseRetract}
+      <MenuButton onclick={chooseRetractAuthority} icon={Tag}>
+        {$t('moderation.adminAction.retract.menu')}
+      </MenuButton>
+    {/if}
+    {#if chooseRemove}
+      <MenuButton
+        onclick={chooseRemoveAuthority}
+        color="danger-subtle"
+        icon={Trash2}
+      >
+        {$t('moderation.communityAction.remove.menu')}
+      </MenuButton>
+    {/if}
+  {/if}
+  {#if (canRemove && !chooseRemove) || (canLabel && !chooseLabel) || (canRetractLabel && !chooseRetract)}
+    <MenuDivider>{$t('moderation.menuSection.admin')}</MenuDivider>
+    {#if canLabel && !chooseLabel}
+      <MenuButton
+        onclick={() => openAdminAction(adminLabelRequest())}
+        icon={Tag}
+      >
+        {$t('moderation.adminAction.label.menu')}
+      </MenuButton>
+    {/if}
+    {#if canRetractLabel && !chooseRetract}
+      <MenuButton
+        onclick={() => openAdminAction(adminRetractRequest())}
+        icon={Tag}
+      >
         {$t('moderation.adminAction.retract.menu')}
       </MenuButton>
     {/if}
@@ -573,8 +693,24 @@
       </MenuButton>
     {/if}
   {/if}
-  {#if (canCommunityRemove && !chooseRemove) || canCommunityRestore || canBanAuthor}
+  {#if (canCommunityRemove && !chooseRemove) || canCommunityRestore || (canCommunityLabel && !chooseLabel) || (canCommunityRetractLabel && !chooseRetract) || canBanAuthor}
     <MenuDivider>{$t('moderation.menuSection.community')}</MenuDivider>
+    {#if canCommunityLabel && !chooseLabel}
+      <MenuButton
+        onclick={() => markCommunityNsfw(communityLabelRequest())}
+        icon={Tag}
+      >
+        {$t('moderation.communityAction.label.menu')}
+      </MenuButton>
+    {/if}
+    {#if canCommunityRetractLabel && !chooseRetract}
+      <MenuButton
+        onclick={() => openCommunityAction(communityRequest('retract-label'))}
+        icon={Tag}
+      >
+        {$t('moderation.communityAction.retractLabel.menu')}
+      </MenuButton>
+    {/if}
     {#if canCommunityRemove && !chooseRemove}
       <MenuButton
         onclick={() => openCommunityAction(communityRequest('remove'))}

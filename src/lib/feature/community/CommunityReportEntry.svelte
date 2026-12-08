@@ -18,14 +18,13 @@
     openCommunityAction,
     type CommunitySettledOutcome,
   } from '$lib/feature/moderation/moderation.svelte'
-  import { commentLink, postLink } from '$lib/feature/post/helpers'
   import {
     createPostRefresh,
     type PostRefreshResult,
   } from '$lib/feature/post/post-refresh'
-  import { userLabel } from '$lib/feature/user/helpers'
   import { Button, toast } from '$lib/ui/kit'
   import { formatRelativeDate } from '$lib/ui/util/RelativeDate.svelte'
+  import CommunityReportSubject from './CommunityReportSubject.svelte'
 
   interface Props {
     entry: ReportQueueEntry
@@ -37,50 +36,6 @@
   let { entry, community, onsettled }: Props = $props()
 
   const knownReasons = ['doxing', 'harassment', 'other', 'spam']
-  // The states each subject type names; anything else cannot be shown.
-  const knownStates: Record<string, string[]> = {
-    post: ['blocked', 'removed', 'moderated', 'notFound'],
-    comment: ['blocked'],
-  }
-
-  let preview = $derived.by(() => {
-    const { post, comment } = entry
-    if (post) {
-      return {
-        href: postLink(post),
-        text:
-          post.record?.title?.trim() ||
-          post.record?.content?.trim() ||
-          $t('community.reports.noText.post'),
-        author: userLabel(post.author),
-      }
-    }
-    // A deleted comment serves no record to preview.
-    if (comment && !comment.isDeleted) {
-      return {
-        // A comment view names no community; it is the layout's.
-        href: commentLink(
-          { uri: comment.post.uri, community },
-          comment.uri,
-          comment.author,
-        ),
-        text:
-          comment.record?.content?.trim() ||
-          $t('community.reports.noText.comment'),
-        author: comment.author ? userLabel(comment.author) : undefined,
-      }
-    }
-    return undefined
-  })
-
-  let unavailableKey = $derived.by(() => {
-    const state =
-      entry.subjectType === 'comment' ? entry.commentState : entry.postState
-    return state && knownStates[entry.subjectType]?.includes(state)
-      ? `community.reports.states.${state}`
-      : 'community.reports.states.unknown'
-  })
-
   let reasonLabels = $derived([
     ...new Set(
       entry.reasons.map((reason) =>
@@ -204,24 +159,7 @@
 </script>
 
 <li class="flex flex-col gap-2 px-4 py-3">
-  {#if preview}
-    <a href={preview.href} class="group flex min-w-0 flex-col gap-0.5">
-      <span
-        class="line-clamp-2 break-words font-medium text-slate-900 group-hover:underline dark:text-zinc-100"
-      >
-        {preview.text}
-      </span>
-      {#if preview.author}
-        <span class="truncate text-xs text-slate-600 dark:text-zinc-400">
-          {preview.author}
-        </span>
-      {/if}
-    </a>
-  {:else}
-    <p class="text-sm italic text-slate-600 dark:text-zinc-400">
-      {$t(unavailableKey)}
-    </p>
-  {/if}
+  <CommunityReportSubject {entry} {community} />
   <div class="flex flex-wrap items-center gap-1.5 text-xs">
     {#each reasonLabels as label (label)}
       <span

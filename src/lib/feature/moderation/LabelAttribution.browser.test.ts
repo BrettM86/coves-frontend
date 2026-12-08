@@ -12,12 +12,15 @@ import type { CovesClient } from '$lib/api/coves/client'
 import type {
   AtUri,
   CID,
+  CommunityRef,
+  CommunityViewDetailed,
   ModerationContentLabel,
   ModerationView,
 } from '$lib/api/coves/types'
 import type { DID } from '$lib/types/atproto'
 import english from '$lib/app/state/i18n/en.json'
 import { XrpcError } from '$lib/api/coves/xrpc'
+import { reactiveProps } from './fixtures/reactive-props.svelte'
 
 vi.mock('$app/environment', () => ({
   browser: true,
@@ -25,7 +28,9 @@ vi.mock('$app/environment', () => ({
   dev: true,
   version: 'test',
 }))
-vi.mock('$env/dynamic/public', () => ({ env: {} }))
+vi.mock('$env/dynamic/public', () => ({
+  env: { PUBLIC_INSTANCE_DOMAIN: 'coves.test' },
+}))
 const state = vi.hoisted(() => ({ openModals: [] as string[] }))
 vi.mock('$app/state', () => ({
   page: { state, url: new URL('http://localhost/') },
@@ -58,8 +63,12 @@ const profile = vi.hoisted((): ProfileFixture => ({
 }))
 vi.mock('$lib/app/state/auth.svelte', () => ({ profile }))
 const createReport = vi.hoisted(() => vi.fn<CovesClient['createReport']>())
+const getCommunity = vi.hoisted(() => vi.fn<CovesClient['getCommunity']>())
+const appealCommunityContentLabel = vi.hoisted(() =>
+  vi.fn<CovesClient['appealCommunityContentLabel']>(),
+)
 vi.mock('$lib/api/client.svelte', () => ({
-  coves: () => ({ createReport }),
+  coves: () => ({ createReport, getCommunity, appealCommunityContentLabel }),
 }))
 const svelteClientEntry = async (subpath: string): Promise<unknown> => {
   const { createRequire } = await import('node:module')
@@ -99,8 +108,17 @@ function copy(path: string): string {
   return node as string
 }
 
+/** A copy string with its `{{name}}` placeholders filled. */
+function filled(path: string, values: Record<string, string>): string {
+  let text = copy(path)
+  for (const [name, value] of Object.entries(values))
+    text = text.replaceAll(`{{${name}}}`, value)
+  return text
+}
+
 const AUTHOR_LINE = 'Labeled by the author.'
 const INSTANCE_LINE = 'Labeled by Coves moderation.'
+const COMMUNITY_LINE = 'Labeled by community moderators.'
 const LEARN_MORE = 'Learn more'
 
 // ---------------------------------------------------------------------------
@@ -120,34 +138,80 @@ const instanceLabel: ModerationContentLabel = {
     { authorityDid: 'did:web:coves.test' as DID, scope: { kind: 'instance' } },
   ],
 }
-const communityLabel: ModerationContentLabel = {
-  value: 'nsfw',
-  sources: [
-    {
-      authorityDid: 'did:plc:community' as DID,
-      scope: { kind: 'community', communityDid: 'did:plc:community' as DID },
-    },
-  ],
+
+/** A community-source nsfw label; no `communityDid` when it is omitted. */
+function communitySourceLabel(communityDid?: string): ModerationContentLabel {
+  return {
+    value: 'nsfw',
+    sources: [
+      {
+        authorityDid: (communityDid ?? 'did:plc:community') as DID,
+        scope: communityDid
+          ? { kind: 'community', communityDid: communityDid as DID }
+          : { kind: 'community' },
+      },
+    ],
+  }
+}
+
+const communityLabel = communitySourceLabel('did:plc:community')
+/** Restricted-subject projections omit `scope.communityDid`. */
+const communityLabelWithoutDid = communitySourceLabel()
+
+const localScience: CommunityRef = {
+  did: 'did:plc:community' as DID,
+  name: 'science',
+  origin: 'coves.test',
+}
+const remoteScience: CommunityRef = {
+  did: 'did:plc:community' as DID,
+  name: 'science',
+  origin: 'lemmy.world',
+}
+
+/** A `getCommunity` answer; `origin` is left out when passed undefined. */
+function communityView(fields: {
+  did: string
+  name: string
+  displayName?: string
+  origin?: string
+}): CommunityViewDetailed {
+  return {
+    did: fields.did as DID,
+    name: fields.name,
+    ...(fields.displayName ? { displayName: fields.displayName } : {}),
+    ...(fields.origin ? { origin: fields.origin } : {}),
+    subscriberCount: 0,
+    memberCount: 0,
+    postCount: 0,
+    createdAt: '2026-11-01T00:00:00.000Z',
+    allowExternalDiscovery: true,
+  }
 }
 
 function content(options: {
   self?: boolean
   labels?: ModerationContentLabel[]
+  /** The post's community; comments have none. */
+  community?: CommunityRef
+  authorDid?: string
 }): {
   uri: AtUri
   cid: CID
   author: { did: DID }
   record: { labels?: unknown }
   moderation?: ModerationView
+  community?: CommunityRef
 } {
   return {
     uri: subjectUri,
     cid: subjectCid,
-    author: { did: 'did:plc:author' as DID },
+    author: { did: (options.authorDid ?? 'did:plc:author') as DID },
     record: options.self ? { labels: selfNsfw } : {},
     moderation: options.labels
       ? { state: 'clear', contentLabels: options.labels }
       : undefined,
+    ...(options.community ? { community: options.community } : {}),
   }
 }
 
@@ -203,6 +267,13 @@ beforeEach(async () => {
     },
     reportedBy: 'did:plc:author' as DID,
     createdAt: '2026-11-30T12:00:00.000Z',
+  })
+  getCommunity
+    .mockReset()
+    .mockRejectedValue(new Error('getCommunity was not arranged'))
+  appealCommunityContentLabel.mockReset().mockResolvedValue({
+    appealId: 'appeal-1',
+    createdAt: '2026-12-07T12:00:00.000Z',
   })
   const { shownModal } = await import('$lib/ui/kit/modal/modal')
   shownModal.set(undefined)
@@ -369,18 +440,6 @@ describe('Learn more dialog', () => {
     const dialog = openDialog(line)
     expect(dialog.querySelector('textarea')).toBeNull()
     expect(dialog.textContent).not.toContain(copy('appeal.submit'))
-  })
-
-  it('offers the author no Appeal form when the only nsfw source is a community', () => {
-    mountAttribution(content({ labels: [communityLabel] }))
-    const [learnMore] = learnMoreButtons()
-    expect(learnMore, 'Learn more on the community line').toBeDefined()
-    learnMore?.click()
-    client.flushSync()
-    const dialog = document.body.querySelector<HTMLElement>('[role="dialog"]')
-    expect(dialog, 'label dialog').not.toBeNull()
-    expect(dialog?.querySelector('textarea')).toBeNull()
-    expect(dialog?.textContent).not.toContain(copy('appeal.submit'))
   })
 })
 
@@ -590,5 +649,632 @@ describe('Appeal submission', () => {
     client.flushSync()
     expect(dialog.isConnected).toBe(true)
     expect(document.body.querySelector('[role="dialog"]')).toBe(dialog)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// Community label: naming, hosting and the community appeal
+// ---------------------------------------------------------------------------
+
+function expectNoAppealForm(dialog: HTMLElement) {
+  expect(dialog.querySelector('textarea'), 'no appeal reason field').toBeNull()
+  expect(dialog.textContent).not.toContain(copy('appeal.submit'))
+}
+
+function deferred<T>() {
+  let resolve: (value: T) => void = () => {}
+  const promise = new Promise<T>((settlePromise) => {
+    resolve = settlePromise
+  })
+  return { promise, resolve }
+}
+
+/** The author's post in the local community `science`, marked by it. */
+function localCommunityPost() {
+  return content({ labels: [communityLabel], community: localScience })
+}
+
+describe('community label dialog', () => {
+  it("names the post's community, offers the author Appeal without a community read, and sends the community appeal", async () => {
+    mountAttribution(localCommunityPost())
+    const dialog = openDialog(COMMUNITY_LINE)
+    await settle()
+
+    expect(dialog.textContent).toContain('science')
+    expect(getCommunity).not.toHaveBeenCalled()
+    expect(dialog.textContent).toContain(
+      filled('communityAppeal.explanation.named', { community: 'science' }),
+    )
+    expect(dialog.textContent).toContain(
+      filled('communityAppeal.appealDescription.named', {
+        community: 'science',
+      }),
+    )
+    expect(dialog.textContent).not.toContain('home instance')
+
+    typeReason(dialog, 'It is a landscape photo.')
+    submitButton(dialog).click()
+    await settle()
+
+    expect(appealCommunityContentLabel).toHaveBeenCalledWith({
+      subject: { uri: subjectUri, cid: subjectCid },
+      reason: 'It is a landscape photo.',
+    })
+    expect(createReport).not.toHaveBeenCalled()
+    expect(dialog.textContent).toContain(copy('communityAppeal.submitted'))
+    expect(copy('communityAppeal.submitted')).toContain(
+      "community's moderators",
+    )
+    expect(copy('communityAppeal.submitted')).not.toContain('Coves moderators')
+  })
+
+  it("reads the community of the author's comment from the source's communityDid and names it", async () => {
+    getCommunity.mockReset().mockResolvedValue(
+      communityView({
+        did: 'did:plc:community',
+        name: 'science',
+        displayName: 'Science Club',
+        origin: 'coves.test',
+      }),
+    )
+    mountAttribution(content({ labels: [communityLabel] }))
+    const dialog = openDialog(COMMUNITY_LINE)
+    await settle()
+
+    expect(getCommunity).toHaveBeenCalledWith({
+      community: 'did:plc:community',
+    })
+    expect(dialog.textContent).toContain('Science Club')
+    expect(dialog.textContent).toContain(
+      filled('communityAppeal.explanation.named', {
+        community: 'Science Club',
+      }),
+    )
+  })
+
+  it.each<[string, string, Parameters<typeof content>[0], boolean]>([
+    [
+      'a non-author on a post in a remote community',
+      'did:plc:reader',
+      { labels: [communityLabel], community: remoteScience },
+      false,
+    ],
+    [
+      'the author of a post in a remote community',
+      'did:plc:author',
+      { labels: [communityLabel], community: remoteScience },
+      false,
+    ],
+    [
+      'a non-author on a comment whose community resolves as remote',
+      'did:plc:reader',
+      { labels: [communityLabel] },
+      true,
+    ],
+  ])(
+    'tells %s the community is moderated on its home instance, with no Appeal',
+    async (_case, viewer, options, reads) => {
+      getCommunity.mockReset().mockResolvedValue(
+        communityView({
+          did: 'did:plc:community',
+          name: 'science',
+          origin: 'lemmy.world',
+        }),
+      )
+      signInAs(viewer)
+      mountAttribution(content(options))
+      const dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+
+      expect(dialog.textContent).toContain('science')
+      expect(dialog.textContent).toContain('lemmy.world')
+      expect(dialog.textContent).toContain('home instance')
+      expect(dialog.textContent).toContain(
+        filled('communityAppeal.homeInstance', {
+          community: 'science',
+          origin: 'lemmy.world',
+        }),
+      )
+      expectNoAppealForm(dialog)
+      if (reads)
+        expect(getCommunity).toHaveBeenCalledWith({
+          community: 'did:plc:community',
+        })
+      else expect(getCommunity).not.toHaveBeenCalled()
+    },
+  )
+
+  it("shows the author no Appeal while the comment's community is being read, nor after it resolves as remote", async () => {
+    const read = deferred<CommunityViewDetailed>()
+    getCommunity.mockReset().mockReturnValue(read.promise)
+    mountAttribution(content({ labels: [communityLabel] }))
+    const dialog = openDialog(COMMUNITY_LINE)
+    await settle()
+
+    expect(getCommunity).toHaveBeenCalledWith({
+      community: 'did:plc:community',
+    })
+    expectNoAppealForm(dialog)
+
+    read.resolve(
+      communityView({
+        did: 'did:plc:community',
+        name: 'science',
+        origin: 'lemmy.world',
+      }),
+    )
+    await settle()
+
+    expect(dialog.textContent).toContain('science')
+    expect(dialog.textContent).toContain('home instance')
+    expect(dialog.textContent).toContain(
+      filled('communityAppeal.homeInstance', {
+        community: 'science',
+        origin: 'lemmy.world',
+      }),
+    )
+    expectNoAppealForm(dialog)
+  })
+
+  it('names the community behind the mark, not the post community, when they differ', async () => {
+    getCommunity.mockReset().mockResolvedValue(
+      communityView({
+        did: 'did:plc:remote-b',
+        name: 'linux',
+        origin: 'lemmy.world',
+      }),
+    )
+    mountAttribution(
+      content({
+        labels: [communitySourceLabel('did:plc:remote-b')],
+        community: {
+          did: 'did:plc:local-a' as DID,
+          name: 'gardening',
+          origin: 'coves.test',
+        },
+      }),
+    )
+    const dialog = openDialog(COMMUNITY_LINE)
+    await settle()
+
+    expect(getCommunity).toHaveBeenCalledWith({ community: 'did:plc:remote-b' })
+    expect(dialog.textContent).toContain('linux')
+    expect(dialog.textContent).not.toContain('gardening')
+    expect(dialog.textContent).toContain(
+      filled('communityAppeal.homeInstance', {
+        community: 'linux',
+        origin: 'lemmy.world',
+      }),
+    )
+    expectNoAppealForm(dialog)
+  })
+
+  describe('community reads across reopens', () => {
+    function closeDialog(dialog: HTMLElement) {
+      const close = dialog.querySelector<HTMLButtonElement>(
+        'button[aria-label="Close"]',
+      )
+      expect(close, 'dialog close button').not.toBeNull()
+      close?.click()
+      client.flushSync()
+      expect(document.body.querySelector('[role="dialog"]')).toBeNull()
+    }
+
+    function mountReusable(initial: ReturnType<typeof content>) {
+      const props = reactiveProps({ content: initial })
+      mounted = client.mount(LabelAttribution, {
+        target,
+        props,
+        intro: false,
+      })
+      client.flushSync()
+      return props
+    }
+
+    const linuxRemote = communityView({
+      did: 'did:plc:remote-b',
+      name: 'linux',
+      origin: 'lemmy.world',
+    })
+    const gardeningLocal = communityView({
+      did: 'did:plc:local-c',
+      name: 'gardening',
+      origin: 'coves.test',
+    })
+
+    it('reads and names the new community when the component is reused for content marked by another community', async () => {
+      getCommunity
+        .mockReset()
+        .mockImplementation(({ community }) =>
+          Promise.resolve(
+            community === 'did:plc:remote-b' ? linuxRemote : gardeningLocal,
+          ),
+        )
+      const props = mountReusable(
+        content({ labels: [communitySourceLabel('did:plc:remote-b')] }),
+      )
+      let dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+      expect(dialog.textContent).toContain('linux')
+      expectNoAppealForm(dialog)
+      closeDialog(dialog)
+
+      props.content = content({
+        labels: [communitySourceLabel('did:plc:local-c')],
+      })
+      client.flushSync()
+      dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+
+      expect(getCommunity).toHaveBeenLastCalledWith({
+        community: 'did:plc:local-c',
+      })
+      expect(dialog.textContent).toContain('gardening')
+      expect(dialog.textContent).not.toContain('linux')
+      expect(dialog.textContent).not.toContain('home instance')
+      expect(reasonField(dialog).value).toBe('')
+    })
+
+    it('ignores a late read for the previous community once the dialog shows another', async () => {
+      const lateRead = deferred<CommunityViewDetailed>()
+      getCommunity
+        .mockReset()
+        .mockImplementation(({ community }) =>
+          community === 'did:plc:remote-b'
+            ? lateRead.promise
+            : Promise.resolve(gardeningLocal),
+        )
+      const props = mountReusable(
+        content({ labels: [communitySourceLabel('did:plc:remote-b')] }),
+      )
+      let dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+      closeDialog(dialog)
+
+      props.content = content({
+        labels: [communitySourceLabel('did:plc:local-c')],
+      })
+      client.flushSync()
+      dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+      lateRead.resolve(linuxRemote)
+      await settle()
+
+      expect(dialog.textContent).toContain('gardening')
+      expect(dialog.textContent).not.toContain('linux')
+      expect(reasonField(dialog).value).toBe('')
+    })
+
+    it('reads the community again on reopen after a failed read', async () => {
+      getCommunity
+        .mockReset()
+        .mockRejectedValueOnce(
+          new XrpcError(503, 'ServiceUnavailable', 'try later'),
+        )
+        .mockResolvedValueOnce(
+          communityView({
+            did: 'did:plc:community',
+            name: 'science',
+            origin: 'coves.test',
+          }),
+        )
+      mountAttribution(content({ labels: [communityLabel] }))
+      let dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+      expect(dialog.textContent).toContain(copy('explanation.community'))
+      closeDialog(dialog)
+
+      dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+
+      expect(getCommunity).toHaveBeenCalledTimes(2)
+      expect(dialog.textContent).toContain(
+        filled('communityAppeal.explanation.named', { community: 'science' }),
+      )
+    })
+
+    it('keeps the instance appeal form when a community read started earlier resolves as remote', async () => {
+      const read = deferred<CommunityViewDetailed>()
+      getCommunity.mockReset().mockReturnValue(read.promise)
+      mountAttribution(content({ labels: [instanceLabel, communityLabel] }))
+      closeDialog(openDialog(COMMUNITY_LINE))
+      const dialog = openDialog(INSTANCE_LINE)
+      read.resolve(
+        communityView({
+          did: 'did:plc:community',
+          name: 'science',
+          origin: 'lemmy.world',
+        }),
+      )
+      await settle()
+
+      expect(dialog.textContent).not.toContain('home instance')
+      typeReason(dialog, 'It is a landscape photo.')
+      submitButton(dialog).click()
+      await settle()
+      expect(createReport).toHaveBeenCalledTimes(1)
+      expect(appealCommunityContentLabel).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('unknown hosting', () => {
+    it('says "this community" and offers the author Appeal when the source has no communityDid, without a read', async () => {
+      mountAttribution(content({ labels: [communityLabelWithoutDid] }))
+      const dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+
+      expect(reasonField(dialog).value).toBe('')
+      expect(getCommunity).not.toHaveBeenCalled()
+      expect(dialog.textContent).toContain(copy('explanation.community'))
+      expect(dialog.textContent).toContain(
+        copy('communityAppeal.appealDescription.unnamed'),
+      )
+      expect(dialog.textContent).not.toContain('home instance')
+    })
+
+    it('names a community resolved without an origin and offers the author Appeal', async () => {
+      getCommunity
+        .mockReset()
+        .mockResolvedValue(
+          communityView({ did: 'did:plc:community', name: 'science' }),
+        )
+      mountAttribution(content({ labels: [communityLabel] }))
+      const dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+
+      expect(getCommunity).toHaveBeenCalledWith({
+        community: 'did:plc:community',
+      })
+      expect(dialog.textContent).toContain('science')
+      expect(dialog.textContent).toContain(
+        filled('communityAppeal.explanation.named', { community: 'science' }),
+      )
+      expect(dialog.textContent).not.toContain('home instance')
+      expect(reasonField(dialog).value).toBe('')
+    })
+
+    it('says "this community" and offers the author Appeal when the community read fails', async () => {
+      getCommunity
+        .mockReset()
+        .mockRejectedValue(new XrpcError(500, 'InternalServerError', 'boom'))
+      mountAttribution(content({ labels: [communityLabel] }))
+      const dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+
+      expect(reasonField(dialog).value).toBe('')
+      expect(getCommunity).toHaveBeenCalledWith({
+        community: 'did:plc:community',
+      })
+      expect(dialog.textContent).toContain(copy('explanation.community'))
+      expect(dialog.textContent).toContain(
+        copy('communityAppeal.appealDescription.unnamed'),
+      )
+      expect(dialog.textContent).not.toContain('home instance')
+    })
+  })
+
+  it.each<[string, Parameters<typeof content>[0]]>([
+    [
+      'a local community (the instance removed it)',
+      { labels: [communityLabel], community: localScience },
+    ],
+    ['a community of unknown hosting', { labels: [communityLabelWithoutDid] }],
+  ])(
+    'replaces the form with neutral unavailable-appeal copy on NotAppealable for %s',
+    async (_case, options) => {
+      appealCommunityContentLabel
+        .mockReset()
+        .mockRejectedValue(
+          new XrpcError(400, 'NotAppealable', 'not appealable here'),
+        )
+      mountAttribution(content(options))
+      const dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+      submitButton(dialog).click()
+      await settle()
+
+      expect(appealCommunityContentLabel).toHaveBeenCalledWith({
+        subject: { uri: subjectUri, cid: subjectCid },
+      })
+      expectNoAppealForm(dialog)
+      expect(dialog.textContent).not.toContain('home instance')
+      expect(dialog.textContent).toContain(
+        copy('communityAppeal.errors.NotAppealable'),
+      )
+      expect(copy('communityAppeal.errors.NotAppealable')).not.toContain(
+        'home instance',
+      )
+    },
+  )
+
+  it('keeps the instance line on the same post appealing through createReport', async () => {
+    mountAttribution(
+      content({
+        labels: [instanceLabel, communityLabel],
+        community: localScience,
+      }),
+    )
+    const dialog = openDialog(INSTANCE_LINE)
+    typeReason(dialog, 'It is a landscape photo.')
+    submitButton(dialog).click()
+    await settle()
+
+    expect(createReport).toHaveBeenCalledWith({
+      reasonType: 'com.atproto.moderation.defs#reasonAppeal',
+      subject: {
+        $type: 'com.atproto.repo.strongRef',
+        uri: subjectUri,
+        cid: subjectCid,
+      },
+      reason: 'It is a landscape photo.',
+    })
+    expect(appealCommunityContentLabel).not.toHaveBeenCalled()
+  })
+
+  it.each<[string, string, Parameters<typeof content>[0], boolean]>([
+    [
+      'a local community',
+      'did:plc:reader',
+      { labels: [communityLabel], community: localScience },
+      false,
+    ],
+    [
+      'a community resolved without an origin',
+      'did:plc:reader',
+      { labels: [communityLabel] },
+      true,
+    ],
+  ])(
+    'shows a non-author on %s the named explanation and no Appeal',
+    async (_case, viewer, options, reads) => {
+      getCommunity
+        .mockReset()
+        .mockResolvedValue(
+          communityView({ did: 'did:plc:community', name: 'science' }),
+        )
+      signInAs(viewer)
+      mountAttribution(content(options))
+      const dialog = openDialog(COMMUNITY_LINE)
+      await settle()
+
+      expect(dialog.textContent).toContain('science')
+      expect(dialog.textContent).toContain(
+        filled('communityAppeal.explanation.named', { community: 'science' }),
+      )
+      expectNoAppealForm(dialog)
+      if (reads)
+        expect(getCommunity).toHaveBeenCalledWith({
+          community: 'did:plc:community',
+        })
+    },
+  )
+
+  it('shows a non-author on an unnamed community mark the explanation and no Appeal', async () => {
+    signInAs('did:plc:reader')
+    mountAttribution(content({ labels: [communityLabelWithoutDid] }))
+    const dialog = openDialog(COMMUNITY_LINE)
+    await settle()
+
+    expect(dialog.textContent).toContain(copy('explanation.community'))
+    expectNoAppealForm(dialog)
+  })
+})
+
+describe('Community appeal submission', () => {
+  const grapheme = 'é'
+
+  it.each<[string, XrpcError, string]>([
+    [
+      'AppealAlreadyOpen',
+      new XrpcError(400, 'AppealAlreadyOpen', 'open'),
+      'appeal.errors.AppealAlreadyOpen',
+    ],
+    [
+      'AlreadyAppealed',
+      new XrpcError(400, 'AlreadyAppealed', 'appealed'),
+      'appeal.errors.AlreadyAppealed',
+    ],
+    [
+      'SubjectChanged',
+      new XrpcError(400, 'SubjectChanged', 'changed'),
+      'appeal.errors.SubjectChanged',
+    ],
+    [
+      'RateLimitExceeded',
+      new XrpcError(429, 'RateLimitExceeded', 'slow down'),
+      'appeal.errors.RateLimitExceeded',
+    ],
+    [
+      'a bare 429',
+      new XrpcError(429, 'UnknownError', 'XRPC request failed with status 429'),
+      'appeal.errors.RateLimitExceeded',
+    ],
+    [
+      'NoActiveLabel',
+      new XrpcError(400, 'NoActiveLabel', 'none'),
+      'communityAppeal.errors.NoActiveLabel',
+    ],
+    [
+      'NotSubjectAuthor',
+      new XrpcError(403, 'NotSubjectAuthor', 'not yours'),
+      'communityAppeal.errors.NotSubjectAuthor',
+    ],
+    [
+      'InvalidRequest',
+      new XrpcError(400, 'InvalidRequest', 'not indexed'),
+      'appeal.errors.generic',
+    ],
+  ])('shows the message for %s', async (code, error, key) => {
+    appealCommunityContentLabel.mockReset().mockRejectedValue(error)
+    mountAttribution(localCommunityPost())
+    const dialog = openDialog(COMMUNITY_LINE)
+    await settle()
+    submitButton(dialog).click()
+    await settle()
+
+    expect(appealCommunityContentLabel).toHaveBeenCalledWith({
+      subject: { uri: subjectUri, cid: subjectCid },
+    })
+    expect(dialog.textContent).toContain(copy(key))
+    if (key !== 'appeal.errors.generic')
+      expect(
+        dialog.textContent,
+        `${code} has its own message, not the generic one`,
+      ).not.toContain(copy('appeal.errors.generic'))
+    expect(dialog.textContent).not.toContain(copy('communityAppeal.submitted'))
+  })
+
+  it('asks the author to sign in again when the session expired, keeping the typed reason', async () => {
+    appealCommunityContentLabel.mockReset().mockImplementation(() => {
+      profile.sessionExpired = true
+      signOut()
+      return Promise.reject(new XrpcError(401, 'AuthRequired', 'expired'))
+    })
+    mountAttribution(localCommunityPost())
+    const dialog = openDialog(COMMUNITY_LINE)
+    await settle()
+    typeReason(dialog, 'It is a landscape photo.')
+    submitButton(dialog).click()
+    await settle()
+
+    expect(appealCommunityContentLabel).toHaveBeenCalledWith({
+      subject: { uri: subjectUri, cid: subjectCid },
+      reason: 'It is a landscape photo.',
+    })
+    expect(dialog.textContent).toContain(copy('appeal.errors.sessionExpired'))
+    expect(dialog.textContent).not.toContain(copy('appeal.errors.generic'))
+    expect(dialog.querySelector('textarea')?.value).toBe(
+      'It is a landscape photo.',
+    )
+  })
+
+  it('sends a reason of exactly 2000 graphemes', async () => {
+    mountAttribution(localCommunityPost())
+    const dialog = openDialog(COMMUNITY_LINE)
+    await settle()
+    typeReason(dialog, grapheme.repeat(2000))
+    submitButton(dialog).click()
+    await settle()
+
+    expect(appealCommunityContentLabel).toHaveBeenCalledWith({
+      subject: { uri: subjectUri, cid: subjectCid },
+      reason: grapheme.repeat(2000),
+    })
+  })
+
+  it.each<[string, string]>([
+    ['2001 graphemes', grapheme.repeat(2001)],
+    ['over 20,000 UTF-8 bytes under 2000 graphemes', '👨‍👩‍👧‍👦'.repeat(801)],
+  ])('refuses a reason of %s and sends nothing', async (_case, reason) => {
+    mountAttribution(localCommunityPost())
+    const dialog = openDialog(COMMUNITY_LINE)
+    await settle()
+    typeReason(dialog, reason)
+    submitButton(dialog).click()
+    await settle()
+
+    expect(dialog.textContent).toContain(copy('appeal.errors.reasonTooLong'))
+    expect(appealCommunityContentLabel).not.toHaveBeenCalled()
+    expect(createReport).not.toHaveBeenCalled()
   })
 })

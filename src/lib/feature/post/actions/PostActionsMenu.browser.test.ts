@@ -414,7 +414,7 @@ describe('post menu sections', () => {
         ['Crosspost'],
         ['Block account', 'Block community'],
         ['Report post'],
-        ['Retract NSFW label'],
+        ['Remove NSFW label'],
       ],
       danger: [],
     },

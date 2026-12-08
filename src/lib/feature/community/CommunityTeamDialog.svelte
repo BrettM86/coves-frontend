@@ -130,6 +130,10 @@
     InviteeHasRole: 'community.team.errors.inviteeHasRole.offer',
     InviteeNotModerator: 'community.team.errors.inviteeNotModerator',
     InviteeBanned: 'community.team.errors.inviteeBanned',
+    // Answers of the label procedure alone; this dialog never receives them.
+    ContentChanged: 'moderation.adminAction.errors.actionFailed',
+    ContentChangedRefreshFailed: 'moderation.adminAction.errors.actionFailed',
+    SubjectRemoved: 'moderation.adminAction.errors.actionFailed',
   }
 
   let errorCode = $state<OpenCode | undefined>()

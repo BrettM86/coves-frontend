@@ -24,6 +24,10 @@
      * SubjectChanged answer links there instead of asking for a reload.
      */
     currentVersionHref?: string
+    /** The community behind a community label, when it is known. */
+    communityName?: string
+    /** The community's home instance, given only when it is hosted elsewhere. */
+    communityHomeInstance?: string
   }
 
   let {
@@ -31,6 +35,8 @@
     origin,
     subject,
     currentVersionHref,
+    communityName,
+    communityHomeInstance,
   }: Props = $props()
 
   const MAX_APPEAL_REASON_GRAPHEMES = 2000
@@ -45,15 +51,25 @@
     'NotSubjectAuthor',
     'InvalidRequest',
   ]
+  // Community appeal errors with community copy; InvalidRequest is generic.
+  const COMMUNITY_APPEAL_ERRORS = ['NoActiveLabel', 'NotSubjectAuthor']
 
   let reason = $state('')
   let errorKey = $state<string>()
   let submitting = $state(false)
   let submitted = $state(false)
+  // NotAppealable: the community is not hosted here or was removed.
+  let notAppealable = $state(false)
+  let community = $derived(origin === 'community')
 
   function appealErrorKey(error: unknown): string {
     if (error instanceof XrpcError) {
-      if (APPEAL_ERRORS.includes(error.errorName))
+      if (community && COMMUNITY_APPEAL_ERRORS.includes(error.errorName))
+        return `moderation.labelAttribution.communityAppeal.errors.${error.errorName}`
+      if (
+        APPEAL_ERRORS.includes(error.errorName) &&
+        !(community && error.errorName === 'InvalidRequest')
+      )
         return `moderation.labelAttribution.appeal.errors.${error.errorName}`
       // The rate limiter can answer 429 without an XRPC error body.
       if (error.status === 429)
@@ -87,18 +103,31 @@
     errorKey = undefined
     submitting = true
     try {
-      await coves().createReport({
-        reasonType: 'com.atproto.moderation.defs#reasonAppeal',
-        subject: {
-          $type: 'com.atproto.repo.strongRef',
-          uri: appealed.uri,
-          cid: appealed.cid,
-        },
-        ...(trimmed ? { reason: trimmed } : {}),
-      })
+      const reasonField = trimmed ? { reason: trimmed } : {}
+      if (community)
+        await coves().appealCommunityContentLabel({
+          subject: { uri: appealed.uri, cid: appealed.cid },
+          ...reasonField,
+        })
+      else
+        await coves().createReport({
+          reasonType: 'com.atproto.moderation.defs#reasonAppeal',
+          subject: {
+            $type: 'com.atproto.repo.strongRef',
+            uri: appealed.uri,
+            cid: appealed.cid,
+          },
+          ...reasonField,
+        })
       submitted = true
     } catch (error) {
-      errorKey = appealErrorKey(error)
+      if (
+        community &&
+        error instanceof XrpcError &&
+        error.errorName === 'NotAppealable'
+      )
+        notAppealable = true
+      else errorKey = appealErrorKey(error)
     } finally {
       submitting = false
     }
@@ -113,13 +142,35 @@
 >
   <div class="flex flex-col gap-4">
     <p class="text-sm text-slate-600 dark:text-zinc-400">
-      {$t(`moderation.labelAttribution.explanation.${origin}`)}
+      {community && communityName
+        ? $t('moderation.labelAttribution.communityAppeal.explanation.named', {
+            community: communityName,
+          })
+        : $t(`moderation.labelAttribution.explanation.${origin}`)}
     </p>
+    {#if community && communityName && communityHomeInstance}
+      <p class="text-sm text-slate-600 dark:text-zinc-400">
+        {$t('moderation.labelAttribution.communityAppeal.homeInstance', {
+          community: communityName,
+          origin: communityHomeInstance,
+        })}
+      </p>
+    {/if}
     {#if subject}
       {@const appealed = subject}
       {#if submitted}
         <p class="text-sm text-slate-900 dark:text-zinc-100" role="status">
-          {$t('moderation.labelAttribution.appeal.submitted')}
+          {$t(
+            community
+              ? 'moderation.labelAttribution.communityAppeal.submitted'
+              : 'moderation.labelAttribution.appeal.submitted',
+          )}
+        </p>
+      {:else if notAppealable}
+        <p class="text-sm text-slate-900 dark:text-zinc-100" role="status">
+          {$t(
+            'moderation.labelAttribution.communityAppeal.errors.NotAppealable',
+          )}
         </p>
       {:else}
         <div class="flex flex-col gap-2">
@@ -127,7 +178,18 @@
             {$t('moderation.labelAttribution.appeal.heading')}
           </h2>
           <p class="text-sm text-slate-600 dark:text-zinc-400">
-            {$t('moderation.labelAttribution.appeal.description')}
+            {#if !community}
+              {$t('moderation.labelAttribution.appeal.description')}
+            {:else if communityName}
+              {$t(
+                'moderation.labelAttribution.communityAppeal.appealDescription.named',
+                { community: communityName },
+              )}
+            {:else}
+              {$t(
+                'moderation.labelAttribution.communityAppeal.appealDescription.unnamed',
+              )}
+            {/if}
           </p>
           <TextArea
             label={$t('moderation.labelAttribution.appeal.reason')}

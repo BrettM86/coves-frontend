@@ -1,7 +1,6 @@
 <script lang="ts">
   import { coves } from '$lib/api/client.svelte'
   import type {
-    AtUri,
     CommunityViewDetailed,
     ReportQueueEntry,
   } from '$lib/api/coves/types'
@@ -12,6 +11,7 @@
   import { isExpiredSessionError } from '$lib/app/util/session-expired-error'
   import { Button, Spinner, toast } from '$lib/ui/kit'
   import { onMount } from 'svelte'
+  import CommunityAppealEntry from './CommunityAppealEntry.svelte'
   import CommunityReportEntry from './CommunityReportEntry.svelte'
 
   interface Props {
@@ -22,6 +22,19 @@
 
   type ListState =
     'loading' | 'ready' | 'forbidden' | 'unavailable' | 'sessionExpired'
+
+  // A report and an appeal on one subject are separate entries; an entry with
+  // no entryType predates appeals and is a report.
+  function entryKey(entry: ReportQueueEntry): string {
+    return `${entry.entryType ?? 'report'} ${entry.subject}`
+  }
+
+  // Entry types this client does not know, and appeals without their appeal
+  // view, cannot be decided here.
+  function isShown(entry: ReportQueueEntry): boolean {
+    const type = entry.entryType ?? 'report'
+    return type === 'report' || (type === 'appeal' && Boolean(entry.appeal))
+  }
 
   let entries = $state<ReportQueueEntry[]>([])
   let cursor = $state<string | undefined>()
@@ -41,14 +54,15 @@
         ...(after === undefined ? {} : { cursor: after }),
       })
       if (current !== generation) return
+      const reports = page.reports.filter(isShown)
       if (after === undefined) {
-        entries = page.reports
+        entries = reports
       } else {
         // An entry dropped or kept here may come back on a later page.
-        const shown = new Set(entries.map((entry) => entry.subject))
+        const shown = new Set(entries.map(entryKey))
         entries = [
           ...entries,
-          ...page.reports.filter((entry) => !shown.has(entry.subject)),
+          ...reports.filter((entry) => !shown.has(entryKey(entry))),
         ]
       }
       cursor = page.cursor
@@ -87,8 +101,8 @@
     }
   }
 
-  function drop(subject: AtUri): void {
-    entries = entries.filter((entry) => entry.subject !== subject)
+  function drop(key: string): void {
+    entries = entries.filter((entry) => entryKey(entry) !== key)
     // The loaded page is worked through; bring in the next one.
     if (entries.length === 0 && cursor && !loadingMore) void load(cursor)
   }
@@ -132,12 +146,21 @@
     <ul
       class="flex flex-col divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-zinc-800 dark:border-zinc-800"
     >
-      {#each entries as entry (entry.subject)}
-        <CommunityReportEntry
-          {entry}
-          {community}
-          onsettled={() => drop(entry.subject)}
-        />
+      {#each entries as entry (entryKey(entry))}
+        {#if entry.appeal && entry.entryType === 'appeal'}
+          <CommunityAppealEntry
+            {entry}
+            appeal={entry.appeal}
+            {community}
+            onsettled={() => drop(entryKey(entry))}
+          />
+        {:else}
+          <CommunityReportEntry
+            {entry}
+            {community}
+            onsettled={() => drop(entryKey(entry))}
+          />
+        {/if}
       {/each}
     </ul>
   {/if}

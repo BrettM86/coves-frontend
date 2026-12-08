@@ -3446,59 +3446,72 @@ describe('notification list rendering a communityInvitation row', () => {
 // ---------------------------------------------------------------------------
 
 describe('notification list rendering a communityReport row', () => {
-  it('B15: renders an authorless report row as a link reading "3 open reports in !gardening@local.coves.dev"', async () => {
-    installIntersectionObserverStub(vi.stubGlobal)
-    onTestFinished(() => {
-      vi.unstubAllGlobals()
-    })
-    signIn(alice)
-    notificationFetch.answer = (request) => {
-      if (request.method === 'GET' && listNotificationsPath.test(request.path))
-        request.resolve(
-          json(200, {
-            notifications: [
-              {
-                reason: 'communityReport',
-                sortAt: '2026-11-28T12:00:00.000Z',
-                isRead: false,
-                community: {
-                  did: 'did:plc:gardening',
-                  handle: 'c-gardening.local.coves.dev',
-                  name: 'gardening',
-                  origin: 'local.coves.dev',
-                },
-                reportCount: 3,
-              },
-              replyRow,
-            ],
-            seenAt: '2026-11-28T12:00:00.000Z',
-          }),
+  it.each([
+    {
+      reportCount: 3,
+      sentence: '3 items to review in !gardening@local.coves.dev',
+    },
+    {
+      reportCount: 1,
+      sentence: '1 item to review in !gardening@local.coves.dev',
+    },
+  ])(
+    'B15: renders an authorless report row with count $reportCount as a link reading "$sentence"',
+    async ({ reportCount, sentence }) => {
+      installIntersectionObserverStub(vi.stubGlobal)
+      onTestFinished(() => {
+        vi.unstubAllGlobals()
+      })
+      signIn(alice)
+      notificationFetch.answer = (request) => {
+        if (
+          request.method === 'GET' &&
+          listNotificationsPath.test(request.path)
         )
-      else request.resolve(json(200, {}))
-    }
-    const { default: NotificationListView } =
-      await import('./NotificationList.svelte')
-    const target = document.createElement('div')
-    document.body.appendChild(target)
-    const mounted = svelte.mount(NotificationListView, { target, props: {} })
-    onTestFinished(async () => {
-      await svelte.unmount(mounted, { outro: false })
-      target.remove()
-    })
-    await settle(svelte)
-    expect(
-      target.querySelectorAll('li').length,
-      'precondition: the list rendered its rows',
-    ).toBeGreaterThan(0)
+          request.resolve(
+            json(200, {
+              notifications: [
+                {
+                  reason: 'communityReport',
+                  sortAt: '2026-11-28T12:00:00.000Z',
+                  isRead: false,
+                  community: {
+                    did: 'did:plc:gardening',
+                    handle: 'c-gardening.local.coves.dev',
+                    name: 'gardening',
+                    origin: 'local.coves.dev',
+                  },
+                  reportCount,
+                },
+                replyRow,
+              ],
+              seenAt: '2026-11-28T12:00:00.000Z',
+            }),
+          )
+        else request.resolve(json(200, {}))
+      }
+      const { default: NotificationListView } =
+        await import('./NotificationList.svelte')
+      const target = document.createElement('div')
+      document.body.appendChild(target)
+      const mounted = svelte.mount(NotificationListView, { target, props: {} })
+      onTestFinished(async () => {
+        await svelte.unmount(mounted, { outro: false })
+        target.remove()
+      })
+      await settle(svelte)
+      expect(
+        target.querySelectorAll('li').length,
+        'precondition: the list rendered its rows',
+      ).toBeGreaterThan(0)
 
-    const texts = [...target.querySelectorAll<HTMLAnchorElement>('a')].map(
-      (anchor) => (anchor.textContent ?? '').replace(/\s+/g, ' ').trim(),
-    )
-    expect(
-      texts.some((text) =>
-        text.includes('3 open reports in !gardening@local.coves.dev'),
-      ),
-      'a link reading the open report count and the community',
-    ).toBe(true)
-  })
+      const texts = [...target.querySelectorAll<HTMLAnchorElement>('a')].map(
+        (anchor) => (anchor.textContent ?? '').replace(/\s+/g, ' ').trim(),
+      )
+      expect(
+        texts.some((text) => text.includes(sentence)),
+        'a link reading the count of items to review and the community',
+      ).toBe(true)
+    },
+  )
 })

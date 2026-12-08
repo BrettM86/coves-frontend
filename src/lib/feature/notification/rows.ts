@@ -53,16 +53,21 @@ export type CommunityReportNotificationRow = NotificationView & {
 }
 
 /**
- * The instance labelled the viewer's post or comment NSFW (`contentLabeled`),
- * or decided the viewer's appeal of that label (`appealResolved`, with its
- * `appealOutcome`). `rootPost` is the thread post when the subject is a
- * comment, and absent when the subject is a post.
+ * Coves moderation (`labelScope: 'instance'`, or absent) or a community's
+ * moderators (`'community'`, with the community) labelled the viewer's post or
+ * comment NSFW (`contentLabeled`), or decided the viewer's appeal of that
+ * label (`appealResolved`, with its `appealOutcome`). `rootPost` is the thread
+ * post when the subject is a comment, and absent when the subject is a post.
+ * `moderator`, when sent, is parsed but never shown.
  */
 export type LabelNotificationRow = NotificationView & {
   reason: 'contentLabeled' | 'appealResolved'
   subject: NotificationSubject
   appealOutcome?: 'granted' | 'denied'
-}
+} & (
+    | { labelScope?: 'instance' }
+    | { labelScope: 'community'; community: CommunityRef }
+  )
 
 /**
  * A community's moderators (`removalScope: 'community'`) or Coves admins
@@ -137,6 +142,8 @@ const moderationOutcomeReasons: ReadonlySet<string> = new Set([
 ])
 
 const removalScopes: ReadonlySet<unknown> = new Set(['community', 'instance'])
+
+const labelScopes: ReadonlySet<unknown> = new Set(['community', 'instance'])
 
 /** The optional text fields of a ban or removal row. */
 const moderationTextFields = [
@@ -278,8 +285,10 @@ function parseNotificationRow(received: unknown): NotificationRow | undefined {
 /**
  * A ban or unban row needs a valid community; a `banExpiresAt` that is present
  * must be a usable date. A removal or restore row needs a valid community and
- * a known `removalScope`. Each other moderation outcome row needs its subject
- * with a cid, and an `appealResolved` row a known outcome. A comment subject
+ * a known `removalScope`. A label row's `labelScope`, when present, must be
+ * known, and a community-scope label row needs a valid community, which it
+ * keeps normalized. Each other moderation outcome row needs its subject with
+ * a cid, and an `appealResolved` row a known outcome. A comment subject
  * needs its thread post to be linked; a post subject has none, and a null one
  * is dropped. An invalid `moderator` and non-string `banReason`,
  * `removalCode` and `removalReason` are dropped, in a shallow copy.
@@ -303,7 +312,17 @@ function parseModerationOutcomeRow(
     return withValidModerationFields(received) as unknown as BanNotificationRow
   }
   if (isRemoval && !removalScopes.has(received.removalScope)) return undefined
-  const row = parseSubjectOutcomeRow(received)
+  let fields = received
+  if (labelReasons.has(reason)) {
+    const scope = received.labelScope
+    if (scope !== undefined && !labelScopes.has(scope)) return undefined
+    if (scope === 'community') {
+      const community = communityRef(received.community)
+      if (!community) return undefined
+      fields = { ...received, community }
+    }
+  }
+  const row = parseSubjectOutcomeRow(fields)
   return row && withValidModerationFields(row)
 }
 
@@ -640,11 +659,11 @@ export function placeholderCopyKey(status: string): PlaceholderCopyKey {
 /**
  * Whether the root post, the row's subject (the upvoted record, or the replied-to
  * post or comment) or its record is labelled NSFW, by an author self-label or
- * an active moderator or instance content label. A moderation outcome row
- * looks at its subject only: a `contentLabeled` or denied `appealResolved` row
- * is always sensitive; a granted one, or a removal or restore, is sensitive
- * only when its subject still carries an NSFW label. Invitations, reports and
- * bans have no content.
+ * an active moderator or instance content label (Coves moderation's or a
+ * community's). A moderation outcome row looks at its subject only: a
+ * `contentLabeled` or denied `appealResolved` row is always sensitive; a
+ * granted one, or a removal or restore, is sensitive only when its subject
+ * still carries an NSFW label. Invitations, reports and bans have no content.
  */
 export function isSensitiveRow(row: NotificationRow): boolean {
   if (
@@ -683,6 +702,12 @@ function isSensitiveReference(
 }
 
 type ModerationOutcomeKey =
+  | 'routes.notifications.moderation.communityLabeledPost'
+  | 'routes.notifications.moderation.communityLabeledComment'
+  | 'routes.notifications.moderation.communityGrantedPost'
+  | 'routes.notifications.moderation.communityGrantedComment'
+  | 'routes.notifications.moderation.communityDeniedPost'
+  | 'routes.notifications.moderation.communityDeniedComment'
   | 'routes.notifications.moderation.labeledPost'
   | 'routes.notifications.moderation.labeledComment'
   | 'routes.notifications.moderation.grantedPost'
@@ -691,11 +716,27 @@ type ModerationOutcomeKey =
   | 'routes.notifications.moderation.deniedComment'
 
 /**
- * The i18n key of a moderation outcome row's sentence: "Coves moderation
- * labeled your post NSFW.", or the appeal's outcome, for a post or a comment.
+ * The i18n key of a label row's sentence: "Coves moderation labeled your post
+ * NSFW.", "Moderators of {{community}} marked your post NSFW.", or the
+ * appeal's outcome, for a post or a comment.
  */
 function moderationOutcomeKey(row: LabelNotificationRow): ModerationOutcomeKey {
   const comment = isCommentUri(row.subject.uri)
+  if (row.labelScope === 'community') {
+    if (row.reason === 'contentLabeled') {
+      return comment
+        ? 'routes.notifications.moderation.communityLabeledComment'
+        : 'routes.notifications.moderation.communityLabeledPost'
+    }
+    if (row.appealOutcome === 'granted') {
+      return comment
+        ? 'routes.notifications.moderation.communityGrantedComment'
+        : 'routes.notifications.moderation.communityGrantedPost'
+    }
+    return comment
+      ? 'routes.notifications.moderation.communityDeniedComment'
+      : 'routes.notifications.moderation.communityDeniedPost'
+  }
   if (row.reason === 'contentLabeled') {
     return comment
       ? 'routes.notifications.moderation.labeledComment'
@@ -1057,7 +1098,13 @@ export function moderationOutcomeSentence(
   row: ModerationNotificationRow,
   options: { concealed?: boolean } = {},
 ): string {
-  if (isLabelRow(row)) return t.get(moderationOutcomeKey(row))
+  if (isLabelRow(row)) {
+    return row.labelScope === 'community'
+      ? t.get(moderationOutcomeKey(row), {
+          community: communityMention(rowCommunity(row)),
+        })
+      : t.get(moderationOutcomeKey(row))
+  }
   const community = communityMention(rowCommunity(row))
   if (isBanRow(row)) {
     if (row.reason === 'communityUnbanned') {

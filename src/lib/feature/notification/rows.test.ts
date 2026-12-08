@@ -3606,3 +3606,191 @@ describe('notificationHref, notificationIdentity and isSensitiveRow for bans and
     expect(isSensitiveRow(asModerationRow(row))).toBe(expected)
   })
 })
+
+// ---------------------------------------------------------------------------
+// Community-scope label rows: a community's moderators marked the viewer's
+// post or comment NSFW, or resolved the viewer's appeal of that mark. The row
+// names the community and never the moderator.
+// ---------------------------------------------------------------------------
+
+/** A moderator who acted, with a name that must never reach the sentence. */
+function aliceWire(): Record<string, unknown> {
+  return {
+    did: 'did:plc:alice4mod',
+    handle: 'alice.local.coves.dev',
+    displayName: 'Alice',
+  }
+}
+
+function communityLabelPostRow(
+  key: string,
+  reason: 'contentLabeled' | 'appealResolved',
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return moderationPostRow(key, reason, {
+    labelScope: 'community',
+    community: gardeningWire(),
+    ...extra,
+  })
+}
+
+function communityLabelCommentRow(
+  key: string,
+  reason: 'contentLabeled' | 'appealResolved',
+  extra: Record<string, unknown> = {},
+): Record<string, unknown> {
+  return moderationCommentRow(key, reason, {
+    labelScope: 'community',
+    community: gardeningWire(),
+    ...extra,
+  })
+}
+
+/** The one row parseNotificationRows keeps from `row`; fails when dropped. */
+function parsedModerationRow(row: unknown): ModerationOutcomeNotificationRow {
+  const parsed = parseNotificationRows(listOf(row))
+  expect(parsed, 'the row is kept').toHaveLength(1)
+  return asModerationRow(parsed[0] as object)
+}
+
+describe('community-scope label rows', () => {
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'a community mark on a post, with its moderator',
+      communityLabelPostRow('cl1', 'contentLabeled', {
+        moderator: aliceWire(),
+      }),
+      'Moderators of !gardening@local.coves.dev marked your post NSFW.',
+    ],
+    [
+      'a community mark on a post, without moderator',
+      communityLabelPostRow('cl2', 'contentLabeled'),
+      'Moderators of !gardening@local.coves.dev marked your post NSFW.',
+    ],
+    [
+      'a community mark on a comment, with its moderator',
+      communityLabelCommentRow('cl3', 'contentLabeled', {
+        moderator: aliceWire(),
+      }),
+      'Moderators of !gardening@local.coves.dev marked your comment NSFW.',
+    ],
+    [
+      'a community mark on a comment, without moderator',
+      communityLabelCommentRow('cl4', 'contentLabeled'),
+      'Moderators of !gardening@local.coves.dev marked your comment NSFW.',
+    ],
+  ])('B1: keeps and reads %s', (_title, row, expected) => {
+    expect(moderationOutcomeSentence(parsedModerationRow(row))).toBe(expected)
+  })
+
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'a granted community appeal on a post, with its moderator',
+      communityLabelPostRow('ca1', 'appealResolved', {
+        appealOutcome: 'granted',
+        moderator: aliceWire(),
+      }),
+      'Moderators of !gardening@local.coves.dev granted your appeal. The NSFW label was removed from your post.',
+    ],
+    [
+      'a granted community appeal on a comment, without moderator',
+      communityLabelCommentRow('ca2', 'appealResolved', {
+        appealOutcome: 'granted',
+      }),
+      'Moderators of !gardening@local.coves.dev granted your appeal. The NSFW label was removed from your comment.',
+    ],
+    [
+      'a denied community appeal on a post, without moderator',
+      communityLabelPostRow('ca3', 'appealResolved', {
+        appealOutcome: 'denied',
+      }),
+      'Moderators of !gardening@local.coves.dev denied your appeal. The NSFW label stays on your post.',
+    ],
+    [
+      'a denied community appeal on a comment, with its moderator',
+      communityLabelCommentRow('ca4', 'appealResolved', {
+        appealOutcome: 'denied',
+        moderator: aliceWire(),
+      }),
+      'Moderators of !gardening@local.coves.dev denied your appeal. The NSFW label stays on your comment.',
+    ],
+  ])('B2: keeps and reads %s', (_title, row, expected) => {
+    expect(moderationOutcomeSentence(parsedModerationRow(row))).toBe(expected)
+  })
+
+  it('B3: names the link with the community sentence and the preview', () => {
+    const row = parsedModerationRow(
+      communityLabelPostRow('lnc1', 'contentLabeled', {
+        moderator: aliceWire(),
+      }),
+    )
+
+    expect(
+      notificationLinkName(row, { time: '10m ago', concealed: false }),
+    ).toBe(
+      'Moderators of !gardening@local.coves.dev marked your post NSFW: Beach day lnc1. 10m ago',
+    )
+  })
+
+  it('keeps a community mark whose community origin is not a string, without that origin', () => {
+    const row = parsedModerationRow(
+      communityLabelPostRow('co1', 'contentLabeled', {
+        community: { ...gardeningWire(), origin: 42 },
+      }),
+    )
+
+    expect(row.community).toEqual(gardeningWire())
+    expect(row.community).not.toHaveProperty('origin')
+  })
+
+  it.each<[string, Record<string, unknown>, string]>([
+    [
+      'a mark without labelScope',
+      moderationPostRow('is1', 'contentLabeled'),
+      'Coves moderation labeled your post NSFW.',
+    ],
+    [
+      "a mark with labelScope 'instance'",
+      moderationPostRow('is2', 'contentLabeled', { labelScope: 'instance' }),
+      'Coves moderation labeled your post NSFW.',
+    ],
+    [
+      "a denied appeal on a comment with labelScope 'instance'",
+      moderationCommentRow('is3', 'appealResolved', {
+        labelScope: 'instance',
+        appealOutcome: 'denied',
+      }),
+      'Your appeal was denied. The NSFW label stays on your comment.',
+    ],
+  ])('B4: keeps and reads %s as an instance row', (_title, row, expected) => {
+    expect(moderationOutcomeSentence(parsedModerationRow(row))).toBe(expected)
+  })
+
+  it.each<[string, unknown]>([
+    [
+      "a mark with an unknown labelScope 'weird'",
+      moderationPostRow('dr1', 'contentLabeled', { labelScope: 'weird' }),
+    ],
+    [
+      'a community mark without community',
+      without(communityLabelPostRow('dr2', 'contentLabeled'), 'community'),
+    ],
+    [
+      'a community appeal resolution without community',
+      without(
+        communityLabelCommentRow('dr3', 'appealResolved', {
+          appealOutcome: 'granted',
+        }),
+        'community',
+      ),
+    ],
+    [
+      'a community mark whose community DID is invalid',
+      communityLabelPostRow('dr4', 'contentLabeled', {
+        community: { did: 'not-a-did', name: 'gardening' },
+      }),
+    ],
+  ])('B4: drops %s', (_title, row) => {
+    expect(parseNotificationRows(listOf(row))).toEqual([])
+  })
+})

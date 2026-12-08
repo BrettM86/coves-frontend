@@ -1,8 +1,11 @@
 <script lang="ts">
   import { locale, t } from '$lib/app/state/i18n'
+  import { LOCAL_INSTANCE_DOMAIN } from '$lib/app/state/instance/domain'
   import { settings } from '$lib/app/state/settings.svelte'
   import { isWebUrl } from '$lib/app/util/url'
+  import { communityDisplayName } from '$lib/feature/community/helpers'
   import AppealDialog from '$lib/feature/moderation/AppealDialog.svelte'
+  import { communityHosting } from '$lib/feature/moderation/community-label-source'
   import { Button } from '$lib/ui/kit'
   import { Flag, Icon, MessageSquare } from '$lib/ui/kit/icon'
   import { formatRelativeDate } from '$lib/ui/util/RelativeDate.svelte'
@@ -104,9 +107,20 @@
 
   let showBody = $derived(!concealed && Boolean(preview || thumbnail))
 
-  // A removed or deleted subject has nothing left to appeal.
+  // The community behind a community mark; undefined on a Coves moderation
+  // label.
+  let markCommunity = $derived(
+    row.reason === 'contentLabeled' && row.labelScope === 'community'
+      ? row.community
+      : undefined,
+  )
+  // A removed or deleted subject has nothing left to appeal, and a mark by a
+  // community hosted elsewhere is not appealed here.
   let appealSubject = $derived(
-    row.reason === 'contentLabeled' && !row.subject.status
+    row.reason === 'contentLabeled' &&
+      !row.subject.status &&
+      communityHosting(markCommunity?.origin, LOCAL_INSTANCE_DOMAIN) !==
+        'remote'
       ? { uri: row.subject.uri, cid: row.subject.cid }
       : undefined,
   )
@@ -228,8 +242,9 @@
 {#if appealOpen && appealSubject}
   <AppealDialog
     bind:open={appealOpen}
-    origin="instance"
+    origin={markCommunity ? 'community' : 'instance'}
     subject={appealSubject}
+    communityName={markCommunity && communityDisplayName(markCommunity)}
     currentVersionHref={notificationHref(row)}
   />
 {/if}

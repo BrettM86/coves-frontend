@@ -153,6 +153,51 @@ describe('modlog public filters', () => {
   })
 })
 
+describe('modlog community label filters', () => {
+  it.each([
+    {
+      query: 'community=c-science&action=label',
+      expected: { limit: 50, community: 'c-science', action: 'label' },
+    },
+    {
+      query: 'community=c-science&action=retract-label',
+      expected: { limit: 50, community: 'c-science', action: 'retract-label' },
+    },
+    { query: 'action=label', expected: { limit: 50 } },
+    { query: 'community=&action=retract-label', expected: { limit: 50 } },
+  ])(
+    'B1: listActionsParamsFromQuery($query) keeps a label action only with a community',
+    ({ query, expected }) => {
+      expect(listActionsParamsFromQuery(new URLSearchParams(query))).toEqual(
+        expected,
+      )
+    },
+  )
+
+  it.each([
+    {
+      query: 'community=c-science&action=label',
+      expected: { community: 'c-science', action: 'label' },
+    },
+    {
+      query: 'community=c-science&action=retract-label',
+      expected: { community: 'c-science', action: 'retract-label' },
+    },
+    { query: 'action=label&actor=x', expected: { actor: 'x' } },
+    {
+      query: 'community=&action=retract-label',
+      expected: { community: '' },
+    },
+  ])(
+    'B1: normalizePublicFilters($query) keeps a label action only with a community',
+    ({ query, expected }) => {
+      expect(
+        Object.fromEntries(normalizePublicFilters(new URLSearchParams(query))),
+      ).toEqual(expected)
+    },
+  )
+})
+
 describe('modlog pagination hrefs', () => {
   it.each([
     {

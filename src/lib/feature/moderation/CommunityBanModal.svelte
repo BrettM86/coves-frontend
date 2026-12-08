@@ -58,6 +58,10 @@
     InviteeHasRole: 'moderation.adminAction.errors.actionFailed',
     InviteeNotModerator: 'moderation.adminAction.errors.actionFailed',
     InviteeBanned: 'moderation.adminAction.errors.actionFailed',
+    // Answers of the label procedure alone; this dialog never receives them.
+    ContentChanged: 'moderation.adminAction.errors.actionFailed',
+    ContentChangedRefreshFailed: 'moderation.adminAction.errors.actionFailed',
+    SubjectRemoved: 'moderation.adminAction.errors.actionFailed',
     Temporary: 'moderation.adminAction.errors.temporary',
   }
   const handle = { account: userLabel(action.account) }
@@ -107,6 +111,9 @@
       case 'InviteeHasRole':
       case 'InviteeNotModerator':
       case 'InviteeBanned':
+      case 'ContentChanged':
+      case 'ContentChangedRefreshFailed':
+      case 'SubjectRemoved':
       case 'MessageTooLong':
       case 'ActionFailed':
         // The transport shows the banner only for the current expired session.

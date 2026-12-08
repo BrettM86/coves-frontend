@@ -345,6 +345,16 @@
                     "comment": "A community's removal of a comment stopped applying",
                     "other": "A community's removal of content stopped applying"
                 },
+                "labelMoved": {
+                    "post": "A community's NSFW label on a post took effect again",
+                    "comment": "A community's NSFW label on a comment took effect again",
+                    "other": "A community's NSFW label on content took effect again"
+                },
+                "retractLabelMoved": {
+                    "post": "A community's NSFW label on a post stopped applying",
+                    "comment": "A community's NSFW label on a comment stopped applying",
+                    "other": "A community's NSFW label on content stopped applying"
+                },
                 "ban": "{{actor}} banned {{account}} from {{community}}",
             "unban": "{{actor}} unbanned {{account}} from {{community}}",
             "grantRole": {
@@ -514,7 +524,7 @@
                 "titleComment": "Liked your comment"
             },
             "communityInvitation": "{{inviter}} invited you to a role in {{community}}",
-            "communityReport": "{{count:number}} open {{count; 1:report; default:reports;}} in {{community}}",
+            "communityReport": "{{count:number}} {{count; 1:item; default:items;}} to review in {{community}}",
             "moderation": {
                 "labeledPost": "Coves moderation labeled your post NSFW.",
                 "labeledComment": "Coves moderation labeled your comment NSFW.",
@@ -522,6 +532,12 @@
                 "grantedComment": "Your appeal was granted. The NSFW label was removed from your comment.",
                 "deniedPost": "Your appeal was denied. The NSFW label stays on your post.",
                 "deniedComment": "Your appeal was denied. The NSFW label stays on your comment.",
+                "communityLabeledPost": "Moderators of {{community}} marked your post NSFW.",
+                "communityLabeledComment": "Moderators of {{community}} marked your comment NSFW.",
+                "communityGrantedPost": "Moderators of {{community}} granted your appeal. The NSFW label was removed from your post.",
+                "communityGrantedComment": "Moderators of {{community}} granted your appeal. The NSFW label was removed from your comment.",
+                "communityDeniedPost": "Moderators of {{community}} denied your appeal. The NSFW label stays on your post.",
+                "communityDeniedComment": "Moderators of {{community}} denied your appeal. The NSFW label stays on your comment.",
                 "bannedUntil": "You have been banned from {{community}} until {{date}}.",
                 "banned": "You have been banned from {{community}}.",
                 "unbanned": "You have been unbanned from {{community}}.",
@@ -817,7 +833,7 @@
             "removals": "Removals",
             "restores": "Restores",
             "labels": "NSFW labels",
-            "labelRemovals": "Label removals",
+            "labelRemovals": "NSFW label removals",
             "community": "Community",
             "allCommunities": "All communities",
             "searchCommunities": "Search communities",
@@ -847,7 +863,7 @@
             }
         },
         "description": {
-            "public": "Removals and restores by this server’s admins, newest first.",
+            "public": "Moderation actions by this server’s admins and community moderators, newest first.",
             "admin": "Admin view: private notes, hidden subjects and NSFW labels. Only server admins can see this."
         },
         "day": {
@@ -1149,14 +1165,14 @@
                 }
             },
             "retract": {
-                "menu": "Retract NSFW label",
-                "title": "Retract post NSFW label",
-                "commentTitle": "Retract comment NSFW label",
+                "menu": "Remove NSFW label",
+                "title": "Remove post NSFW label",
+                "commentTitle": "Remove comment NSFW label",
                 "scope": {
                     "post": "This server's NSFW label will be retracted from this post for everyone.",
                     "comment": "This server's NSFW label will be retracted from this comment for everyone."
                 },
-                "confirm": "Retract NSFW label",
+                "confirm": "Remove NSFW label",
                 "post": {
                     "applied": "Post NSFW label retracted.",
                     "unchanged": "This post's NSFW label was already retracted.",
@@ -1220,6 +1236,50 @@
                     "alreadyApplied": "This post was already restored to the community.",
                     "refreshFailed": "Post restored, but the view could not refresh.",
                     "stillUnavailable": "Post restored, but it is still unavailable."
+                }
+            },
+            "label": {
+                "title": "Mark NSFW",
+                "menu": "Mark NSFW",
+                "scope": {
+                    "comment": "The community will mark this comment NSFW.",
+                    "post": "The community will mark this post NSFW."
+                },
+                "confirm": "Mark NSFW",
+                "comment": {
+                    "applied": "Comment marked NSFW by the community.",
+                    "alreadyApplied": "This comment was already marked NSFW by the community.",
+                    "refreshFailed": "Comment marked NSFW, but the view could not refresh."
+                },
+                "post": {
+                    "applied": "Post marked NSFW by the community.",
+                    "alreadyApplied": "This post was already marked NSFW by the community.",
+                    "refreshFailed": "Post marked NSFW, but the view could not refresh."
+                },
+                "errors": {
+                    "rateLimited": "You have reached the NSFW label limit for now. Try again later.",
+                    "contentChanged": "This item was edited after you opened it. Review the current version, then confirm again.",
+                    "contentChangedRefreshFailed": "This item was edited, and its current version could not be loaded. Close and try again.",
+                    "subjectRemoved": "This item has been removed, so it cannot be marked NSFW."
+                }
+            },
+            "retractLabel": {
+                "title": "Remove NSFW label",
+                "menu": "Remove NSFW label",
+                "scope": {
+                    "comment": "The community's NSFW label will be removed from this comment.",
+                    "post": "The community's NSFW label will be removed from this post."
+                },
+                "confirm": "Remove label",
+                "comment": {
+                    "applied": "The comment's NSFW label was removed.",
+                    "alreadyApplied": "This comment's NSFW label was already removed.",
+                    "refreshFailed": "NSFW label removed, but the view could not refresh."
+                },
+                "post": {
+                    "applied": "The post's NSFW label was removed.",
+                    "alreadyApplied": "This post's NSFW label was already removed.",
+                    "refreshFailed": "NSFW label removed, but the view could not refresh."
                 }
             },
             "ban": {
@@ -1364,6 +1424,22 @@
                     "generic": "The appeal could not be sent. Try again."
                 },
                 "openCurrentVersion": "Open it to appeal the current version."
+            },
+            "communityAppeal": {
+                "explanation": {
+                    "named": "Moderators of {{community}} marked this NSFW. It is hidden behind a warning for anyone who blurs NSFW content."
+                },
+                "appealDescription": {
+                    "named": "If you think this label is wrong, ask the moderators of {{community}} to review it.",
+                    "unnamed": "If you think this label is wrong, ask this community's moderators to review it."
+                },
+                "homeInstance": "{{community}} is moderated on its home instance, {{origin}}. Its moderators there decide appeals of this label.",
+                "submitted": "Appeal sent to the community's moderators. They will review the label.",
+                "errors": {
+                    "NoActiveLabel": "This no longer has a community NSFW label, so there is nothing to appeal.",
+                    "NotSubjectAuthor": "Only the author can appeal this label.",
+                    "NotAppealable": "Appeals of this label are not available here."
+                }
             }
         },
         "feature": "Feature",
@@ -1844,6 +1920,22 @@
                 "forbidden": "You no longer have access to this community's reports.",
                 "temporary": "Moderation is temporarily unavailable. Try again.",
                 "idempotencyConflict": "This request conflicted with an earlier one. Try again."
+            },
+            "appeal": {
+                "badge": "Appeal",
+                "appellant": "Appealed by {{appellant}}",
+                "grant": "Grant",
+                "deny": "Deny",
+                "granted": {
+                    "post": "Appeal granted. The post's NSFW label was removed.",
+                    "comment": "Appeal granted. The comment's NSFW label was removed."
+                },
+                "denied": "Appeal denied.",
+                "alreadyDecided": "This appeal was already decided.",
+                "errors": {
+                    "temporary": "Moderation is temporarily unavailable. Try again.",
+                    "forbidden": "You no longer have access to this community's appeals."
+                }
             }
         },
         "team": {

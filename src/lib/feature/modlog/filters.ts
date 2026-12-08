@@ -27,6 +27,16 @@ function isPublicAction(
   return action !== null && publicActions.includes(action)
 }
 
+/** `listActions` accepts a label action only together with a community. */
+function isCommunityLabelAction(
+  action: string | null,
+  community: string | null,
+): action is 'label' | 'retract-label' {
+  return (
+    Boolean(community) && (action === 'label' || action === 'retract-label')
+  )
+}
+
 const postCollection = 'social.coves.community.postv2'
 const commentCollection = 'social.coves.community.comment'
 
@@ -98,7 +108,12 @@ export function listActionsParamsFromQuery(
 ): ListActionsParams {
   const params: ListActionsParams = { limit: 50 }
   const action = query.get('action')
-  if (isPublicAction(action)) params.action = action
+  if (
+    isPublicAction(action) ||
+    isCommunityLabelAction(action, query.get('community'))
+  ) {
+    params.action = action
+  }
 
   const collection = query.get('collection')
   if (collection) params.collection = collection
@@ -151,7 +166,12 @@ export function normalizePublicFilters(
   result.delete('actionId')
   result.delete('view')
   const action = result.get('action')
-  if (!isPublicAction(action)) result.delete('action')
+  if (
+    !isPublicAction(action) &&
+    !isCommunityLabelAction(action, result.get('community'))
+  ) {
+    result.delete('action')
+  }
   return result
 }
 export function contentTypeFromQuery(

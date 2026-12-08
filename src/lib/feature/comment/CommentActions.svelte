@@ -6,15 +6,18 @@
   import { t } from '$lib/app/state/i18n'
   import { settings } from '$lib/app/state/settings.svelte'
   import {
+    communityActionKey,
     openAdminAction,
     openAuthorityChoice,
     openCommunityAction,
     report,
   } from '$lib/feature/moderation/moderation.svelte'
+  import { markCommunityNsfw } from '$lib/feature/moderation/community-label-mark'
   import type {
     AdminActionRequest,
-    CommunityActionRequest,
     CommunityBanRequest,
+    CommunityContentRequest,
+    CommunityLabelRequest,
     CommunitySettledOutcome,
     LabelSettledOutcome,
     RemovalSettledOutcome,
@@ -103,18 +106,31 @@
     !!comment.author &&
       (comment.viewer?.communityModeration?.includes('ban-author') ?? false),
   )
+  let canCommunityLabel = $derived(
+    comment.viewer?.communityModeration?.includes('label') ?? false,
+  )
+  let canCommunityRetractLabel = $derived(
+    comment.viewer?.communityModeration?.includes('retract-label') ?? false,
+  )
   // An action both authorities list is one menu item that asks which to act as.
   let chooseRemove = $derived(canRemove && canCommunityRemove)
   let chooseRestore = $derived(canRestore && canCommunityRestore)
+  let chooseLabel = $derived(canLabel && canCommunityLabel)
+  let chooseRetract = $derived(canRetractLabel && canCommunityRetractLabel)
+  let showModerationSection = $derived(
+    chooseRemove || chooseRestore || chooseLabel || chooseRetract,
+  )
   let showAdminSection = $derived(
     (canRemove && !chooseRemove) ||
       (canRestore && !chooseRestore) ||
-      canLabel ||
-      canRetractLabel,
+      (canLabel && !chooseLabel) ||
+      (canRetractLabel && !chooseRetract),
   )
   let showCommunitySection = $derived(
     (canCommunityRemove && !chooseRemove) ||
       (canCommunityRestore && !chooseRestore) ||
+      (canCommunityLabel && !chooseLabel) ||
+      (canCommunityRetractLabel && !chooseRetract) ||
       canBanAuthor,
   )
 
@@ -253,7 +269,9 @@
     )
   }
 
-  function changeCommentLabel(mode: 'label' | 'retract'): void {
+  function adminLabelRequest(
+    mode: 'label' | 'retract',
+  ): AdminActionRequest<CommentView> {
     const target = comment
     const onRefreshed = refreshedComment(target)
     // Label and retract settle with the same outcomes.
@@ -297,17 +315,15 @@
       uri: item.uri,
       cid: item.cid,
     })
-    openAdminAction(
-      mode === 'label'
-        ? {
-            mode: 'label',
-            ...request,
-            // A deleted comment has no version left to label.
-            subjectOf: (item: CommentView) =>
-              !item.isDeleted && item.record ? subjectOf(item) : undefined,
-          }
-        : { mode: 'retract', ...request, subjectOf },
-    )
+    return mode === 'label'
+      ? {
+          mode: 'label',
+          ...request,
+          // A deleted comment has no version left to label.
+          subjectOf: (item: CommentView) =>
+            !item.isDeleted && item.record ? subjectOf(item) : undefined,
+        }
+      : { mode: 'retract', ...request, subjectOf }
   }
 
   function adminRestoreRequest(): AdminActionRequest<CommentView> {
@@ -405,10 +421,11 @@
     }
   }
 
-  function communityRequest(
-    mode: 'remove' | 'restore',
-  ): CommunityActionRequest<CommentView> {
+  function communityRequest<
+    Mode extends 'remove' | 'restore' | 'retract-label',
+  >(mode: Mode): CommunityContentRequest<CommentView, Mode> {
     const target = comment
+    const key = communityActionKey(mode)
     const onRefreshed = refreshedComment(target)
     // Until a re-read, neither authority's tokens are known to still apply.
     const viewer = { ...target.viewer, moderation: [], communityModeration: [] }
@@ -420,6 +437,18 @@
         onRefreshed(outcome.item)
       } else if (mode === 'remove') {
         onRefreshed(locallyRemoved(target, { state: 'removed' }, viewer))
+      } else if (mode === 'retract-label') {
+        // Base on the current row, whose viewer may have changed (a vote)
+        // while the dialog was open; its labels and tokens are stale until a
+        // re-read.
+        onRefreshed({
+          ...comment,
+          viewer: {
+            ...comment.viewer,
+            moderation: [],
+            communityModeration: [],
+          },
+        })
       } else if (comment.uri === target.uri) {
         comment = locallyRestored(target, target.moderation, viewer)
       }
@@ -448,13 +477,65 @@
             : 'refreshFailed'
       toast({
         type: outcome.code === 'AppliedRefreshFailed' ? 'warning' : 'success',
-        content: $t(`moderation.communityAction.${mode}.comment.${message}`),
+        content: $t(`moderation.communityAction.${key}.comment.${message}`),
       })
     }
     return {
       authority: 'community',
       mode,
       subject: { kind: 'comment', uri: target.uri },
+      refresh: createCommentRefresh(coves(), target.post.uri),
+      onRefreshed,
+      onSettled,
+    }
+  }
+
+  function communityLabelRequest(): Omit<
+    CommunityLabelRequest<CommentView>,
+    'submission' | 'outcome'
+  > {
+    const target = comment
+    const onRefreshed = refreshedComment(target)
+    const onSettled = (outcome: CommunitySettledOutcome<CommentView>): void => {
+      // The post page serves its comments and their labels from this cache;
+      // drop it so a revisit shows the mark.
+      feeds.clear()
+      if (outcome.code === 'AppliedRefreshFailed') {
+        // Until a re-read, neither authority's tokens are known to apply.
+        onRefreshed({
+          ...comment,
+          viewer: {
+            ...comment.viewer,
+            moderation: [],
+            communityModeration: [],
+          },
+        })
+        toast({
+          type: 'warning',
+          content: $t('moderation.communityAction.label.comment.refreshFailed'),
+        })
+        return
+      }
+      onRefreshed(outcome.item)
+      toast({
+        type: 'success',
+        content: $t(
+          `moderation.communityAction.label.comment.${outcome.code === 'Applied' ? 'applied' : 'alreadyApplied'}`,
+        ),
+      })
+    }
+    // A removed or deleted comment has no version left to mark.
+    const live = (item: CommentView): boolean =>
+      !item.isDeleted && !!item.record
+    return {
+      authority: 'community',
+      mode: 'label',
+      subject: { kind: 'comment', uri: target.uri, cid: target.cid },
+      subjectOf: (item) =>
+        live(item)
+          ? { kind: 'comment', uri: item.uri, cid: item.cid }
+          : undefined,
+      textOf: (item) => (live(item) ? item.record?.content : undefined),
       refresh: createCommentRefresh(coves(), target.post.uri),
       onRefreshed,
       onSettled,
@@ -519,13 +600,32 @@
     if (request) openCommunityAction(request)
   }
 
-  function chooseAuthority(mode: 'remove' | 'restore'): void {
+  function chooseAuthority(
+    mode: 'remove' | 'restore' | 'label' | 'retract',
+  ): void {
     openAuthorityChoice({
       authority: 'choice',
       // The role lookup needs the community; without the post it is unknown.
       ...(post ? { community: post.community.did as DID } : {}),
-      admin: mode === 'remove' ? adminRemoveRequest() : adminRestoreRequest(),
-      communityAction: communityRequest(mode),
+      ...(mode === 'remove'
+        ? {
+            admin: adminRemoveRequest(),
+            communityAction: communityRequest('remove'),
+          }
+        : mode === 'restore'
+          ? {
+              admin: adminRestoreRequest(),
+              communityAction: communityRequest('restore'),
+            }
+          : mode === 'label'
+            ? {
+                admin: adminLabelRequest('label'),
+                communityAction: communityLabelRequest(),
+              }
+            : {
+                admin: adminLabelRequest('retract'),
+                communityAction: communityRequest('retract-label'),
+              }),
     })
   }
 </script>
@@ -623,8 +723,18 @@
       <MenuButton onclick={() => report(comment)} icon={Flag}>
         {$t('moderation.report')}
       </MenuButton>
-      {#if chooseRemove || chooseRestore}
+      {#if showModerationSection}
         <MenuDivider>{$t('moderation.menuSection.moderation')}</MenuDivider>
+        {#if chooseLabel}
+          <MenuButton onclick={() => chooseAuthority('label')} icon={Tag}>
+            {$t('moderation.adminAction.label.menu')}
+          </MenuButton>
+        {/if}
+        {#if chooseRetract}
+          <MenuButton onclick={() => chooseAuthority('retract')} icon={Tag}>
+            {$t('moderation.adminAction.retract.menu')}
+          </MenuButton>
+        {/if}
         {#if chooseRemove}
           <MenuButton
             onclick={() => chooseAuthority('remove')}
@@ -642,13 +752,19 @@
       {/if}
       {#if showAdminSection}
         <MenuDivider>{$t('moderation.menuSection.admin')}</MenuDivider>
-        {#if canLabel}
-          <MenuButton onclick={() => changeCommentLabel('label')} icon={Tag}>
+        {#if canLabel && !chooseLabel}
+          <MenuButton
+            onclick={() => openAdminAction(adminLabelRequest('label'))}
+            icon={Tag}
+          >
             {$t('moderation.adminAction.label.menu')}
           </MenuButton>
         {/if}
-        {#if canRetractLabel}
-          <MenuButton onclick={() => changeCommentLabel('retract')} icon={Tag}>
+        {#if canRetractLabel && !chooseRetract}
+          <MenuButton
+            onclick={() => openAdminAction(adminLabelRequest('retract'))}
+            icon={Tag}
+          >
             {$t('moderation.adminAction.retract.menu')}
           </MenuButton>
         {/if}
@@ -672,6 +788,23 @@
       {/if}
       {#if showCommunitySection}
         <MenuDivider>{$t('moderation.menuSection.community')}</MenuDivider>
+        {#if canCommunityLabel && !chooseLabel}
+          <MenuButton
+            onclick={() => markCommunityNsfw(communityLabelRequest())}
+            icon={Tag}
+          >
+            {$t('moderation.communityAction.label.menu')}
+          </MenuButton>
+        {/if}
+        {#if canCommunityRetractLabel && !chooseRetract}
+          <MenuButton
+            onclick={() =>
+              openCommunityAction(communityRequest('retract-label'))}
+            icon={Tag}
+          >
+            {$t('moderation.communityAction.retractLabel.menu')}
+          </MenuButton>
+        {/if}
         {#if canCommunityRemove && !chooseRemove}
           <MenuButton
             onclick={() => openCommunityAction(communityRequest('remove'))}

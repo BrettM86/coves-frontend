@@ -9,7 +9,10 @@
   import AdminAuthorityForm from './AdminAuthorityForm.svelte'
   import CommunityAuthorityForm from './CommunityAuthorityForm.svelte'
   import { adminActionTitle } from './admin-action'
-  import type { AuthorityChoiceRequest } from './moderation.svelte'
+  import {
+    communityActionKey,
+    type AuthorityChoiceRequest,
+  } from './moderation.svelte'
 
   type Props = { open: boolean } & AuthorityChoiceRequest<Item>
   type Authority = 'community' | 'admin'
@@ -57,9 +60,10 @@
     authority ??= value
   })
 
+  const actionKey = communityActionKey(choice.communityAction.mode)
   const title = $derived(
     authority === 'community'
-      ? `moderation.communityAction.${choice.communityAction.mode}.title`
+      ? `moderation.communityAction.${actionKey}.title`
       : adminActionTitle(choice.admin.mode, choice.admin.subject.kind),
   )
 </script>
@@ -110,9 +114,7 @@
             {$t('common.cancel')}
           </Button>
           <Button size="lg" color="primary" class="flex-1" disabled>
-            {$t(
-              `moderation.communityAction.${choice.communityAction.mode}.confirm`,
-            )}
+            {$t(`moderation.communityAction.${actionKey}.confirm`)}
           </Button>
         </div>
       {/if}

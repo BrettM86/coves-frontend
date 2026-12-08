@@ -1,9 +1,9 @@
 import type { ModlogSubjectKind } from './subject'
 
 /**
- * The system-only reason of the apply-removal/retract-removal pair the AppView
- * logs, with no actor, when a comment moves out of and back into a
- * community's thread.
+ * The system-only reason of the apply-removal/retract-removal and
+ * label/retract-label pairs the AppView logs, with no actor, when a comment
+ * moves out of and back into a community's thread.
  */
 const reasonSubjectMoved = 'social.coves.moderation.defs#reasonSubjectMoved'
 
@@ -73,9 +73,13 @@ export function modlogVerbTextKey(
     case 'restore':
       return `routes.modlog.verb.restore.${kind}`
     case 'label':
-      return `routes.modlog.verb.label.${kind}`
+      return reason === reasonSubjectMoved
+        ? `routes.modlog.verb.labelMoved.${kind}`
+        : `routes.modlog.verb.label.${kind}`
     case 'retract-label':
-      return `routes.modlog.verb.retractLabel.${kind}`
+      return reason === reasonSubjectMoved
+        ? `routes.modlog.verb.retractLabelMoved.${kind}`
+        : `routes.modlog.verb.retractLabel.${kind}`
     default:
       return 'routes.modlog.verb.unknown'
   }

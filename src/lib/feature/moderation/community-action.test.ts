@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   AtUri,
+  CID,
   CommunityBanAccountInput,
   CommunityContentMutationOutput,
   CommunityInvitationInput,
@@ -16,7 +17,11 @@ import type {
   CommunityUnbanAccountInput,
   CommunityInvitationAnswerInput,
   DeclineInvitationOutput,
+  DenyCommunityAppealInput,
+  DenyCommunityAppealOutput,
   GetCommunityStateParams,
+  LabelCommunityContentInput,
+  RetractCommunityContentLabelInput,
   ListViewerInvitationsOutput,
   ViewerInvitation,
 } from '$lib/api/coves/types'
@@ -25,19 +30,23 @@ import { XrpcError } from '$lib/api/coves/xrpc'
 import {
   countBanReasonGraphemes,
   createCommunityBanSubmission,
+  createCommunityDenyAppealSubmission,
   createCommunityDismissSubmission,
   createCommunityInvitationAnswerSubmission,
   createCommunityInvitationSubmission,
+  createCommunityLabelSubmission,
   createCommunityOwnershipOfferSubmission,
   createCommunityRemovalSubmission,
   createCommunityRestoreSubmission,
   createCommunityModeratorRemovalSubmission,
   createCommunityResignationSubmission,
+  createCommunityRetractLabelSubmission,
   createCommunityUnbanSubmission,
   type CommunityActionApi,
   type CommunityActionOutcome,
   type CommunityActionSubject,
   type CommunityBanForm,
+  type CommunityDenyAppealOutcome,
   type CommunityInvitationAnswer,
 } from './community-action'
 
@@ -2073,4 +2082,462 @@ describe('community report dismissal', () => {
       ['Community moderation action failed', 'InternalServerError'],
     ])
   })
+})
+
+// The community label retraction shares the content harness's state read,
+// result and refreshed item.
+function retractLabelHarness() {
+  const h = harness()
+  const retractCommunityContentLabel = vi.fn(
+    async (
+      _input: RetractCommunityContentLabelInput,
+    ): Promise<CommunityContentMutationOutput> => RESULT,
+  )
+  const retractLabel = createCommunityRetractLabelSubmission<Item>({
+    api: {
+      getCommunityState: h.getCommunityState,
+      retractCommunityContentLabel,
+    },
+    refresh: h.refresh,
+  })
+  return { ...h, retractCommunityContentLabel, retractLabel }
+}
+
+describe('community label retraction', () => {
+  it.each([
+    { result: RESULT, code: 'Applied' },
+    { result: RESULT_ALREADY, code: 'AlreadyApplied' },
+  ] as const)(
+    'B1: reads the subject state, sends exactly subject, labelValue, expectedVersion and key, and alreadyApplied $result.alreadyApplied resolves $code with the refreshed item',
+    async ({ result, code }) => {
+      const h = retractLabelHarness()
+      h.retractCommunityContentLabel.mockResolvedValue(result)
+
+      const outcome = await h.retractLabel
+        .submit({ subject: SUBJECT })
+        .catch((error: unknown) => error)
+
+      expect(h.getCommunityState.mock.calls).toEqual([[{ subject: URI }]])
+      expect(h.retractCommunityContentLabel.mock.calls).toStrictEqual([
+        [
+          {
+            subject: URI,
+            labelValue: 'nsfw',
+            expectedVersion: 7,
+            idempotencyKey: KEY_A,
+          },
+        ],
+      ])
+      expect(outcome).toStrictEqual({ code, item: ITEM, result })
+      expect(h.refresh.mock.calls).toEqual([[SUBJECT]])
+    },
+  )
+
+  it('B2: the retraction succeeds but the refresh fails with 503, resolving AppliedRefreshFailed with the result', async () => {
+    const h = retractLabelHarness()
+    h.refresh.mockRejectedValue(
+      new XrpcError(503, 'ServiceUnavailable', 'refresh failed'),
+    )
+
+    const outcome = await h.retractLabel
+      .submit({ subject: SUBJECT })
+      .catch((error: unknown) => error)
+
+    expect(outcome).toStrictEqual({
+      code: 'AppliedRefreshFailed',
+      result: RESULT,
+    })
+  })
+
+  it.each<{
+    label: string
+    stateError?: unknown
+    retractError: unknown
+    first: CommunityActionOutcome<Item>
+    sentAfterFirst: number
+    next: 'retry' | 'submit'
+    sent: { expectedVersion: number; idempotencyKey: string }[]
+    reads: number
+    second: CommunityActionOutcome<Item>
+  }>([
+    {
+      label:
+        'after Temporary, retry resends the identical input with the same key without reading state again',
+      retractError: new XrpcError(503, 'ModerationUnavailable', 'try later'),
+      first: { code: 'Temporary', errorName: 'ModerationUnavailable' },
+      sentAfterFirst: 1,
+      next: 'retry',
+      sent: [
+        { expectedVersion: 7, idempotencyKey: KEY_A },
+        { expectedVersion: 7, idempotencyKey: KEY_A },
+      ],
+      reads: 1,
+      second: { code: 'Applied', item: ITEM, result: RESULT },
+    },
+    {
+      label: 'after StateReadFailed, retry reads state first and then sends',
+      stateError: new XrpcError(500, 'InternalServerError', 'read failed'),
+      retractError: undefined,
+      first: { code: 'StateReadFailed', errorName: 'InternalServerError' },
+      sentAfterFirst: 0,
+      next: 'retry',
+      sent: [{ expectedVersion: 7, idempotencyKey: KEY_A }],
+      reads: 2,
+      second: { code: 'Applied', item: ITEM, result: RESULT },
+    },
+    {
+      label:
+        'after StateConflict, the outcome carries the re-read state and the next submit sends its version with a new key',
+      retractError: new XrpcError(409, 'StateConflict', 'state changed'),
+      first: { code: 'StateConflict', state: STATE_8 },
+      sentAfterFirst: 1,
+      next: 'submit',
+      sent: [
+        { expectedVersion: 7, idempotencyKey: KEY_A },
+        { expectedVersion: 8, idempotencyKey: KEY_B },
+      ],
+      reads: 2,
+      second: { code: 'Applied', item: ITEM, result: RESULT },
+    },
+  ])(
+    'B3: $label',
+    async ({
+      stateError,
+      retractError,
+      first,
+      sentAfterFirst,
+      next,
+      sent,
+      reads,
+      second,
+    }) => {
+      const h = retractLabelHarness()
+      if (stateError) {
+        h.getCommunityState.mockRejectedValueOnce(stateError)
+      } else {
+        h.getCommunityState
+          .mockResolvedValueOnce(STATE)
+          .mockResolvedValue(STATE_8)
+      }
+      if (retractError) {
+        h.retractCommunityContentLabel.mockRejectedValueOnce(retractError)
+      }
+
+      const firstOutcome = await h.retractLabel
+        .submit({ subject: SUBJECT })
+        .catch((error: unknown) => error)
+      expect(firstOutcome).toStrictEqual(first)
+      expect(h.retractCommunityContentLabel).toHaveBeenCalledTimes(
+        sentAfterFirst,
+      )
+
+      const secondOutcome = await (
+        next === 'retry'
+          ? h.retractLabel.retry()
+          : h.retractLabel.submit({ subject: SUBJECT })
+      ).catch((error: unknown) => error)
+
+      expect(secondOutcome).toStrictEqual(second)
+      expect(h.retractCommunityContentLabel.mock.calls).toStrictEqual(
+        sent.map((fields) => [{ subject: URI, labelValue: 'nsfw', ...fields }]),
+      )
+      expect(h.getCommunityState).toHaveBeenCalledTimes(reads)
+      expect(
+        h.getCommunityState.mock.invocationCallOrder[reads - 1],
+      ).toBeLessThan(
+        h.retractCommunityContentLabel.mock.invocationCallOrder[
+          sent.length - 1
+        ] ?? 0,
+      )
+    },
+  )
+
+  it.each([
+    {
+      subject: POST_SUBJECT,
+      error: new XrpcError(404, 'PostNotFound', 'x'),
+      expected: { code: 'SubjectGone', errorName: 'PostNotFound' },
+    },
+    {
+      subject: SUBJECT,
+      error: new XrpcError(400, 'UnsupportedLabel', 'x'),
+      expected: { code: 'ActionFailed', errorName: 'UnsupportedLabel' },
+    },
+    {
+      subject: SUBJECT,
+      error: new XrpcError(400, 'InvalidRequest', 'x'),
+      expected: { code: 'ActionFailed', errorName: 'InvalidRequest' },
+    },
+  ] as const)(
+    'B4: a $error.errorName answer resolves $expected.code',
+    async ({ subject, error, expected }) => {
+      const h = retractLabelHarness()
+      h.retractCommunityContentLabel.mockRejectedValueOnce(error)
+
+      const outcome = await h.retractLabel
+        .submit({ subject })
+        .catch((caught: unknown) => caught)
+
+      expect(outcome).toStrictEqual(expected)
+      expect(h.retractCommunityContentLabel).toHaveBeenCalledTimes(1)
+    },
+  )
+})
+
+const CID_1 = 'bafyreicid1' as CID
+const CID_2 = 'bafyreicid2' as CID
+const ITEM_CID_2 = {
+  uri: URI,
+  cid: CID_2,
+  viewer: { communityModeration: ['remove', 'ban-author', 'label'] },
+}
+
+// A label submission over the shared fake api, with a refresh that returns
+// ITEM after a mark and can be pointed at the edited item.
+function labelHarness() {
+  const h = harness()
+  const labelCommunityContent = vi.fn(
+    async (
+      _input: LabelCommunityContentInput,
+    ): Promise<CommunityContentMutationOutput> => RESULT,
+  )
+  const refresh = vi.fn(
+    async (
+      _subject: CommunityActionSubject,
+    ): Promise<Item | typeof ITEM_CID_2> => ITEM,
+  )
+  const label = createCommunityLabelSubmission<Item | typeof ITEM_CID_2>({
+    api: {
+      getCommunityState: h.getCommunityState,
+      labelCommunityContent,
+    },
+    refresh,
+  })
+  return { ...h, refresh, labelCommunityContent, label }
+}
+
+describe('community label submission', () => {
+  it.each([
+    {
+      subject: { kind: 'post', uri: POST_URI, cid: CID_1 },
+      result: RESULT,
+      code: 'Applied',
+    },
+    {
+      subject: { kind: 'post', uri: POST_URI, cid: CID_1 },
+      result: RESULT_ALREADY,
+      code: 'AlreadyApplied',
+    },
+    {
+      subject: { kind: 'comment', uri: URI, cid: CID_1 },
+      result: RESULT,
+      code: 'Applied',
+    },
+  ] as const)(
+    'B1: a $subject.kind subject reads its state, sends exactly subject, cid, labelValue, expectedVersion and key, and alreadyApplied $result.alreadyApplied resolves $code with the re-read item',
+    async ({ subject, result, code }) => {
+      const h = labelHarness()
+      h.labelCommunityContent.mockResolvedValue(result)
+
+      const outcome = await h.label
+        .submit({ subject })
+        .catch((error: unknown) => error)
+
+      expect(h.getCommunityState.mock.calls).toEqual([
+        [{ subject: subject.uri }],
+      ])
+      expect(h.labelCommunityContent.mock.calls).toStrictEqual([
+        [
+          {
+            subject: subject.uri,
+            cid: CID_1,
+            labelValue: 'nsfw',
+            expectedVersion: 7,
+            idempotencyKey: KEY_A,
+          },
+        ],
+      ])
+      expect(outcome).toStrictEqual({ code, item: ITEM, result })
+    },
+  )
+
+  it.each<{
+    label: string
+    error: unknown
+    refreshError?: unknown
+    expected: unknown
+  }>([
+    {
+      label: 'ContentChanged re-reads the item and carries it',
+      error: new XrpcError(409, 'ContentChanged', 'x'),
+      expected: { code: 'ContentChanged', item: ITEM_CID_2 },
+    },
+    {
+      label:
+        'ContentChanged with a failing re-read resolves ContentChangedRefreshFailed',
+      error: new XrpcError(409, 'ContentChanged', 'x'),
+      refreshError: new XrpcError(503, 'ServiceUnavailable', 'x'),
+      expected: { code: 'ContentChangedRefreshFailed' },
+    },
+    {
+      label:
+        'ContentChanged with an expired session on the re-read resolves SessionExpired',
+      error: new XrpcError(409, 'ContentChanged', 'x'),
+      refreshError: new XrpcError(401, 'AuthRequired', 'x'),
+      expected: { code: 'SessionExpired', errorName: 'AuthRequired' },
+    },
+    {
+      label: 'SubjectRemoved resolves SubjectRemoved',
+      error: new XrpcError(409, 'SubjectRemoved', 'x'),
+      expected: { code: 'SubjectRemoved' },
+    },
+    {
+      label: 'UnsupportedLabel resolves ActionFailed',
+      error: new XrpcError(400, 'UnsupportedLabel', 'x'),
+      expected: { code: 'ActionFailed', errorName: 'UnsupportedLabel' },
+    },
+    {
+      label: 'InvalidRequest resolves ActionFailed',
+      error: new XrpcError(400, 'InvalidRequest', 'x'),
+      expected: { code: 'ActionFailed', errorName: 'InvalidRequest' },
+    },
+    {
+      label: 'PostNotFound resolves SubjectGone',
+      error: new XrpcError(404, 'PostNotFound', 'x'),
+      expected: { code: 'SubjectGone', errorName: 'PostNotFound' },
+    },
+    {
+      label: 'RateLimitExceeded resolves RateLimited',
+      error: new XrpcError(429, 'RateLimitExceeded', 'x'),
+      expected: { code: 'RateLimited', errorName: 'RateLimitExceeded' },
+    },
+  ])('B2: $label', async ({ error, refreshError, expected }) => {
+    const h = labelHarness()
+    h.labelCommunityContent.mockRejectedValueOnce(error)
+    if (refreshError) {
+      h.refresh.mockRejectedValue(refreshError)
+    } else {
+      h.refresh.mockResolvedValue(ITEM_CID_2)
+    }
+
+    const outcome = await h.label
+      .submit({ subject: { kind: 'post', uri: POST_URI, cid: CID_1 } })
+      .catch((caught: unknown) => caught)
+
+    expect(outcome).toStrictEqual(expected)
+  })
+
+  it('B2: after SubjectRemoved there is nothing to retry and nothing further is sent', async () => {
+    const h = labelHarness()
+    h.labelCommunityContent.mockRejectedValueOnce(
+      new XrpcError(409, 'SubjectRemoved', 'x'),
+    )
+
+    await h.label
+      .submit({ subject: { kind: 'post', uri: POST_URI, cid: CID_1 } })
+      .catch((error: unknown) => error)
+    const retried = await h.label.retry().catch((error: unknown) => error)
+
+    expect(retried).toStrictEqual({
+      code: 'ActionFailed',
+      errorName: 'NothingToRetry',
+    })
+    expect(h.labelCommunityContent).toHaveBeenCalledTimes(1)
+  })
+})
+
+const DENY_RESULT: DenyCommunityAppealOutput = {
+  appealId: '42',
+  status: 'resolved',
+  outcome: 'denied',
+  resolvedAt: '2026-12-01T12:00:00.000Z',
+}
+
+describe('community appeal denial', () => {
+  it.each<{
+    label: string
+    error?: unknown
+    expected: CommunityDenyAppealOutcome
+    // Calls to denyCommunityAppeal after retry(); absent when retry is not exercised.
+    afterRetry?: number
+  }>([
+    {
+      label: 'success',
+      expected: { code: 'Applied', result: DENY_RESULT },
+    },
+    {
+      label: 'AppealNotFound',
+      error: new XrpcError(404, 'AppealNotFound', 'x'),
+      expected: { code: 'AppealResolved', errorName: 'AppealNotFound' },
+    },
+    {
+      label: 'AppealAlreadyResolved',
+      error: new XrpcError(409, 'AppealAlreadyResolved', 'x'),
+      expected: { code: 'AppealResolved', errorName: 'AppealAlreadyResolved' },
+    },
+    {
+      label: 'ModerationUnavailable',
+      error: new XrpcError(503, 'ModerationUnavailable', 'x'),
+      expected: { code: 'Temporary', errorName: 'ModerationUnavailable' },
+      afterRetry: 2,
+    },
+    {
+      // denyAppeal has no limiter of its own: a 429 is rejected before the
+      // handler, so the key is unused and Retry resends it.
+      label: '429 RateLimitExceeded',
+      error: new XrpcError(429, 'RateLimitExceeded', 'x'),
+      expected: { code: 'RateLimited', errorName: 'RateLimitExceeded' },
+      afterRetry: 2,
+    },
+    {
+      // Undeclared by denyAppeal; the next Deny press mints a fresh key.
+      label: 'IdempotencyConflict',
+      error: new XrpcError(409, 'IdempotencyConflict', 'x'),
+      expected: { code: 'ActionFailed', errorName: 'IdempotencyConflict' },
+      afterRetry: 1,
+    },
+    {
+      label: 'Forbidden',
+      error: new XrpcError(403, 'Forbidden', 'x'),
+      expected: { code: 'PermissionLost', errorName: 'Forbidden' },
+    },
+    {
+      label: '401 AuthRequired',
+      error: new XrpcError(401, 'AuthRequired', 'x'),
+      expected: { code: 'SessionExpired', errorName: 'AuthRequired' },
+    },
+    {
+      label: 'InvalidRequest',
+      error: new XrpcError(400, 'InvalidRequest', 'x'),
+      expected: { code: 'ActionFailed', errorName: 'InvalidRequest' },
+      afterRetry: 1,
+    },
+  ])(
+    'B5: $label resolves $expected.code',
+    async ({ error, expected, afterRetry }) => {
+      const denyCommunityAppeal = vi.fn(
+        async (
+          _input: DenyCommunityAppealInput,
+        ): Promise<DenyCommunityAppealOutput> => DENY_RESULT,
+      )
+      if (error) denyCommunityAppeal.mockRejectedValueOnce(error)
+      const submission = createCommunityDenyAppealSubmission({
+        api: { denyCommunityAppeal },
+      })
+
+      const outcome = await submission
+        .submit({ appealId: '42' })
+        .catch((caught: unknown) => caught)
+
+      expect(outcome).toStrictEqual(expected)
+      const sent = { appealId: '42', idempotencyKey: KEY_A }
+      expect(denyCommunityAppeal.mock.calls).toStrictEqual([[sent]])
+      if (afterRetry !== undefined) {
+        await submission.retry().catch(() => undefined)
+        expect(denyCommunityAppeal.mock.calls).toStrictEqual(
+          Array.from({ length: afterRetry }, () => [sent]),
+        )
+      }
+    },
+  )
 })

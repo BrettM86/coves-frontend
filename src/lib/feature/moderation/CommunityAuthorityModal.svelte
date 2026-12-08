@@ -2,7 +2,10 @@
   import { t } from '$lib/app/state/i18n'
   import { Modal } from '$lib/ui/kit'
   import CommunityAuthorityForm from './CommunityAuthorityForm.svelte'
-  import type { CommunityActionRequest } from './moderation.svelte'
+  import {
+    communityActionKey,
+    type CommunityActionRequest,
+  } from './moderation.svelte'
 
   type Props = { open: boolean } & CommunityActionRequest<Item>
 
@@ -12,7 +15,9 @@
 
 <Modal
   bind:open
-  title={$t(`moderation.communityAction.${request.mode}.title`)}
+  title={$t(
+    `moderation.communityAction.${communityActionKey(request.mode)}.title`,
+  )}
   dismissable={!loading}
 >
   <CommunityAuthorityForm bind:open bind:loading {...request} />

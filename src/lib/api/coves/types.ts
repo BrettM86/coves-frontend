@@ -257,7 +257,8 @@ export interface CommunityRemoval {
 export type ModerationActionToken =
   'remove' | 'restore' | 'label' | 'retract-label' | (string & {})
 
-export type CommunityModerationActionToken = 'remove' | 'restore' | 'ban-author'
+export type CommunityModerationActionToken =
+  'remove' | 'restore' | 'ban-author' | 'label' | 'retract-label'
 
 export type CommunityRemovalCode =
   | 'rule-violation'
@@ -439,6 +440,15 @@ export interface ReportQueueEntry {
   reportCount: number
   firstReportedAt: string
   lastReportedAt: string
+  entryType?: 'report' | 'appeal' | (string & {})
+  appeal?: ReportQueueAppealView
+}
+
+export interface ReportQueueAppealView {
+  appealId: string
+  appellant: DID
+  reason?: string
+  createdAt: string
 }
 
 export interface ListReportsParams {
@@ -460,6 +470,34 @@ export interface DismissReportsInput {
 
 export interface DismissReportsOutput {
   dismissedCount: number
+}
+
+export interface LabelCommunityContentInput {
+  subject: AtUri
+  // The subject version the moderator reviewed.
+  cid: CID
+  labelValue: 'nsfw'
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface RetractCommunityContentLabelInput {
+  subject: AtUri
+  labelValue: 'nsfw'
+  expectedVersion: number
+  idempotencyKey: string
+}
+
+export interface DenyCommunityAppealInput {
+  appealId: string
+  idempotencyKey: string
+}
+
+export interface DenyCommunityAppealOutput {
+  appealId: string
+  status: string
+  outcome: string
+  resolvedAt: string
 }
 
 export interface CommunityContentMutationOutput {
@@ -1594,6 +1632,8 @@ export interface NotificationView {
   banExpiresAt?: string
   moderator?: NotificationActor
   removalScope?: 'community' | 'instance' | (string & {})
+  /** On `contentLabeled` and `appealResolved` rows: who applied the label. Absent reads as instance. */
+  labelScope?: 'instance' | 'community' | (string & {})
   removalCode?: string
   removalReason?: string
 }
@@ -1711,6 +1751,16 @@ export interface CreateReportOutput {
   createdAt: string
 }
 
+export interface AppealCommunityContentLabelInput {
+  subject: { uri: AtUri; cid: CID }
+  reason?: string
+}
+
+export interface AppealCommunityContentLabelOutput {
+  appealId: string
+  createdAt: string
+}
+
 export interface LabelContentInput {
   subject: StrongRef
   labelValue: 'nsfw'
@@ -1741,7 +1791,9 @@ export interface RemoveContentInput {
  * The action kinds the public moderation log serves and accepts as a
  * `listActions` filter: admin removals and restores, and a community's
  * removal record taking (`apply-removal`) or losing (`retract-removal`)
- * effect. Label applies and retractions are admin-log only.
+ * effect. Community-scope label applies and retractions are also public,
+ * but `listActions` filters by `label` or `retract-label` only together with
+ * a `community` filter; instance-scope label actions are withheld.
  */
 export type PublicModerationAction =
   | 'remove'
@@ -1757,7 +1809,7 @@ export interface ListActionsParams {
   cursor?: string
   subject?: AtUri
   collection?: string
-  action?: PublicModerationAction
+  action?: PublicModerationAction | 'label' | 'retract-label'
   origin?: 'local' | 'inherited'
   authority?: DID | Handle
   actor?: DID | Handle

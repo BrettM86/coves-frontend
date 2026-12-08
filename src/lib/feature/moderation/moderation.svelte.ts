@@ -8,6 +8,9 @@ import type {
 import type {
   CommunityActionOutcome,
   CommunityActionSubject,
+  CommunityActionSubmission,
+  CommunityLabelForm,
+  CommunityLabelSubject,
 } from './community-action'
 
 export type RemovalSettledOutcome<Item> = Extract<
@@ -102,15 +105,51 @@ export type CommunitySettledOutcome<Item> = Extract<
   { code: 'Applied' | 'AlreadyApplied' | 'AppliedRefreshFailed' }
 >
 
-export type CommunityActionRequest<Item> = {
+type CommunityActionRequestCallbacks<Item> = {
   authority: 'community'
-  subject: CommunityActionSubject
   refresh: (subject: CommunityActionSubject) => Promise<Item>
   onRefreshed: (item: Item) => void
   onSettled: (outcome: CommunitySettledOutcome<Item>) => void
   /** The viewer lost the authority to act; the opener reloads its area. */
   onPermissionLost?: () => void
-  mode: 'remove' | 'restore'
+}
+
+/**
+ * A community nsfw mark names the version the moderator reviewed (its cid).
+ * After ContentChanged the dialog replaces `subject` with `subjectOf` the
+ * re-read item (undefined when it is removed, deleted or unavailable) and
+ * shows `textOf` it for review. A mark sent from the menu opens the dialog
+ * only when it did not settle: `outcome` is that answer and `submission` the
+ * one that sent it, so Retry resends the identical request.
+ */
+export type CommunityLabelRequest<Item> =
+  CommunityActionRequestCallbacks<Item> & {
+    mode: 'label'
+    subject: CommunityLabelSubject
+    subjectOf: (item: Item) => CommunityLabelSubject | undefined
+    textOf: (item: Item) => string | undefined
+    submission?: CommunityActionSubmission<CommunityLabelForm, Item>
+    outcome?: CommunityActionOutcome<Item>
+  }
+
+/** A community action on a post or comment that names it by URI alone. */
+export type CommunityContentRequest<
+  Item,
+  Mode extends 'remove' | 'restore' | 'retract-label' =
+    'remove' | 'restore' | 'retract-label',
+> = CommunityActionRequestCallbacks<Item> & {
+  mode: Mode
+  subject: CommunityActionSubject
+}
+
+export type CommunityActionRequest<Item> =
+  CommunityContentRequest<Item> | CommunityLabelRequest<Item>
+
+/** The en.json group under `moderation.communityAction` for a content mode. */
+export function communityActionKey(
+  mode: CommunityActionRequest<unknown>['mode'],
+): 'remove' | 'restore' | 'retractLabel' | 'label' {
+  return mode === 'retract-label' ? 'retractLabel' : mode
 }
 
 /**
@@ -135,6 +174,8 @@ export type CommunityBanRequest<
 /**
  * One action the viewer may take under both authorities: the modal asks which
  * one to act as. `community` is the item's community DID, for the role lookup.
+ * The menus pair admin remove with community remove, label with label, and
+ * retract with retract-label.
  */
 export type AuthorityChoiceRequest<Item> = {
   authority: 'choice'

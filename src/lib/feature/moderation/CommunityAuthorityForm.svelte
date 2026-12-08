@@ -8,13 +8,20 @@
   import { countNoteGraphemes, validatePrivateNote } from './admin-action'
   import {
     communityRemovalCodes,
+    createCommunityLabelSubmission,
     createCommunityRemovalSubmission,
     createCommunityRestoreSubmission,
+    createCommunityRetractLabelSubmission,
     type CommunityActionOutcome,
     type CommunityActionOutcomeCode,
+    type CommunityActionSubject,
+    type CommunityLabelSubject,
   } from './community-action'
   import { communityRemovalCodeLabel } from './community-removal-code'
-  import type { CommunityActionRequest } from './moderation.svelte'
+  import {
+    communityActionKey,
+    type CommunityActionRequest,
+  } from './moderation.svelte'
 
   // The body of a community action dialog; the caller owns the Modal.
   // `loading` is true while a request is in flight; `locked` also while Retry
@@ -42,21 +49,34 @@
   const action = untrack(() => ({ ...request }))
   const dependencies = {
     api: coves(),
-    refresh: (value: typeof action.subject) => action.refresh(value),
+    refresh: (value: CommunityActionSubject) => action.refresh(value),
   }
   const removalSubmission = createCommunityRemovalSubmission<Item>(dependencies)
   const restoreSubmission = createCommunityRestoreSubmission<Item>(dependencies)
+  const retractLabelSubmission =
+    createCommunityRetractLabelSubmission<Item>(dependencies)
+  // A mark sent from the menu hands over its submission, so Retry resends
+  // that request.
+  const labelSubmission =
+    (action.mode === 'label' ? action.submission : undefined) ??
+    createCommunityLabelSubmission<Item>(dependencies)
+  // Restore and retract-label send the subject alone.
+  const subjectSubmission =
+    action.mode === 'retract-label' ? retractLabelSubmission : restoreSubmission
+  const key = communityActionKey(action.mode)
   const messages: Record<OpenCode, string> = {
     ActionFailed: 'moderation.adminAction.errors.actionFailed',
     IdempotencyConflict:
       'moderation.communityAction.errors.idempotencyConflict',
     MessageTooLong: 'moderation.communityAction.errors.messageTooLong',
     PermissionLost: 'moderation.communityAction.errors.permissionLost',
-    // The removal limit applies to removals only.
+    // The removal and nsfw label limits apply to their own procedures.
     RateLimited:
       action.mode === 'remove'
         ? 'moderation.communityAction.errors.rateLimited'
-        : 'error.rate_limit_error',
+        : action.mode === 'label'
+          ? 'moderation.communityAction.label.errors.rateLimited'
+          : 'error.rate_limit_error',
     SessionExpired: 'toast.sessionExpired',
     StateConflict: 'moderation.adminAction.errors.stateConflict',
     StateReadFailed: 'moderation.adminAction.errors.stateReadFailed',
@@ -69,6 +89,10 @@
     InviteeHasRole: 'moderation.adminAction.errors.actionFailed',
     InviteeNotModerator: 'moderation.adminAction.errors.actionFailed',
     InviteeBanned: 'moderation.adminAction.errors.actionFailed',
+    ContentChanged: 'moderation.communityAction.label.errors.contentChanged',
+    ContentChangedRefreshFailed:
+      'moderation.communityAction.label.errors.contentChangedRefreshFailed',
+    SubjectRemoved: 'moderation.communityAction.label.errors.subjectRemoved',
     Temporary: 'moderation.adminAction.errors.temporary',
   }
 
@@ -76,6 +100,13 @@
   let message = $state('')
   let errorCode = $state<OpenCode | undefined>()
   let inFlight = false
+  // The version a mark names; replaced by the re-read after ContentChanged,
+  // and undefined once the item can no longer be marked.
+  let labelSubject = $state<CommunityLabelSubject | undefined>(
+    action.mode === 'label' ? action.subject : undefined,
+  )
+  // The edited version's text, shown for review after ContentChanged.
+  let reviewText = $state<string | undefined>()
 
   const messageCount = $derived(countNoteGraphemes(message))
   const messageTooLong = $derived(
@@ -91,7 +122,11 @@
   })
   // The moderator can no longer act on this subject; only Cancel remains.
   const terminal = $derived(
-    errorCode === 'PermissionLost' || errorCode === 'SubjectGone',
+    errorCode === 'PermissionLost' ||
+      errorCode === 'SubjectGone' ||
+      errorCode === 'SubjectRemoved' ||
+      errorCode === 'ContentChangedRefreshFailed' ||
+      (action.mode === 'label' && !labelSubject),
   )
 
   function handleOutcome(outcome: CommunityActionOutcome<Item>) {
@@ -118,23 +153,46 @@
       case 'InviteeHasRole':
       case 'InviteeNotModerator':
       case 'InviteeBanned':
+      case 'ContentChanged':
+      case 'ContentChangedRefreshFailed':
+      case 'SubjectRemoved':
       case 'MessageTooLong':
-      case 'ActionFailed':
+      case 'ActionFailed': {
         // The transport shows the banner only for the current expired session.
         if (outcome.code === 'SessionExpired' && profile.sessionExpired) {
           if (open) open = false
           return
         }
+        let shown: OpenCode = outcome.code
+        // The edited version replaces the one the moderator reviewed; an
+        // edited item that is now removed or deleted cannot be marked.
+        if (outcome.code === 'ContentChanged') {
+          action.onRefreshed(outcome.item)
+          if (action.mode === 'label') {
+            labelSubject = action.subjectOf(outcome.item)
+            reviewText = labelSubject ? action.textOf(outcome.item) : undefined
+            if (!labelSubject) shown = 'SubjectRemoved'
+          }
+        }
+        // The item can no longer be marked, so its edited text is not shown.
+        if (
+          outcome.code === 'ContentChangedRefreshFailed' ||
+          outcome.code === 'SubjectRemoved' ||
+          outcome.code === 'SubjectGone'
+        ) {
+          reviewText = undefined
+        }
         if (!open) {
-          toast({ content: $t(messages[outcome.code]), type: 'error' })
+          toast({ content: $t(messages[shown]), type: 'error' })
         } else {
-          errorCode = outcome.code
+          errorCode = shown
         }
         if (outcome.code === 'PermissionLost') {
           if (outcome.item !== undefined) action.onRefreshed(outcome.item)
           action.onPermissionLost?.()
         }
         return
+      }
       default: {
         const exhaustive: never = outcome
         return exhaustive
@@ -142,11 +200,17 @@
     }
   }
 
+  // A mark sent from the menu opens this dialog on its answer.
+  if (action.mode === 'label' && action.outcome) {
+    handleOutcome(action.outcome)
+  }
+
   async function confirm() {
     // While Retry is offered, a fresh submit would resend the uncertain
     // request under a new idempotency key.
     if (inFlight || !open || retryable || terminal || messageTooLong) return
     if (action.mode === 'remove' && !code) return
+    if (action.mode === 'label' && !labelSubject) return
     inFlight = true
     loading = true
     errorCode = undefined
@@ -159,9 +223,15 @@
             message,
           }),
         )
-      } else if (action.mode === 'restore') {
+      } else if (action.mode === 'label' && labelSubject) {
         handleOutcome(
-          await restoreSubmission.submit({ subject: action.subject }),
+          await labelSubmission.submit({
+            subject: $state.snapshot(labelSubject),
+          }),
+        )
+      } else if (action.mode !== 'remove' && action.mode !== 'label') {
+        handleOutcome(
+          await subjectSubmission.submit({ subject: action.subject }),
         )
       }
     } finally {
@@ -178,7 +248,9 @@
       handleOutcome(
         await (action.mode === 'remove'
           ? removalSubmission.retry()
-          : restoreSubmission.retry()),
+          : action.mode === 'label'
+            ? labelSubmission.retry()
+            : subjectSubmission.retry()),
       )
     } finally {
       inFlight = false
@@ -189,10 +261,15 @@
 
 <div class="flex flex-col gap-4">
   <p class="text-sm text-slate-600 dark:text-zinc-400">
-    {$t(
-      `moderation.communityAction.${action.mode}.scope.${action.subject.kind}`,
-    )}
+    {$t(`moderation.communityAction.${key}.scope.${action.subject.kind}`)}
   </p>
+  {#if reviewText}
+    <blockquote
+      class="border-l-2 border-slate-200 pl-3 text-sm whitespace-pre-line text-slate-900 dark:border-zinc-800 dark:text-zinc-100"
+    >
+      {reviewText}
+    </blockquote>
+  {/if}
   {#if action.mode === 'remove'}
     <fieldset class="flex flex-col gap-2">
       <legend class="text-sm font-medium text-slate-900 dark:text-zinc-100">
@@ -265,10 +342,11 @@
         disabled={loading ||
           retryable ||
           messageTooLong ||
-          (action.mode === 'remove' && !code)}
+          (action.mode === 'remove' && !code) ||
+          (action.mode === 'label' && !labelSubject)}
         onclick={confirm}
       >
-        {$t(`moderation.communityAction.${action.mode}.confirm`)}
+        {$t(`moderation.communityAction.${key}.confirm`)}
       </Button>
     {/if}
   </div>

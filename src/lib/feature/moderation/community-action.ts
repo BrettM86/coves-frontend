@@ -22,7 +22,12 @@ import type {
   DeclineInvitationOutput,
   DismissReportsInput,
   DismissReportsOutput,
+  DenyCommunityAppealInput,
+  DenyCommunityAppealOutput,
+  CID,
   GetCommunityStateParams,
+  LabelCommunityContentInput,
+  RetractCommunityContentLabelInput,
   ViewerInvitation,
 } from '$lib/api/coves/types'
 
@@ -72,6 +77,9 @@ export type CommunityActionOutcomeCode =
   | 'InviteeHasRole'
   | 'InviteeNotModerator'
   | 'InviteeBanned'
+  | 'ContentChanged'
+  | 'ContentChangedRefreshFailed'
+  | 'SubjectRemoved'
   | 'ActionFailed'
 
 // What a community procedure answers: content actions and bans name the
@@ -119,6 +127,10 @@ export type CommunityActionOutcome<
   | { code: RosterRoleCode }
   | { code: CommunityInviteeCode }
   | { code: 'PermissionLost'; errorName: string; item?: Item }
+  // The subject was edited after it was opened; `item` is its current version.
+  | { code: 'ContentChanged'; item: Item }
+  | { code: 'ContentChangedRefreshFailed' }
+  | { code: 'SubjectRemoved' }
   | {
       code:
         | 'StateReadFailed'
@@ -319,6 +331,13 @@ function createCommunitySubmission<
     idempotencyKey: string,
   ) => Input
   procedure: (input: Input, subject: Subject) => Promise<Result>
+  // Classifies procedure errors only this submission's procedure declares;
+  // undefined leaves the error to the shared classification. An outcome
+  // returned here leaves nothing to retry.
+  procedureError?: (
+    error: unknown,
+    subject: Subject,
+  ) => Promise<CommunityActionOutcome<Item, Result>> | undefined
 }): CommunityActionSubmission<Form, Item, Result> {
   type Outcome = CommunityActionOutcome<Item, Result>
   type Target = CommunityActionTarget<Subject>
@@ -355,6 +374,8 @@ function createCommunitySubmission<
     try {
       result = await options.procedure(input, target.item)
     } catch (error) {
+      const own = options.procedureError?.(error, target.item)
+      if (own) return own
       const failure = classifyProcedureFailure(error)
       if (failure.code === 'StateConflict') return rereadAfterConflict(target)
       if (
@@ -498,6 +519,91 @@ export function createCommunityRestoreSubmission<Item>(dependencies: {
       subject.kind === 'post'
         ? dependencies.api.restorePost(input)
         : dependencies.api.restoreComment(input),
+  })
+}
+
+export type CommunityRetractLabelForm = { subject: CommunityActionSubject }
+
+// Retracting the community's nsfw mark names the subject URI alone (no cid),
+// so it needs no hydrated post or comment to send.
+export function createCommunityRetractLabelSubmission<Item>(dependencies: {
+  api: Pick<CovesClient, 'getCommunityState' | 'retractCommunityContentLabel'>
+  refresh: (subject: CommunityActionSubject) => Promise<Item>
+}): CommunityActionSubmission<CommunityRetractLabelForm, Item> {
+  return createCommunitySubmission<
+    CommunityRetractLabelForm,
+    RetractCommunityContentLabelInput,
+    Item
+  >({
+    api: dependencies.api,
+    refresh: dependencies.refresh,
+    target: (form) => contentTarget(form.subject),
+    validate: (form) => ({ form }),
+    buildInput: (form, state, idempotencyKey) => ({
+      subject: form.subject.uri,
+      labelValue: 'nsfw',
+      expectedVersion: state.version,
+      idempotencyKey,
+    }),
+    procedure: (input) => dependencies.api.retractCommunityContentLabel(input),
+  })
+}
+
+export type CommunityLabelSubject = CommunityActionSubject & { cid: CID }
+
+export type CommunityLabelForm = { subject: CommunityLabelSubject }
+
+// Marking names the subject version the moderator reviewed (its cid). An
+// edit since then answers ContentChanged: the current version is re-read so
+// the moderator can review it and confirm again. A removed subject cannot be
+// marked, and nothing is left to retry.
+export function createCommunityLabelSubmission<Item>(dependencies: {
+  api: Pick<CovesClient, 'getCommunityState' | 'labelCommunityContent'>
+  refresh: (subject: CommunityLabelSubject) => Promise<Item>
+}): CommunityActionSubmission<CommunityLabelForm, Item> {
+  return createCommunitySubmission<
+    CommunityLabelForm,
+    LabelCommunityContentInput,
+    Item,
+    CommunityLabelSubject
+  >({
+    api: dependencies.api,
+    refresh: dependencies.refresh,
+    target: (form) => ({
+      state: { subject: form.subject.uri },
+      item: form.subject,
+    }),
+    validate: (form) => ({ form }),
+    buildInput: (form, state, idempotencyKey) => ({
+      subject: form.subject.uri,
+      cid: form.subject.cid,
+      labelValue: 'nsfw',
+      expectedVersion: state.version,
+      idempotencyKey,
+    }),
+    procedure: (input) => dependencies.api.labelCommunityContent(input),
+    procedureError: (error, subject) => {
+      if (isXrpcErrorNamed(error, 'SubjectRemoved')) {
+        return Promise.resolve({ code: 'SubjectRemoved' })
+      }
+      if (!isXrpcErrorNamed(error, 'ContentChanged')) return undefined
+      return dependencies.refresh(subject).then(
+        (item) => ({ code: 'ContentChanged', item }),
+        (refreshError: unknown): CommunityActionOutcome<Item> => {
+          if (isExpiredSessionError(refreshError)) {
+            return {
+              code: 'SessionExpired',
+              errorName: errorName(refreshError),
+            }
+          }
+          log.error(
+            'Community moderation item refresh failed',
+            errorName(refreshError),
+          )
+          return { code: 'ContentChangedRefreshFailed' }
+        },
+      )
+    },
   })
 }
 
@@ -1006,6 +1112,81 @@ export function createCommunityDismissSubmission(dependencies: {
       // dismissReports declares none of them.
       if (!('errorName' in failure)) {
         log.error('Community report dismissal failed', name)
+      }
+      return { code: 'ActionFailed', errorName: name }
+    }
+  }
+
+  return {
+    submit: (form) => send({ ...form, idempotencyKey: crypto.randomUUID() }),
+    retry: () =>
+      pending
+        ? send(pending)
+        : Promise.resolve({
+            code: 'ActionFailed',
+            errorName: 'NothingToRetry',
+          }),
+  }
+}
+
+export type CommunityDenyAppealOutcome =
+  | { code: 'Applied'; result: DenyCommunityAppealOutput }
+  | {
+      code:
+        | 'AppealResolved'
+        | 'Temporary'
+        | 'RateLimited'
+        | 'PermissionLost'
+        | 'SessionExpired'
+        | 'ActionFailed'
+      errorName: string
+    }
+
+export interface CommunityDenyAppealSubmission {
+  submit(form: { appealId: string }): Promise<CommunityDenyAppealOutcome>
+  retry(): Promise<CommunityDenyAppealOutcome>
+}
+
+// Denying an appeal names no version, so there is no state read: each submit
+// sends a fresh idempotency key, and a retry after Temporary or RateLimited
+// sends the same input again.
+export function createCommunityDenyAppealSubmission(dependencies: {
+  api: Pick<CovesClient, 'denyCommunityAppeal'>
+}): CommunityDenyAppealSubmission {
+  let pending: DenyCommunityAppealInput | undefined
+
+  async function send(
+    input: DenyCommunityAppealInput,
+  ): Promise<CommunityDenyAppealOutcome> {
+    pending = undefined
+    try {
+      return {
+        code: 'Applied',
+        result: await dependencies.api.denyCommunityAppeal(input),
+      }
+    } catch (error) {
+      const name = errorName(error)
+      // Another moderator decided the appeal first, or it is gone.
+      if (isXrpcErrorNamed(error, 'AppealNotFound', 'AppealAlreadyResolved')) {
+        return { code: 'AppealResolved', errorName: name }
+      }
+      const failure = classifyProcedureFailure(error)
+      const code = failure.code
+      // denyAppeal has no limiter of its own, so a 429 is rejected before the
+      // handler and its key is unused: Retry resends it.
+      if (code === 'Temporary' || code === 'RateLimited') pending = input
+      if (
+        code === 'Temporary' ||
+        code === 'RateLimited' ||
+        code === 'SessionExpired' ||
+        code === 'PermissionLost'
+      ) {
+        return { code, errorName: name }
+      }
+      // The classifier returns the roster and conflict codes before it logs;
+      // denyAppeal declares none of them.
+      if (!('errorName' in failure)) {
+        log.error('Community appeal denial failed', name)
       }
       return { code: 'ActionFailed', errorName: name }
     }

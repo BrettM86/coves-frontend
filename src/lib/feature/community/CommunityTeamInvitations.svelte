@@ -155,6 +155,10 @@
     SubjectGone: 'moderation.adminAction.errors.actionFailed',
     SubjectHoldsRole: 'moderation.adminAction.errors.actionFailed',
     Temporary: 'moderation.adminAction.errors.temporary',
+    // Answers of the label procedure alone; this dialog never receives them.
+    ContentChanged: 'moderation.adminAction.errors.actionFailed',
+    ContentChangedRefreshFailed: 'moderation.adminAction.errors.actionFailed',
+    SubjectRemoved: 'moderation.adminAction.errors.actionFailed',
   }
 
   let subject = $state('')

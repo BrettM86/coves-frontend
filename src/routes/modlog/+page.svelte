@@ -55,12 +55,15 @@
     data.view === 'admin' ? data.adminActions.length : data.actions.length,
   )
 
-  // The filters the loaded page used. An admin URL that fell back to the
-  // public log loaded only its public filters, without the admin cursor.
+  // The filters the loaded page used. The public log loaded only its public
+  // filters, and an admin URL that fell back to it also without the admin
+  // cursor. The address bar keeps any filters the request ignored.
   const committedQuery = $derived(
-    data.view === 'public' && page.url.searchParams.get('view') === 'admin'
-      ? normalizeAdminToPublicFilters(page.url.searchParams)
-      : page.url.searchParams,
+    data.view === 'admin'
+      ? page.url.searchParams
+      : page.url.searchParams.get('view') === 'admin'
+        ? normalizeAdminToPublicFilters(page.url.searchParams)
+        : normalizePublicFilters(page.url.searchParams),
   )
   // The query the next edit builds on. Each navigation overrides it so a
   // second edit made before the first navigation's load finishes keeps the
@@ -88,7 +91,8 @@
     { value: '', labelKey: 'modlog.filters.allActions' },
     { value: 'remove', labelKey: 'modlog.filters.removals' },
     { value: 'restore', labelKey: 'modlog.filters.restores' },
-    ...(data.view === 'admin'
+    // The public log filters by label actions only within a community.
+    ...(data.view === 'admin' || community
       ? [
           { value: 'label', labelKey: 'modlog.filters.labels' },
           { value: 'retract-label', labelKey: 'modlog.filters.labelRemovals' },
@@ -168,6 +172,13 @@
   function pickAction(value: string): void {
     actionMenuOpen = false
     navigate(withFilter(query, 'action', value || undefined))
+  }
+
+  // In the public view a label action needs a community, so clearing the
+  // community clears a label action too.
+  function pickCommunity(did: string | undefined): void {
+    const next = withFilter(query, 'community', did)
+    navigate(data.view === 'public' ? normalizePublicFilters(next) : next)
   }
 
   function pickContentType(value: ModlogContentType): void {
@@ -349,7 +360,7 @@
             selectedName={community
               ? data.names?.communityNames[community]
               : undefined}
-            onSelect={(did) => navigate(withFilter(query, 'community', did))}
+            onSelect={pickCommunity}
           />
           <Popover
             bind:open={moreFiltersOpen}

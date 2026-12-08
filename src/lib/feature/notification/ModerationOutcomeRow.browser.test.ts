@@ -14,6 +14,7 @@ import type {
   AtUri,
   CID,
   CommunityRef,
+  ListNotificationsResponse,
   NotificationSubject,
 } from '$lib/api/coves/types'
 import type { DID, Handle } from '$lib/types/atproto'
@@ -24,6 +25,7 @@ import { XrpcError } from '$lib/api/coves/xrpc'
 import { accessibleName } from './notification-test-harness'
 import {
   notificationIdentity,
+  parseNotificationRows,
   type ModerationOutcomeNotificationRow,
 } from './rows'
 
@@ -33,7 +35,9 @@ vi.mock('$app/environment', () => ({
   dev: true,
   version: 'test',
 }))
-vi.mock('$env/dynamic/public', () => ({ env: {} }))
+vi.mock('$env/dynamic/public', () => ({
+  env: { PUBLIC_INSTANCE_DOMAIN: 'coves.test' },
+}))
 const state = vi.hoisted(() => ({ openModals: [] as string[] }))
 vi.mock('$app/state', () => ({
   page: {
@@ -50,8 +54,11 @@ vi.mock('$app/navigation', () => ({
     Object.assign(state, next),
 }))
 const createReport = vi.hoisted(() => vi.fn<CovesClient['createReport']>())
+const appealCommunityContentLabel = vi.hoisted(() =>
+  vi.fn<CovesClient['appealCommunityContentLabel']>(),
+)
 vi.mock('$lib/api/client.svelte', () => ({
-  coves: () => ({ createReport }),
+  coves: () => ({ createReport, appealCommunityContentLabel }),
 }))
 const svelteClientEntry = async (subpath: string): Promise<unknown> => {
   const { createRequire } = await import('node:module')
@@ -229,6 +236,10 @@ beforeEach(async () => {
       cid: postSubjectCid,
     },
     reportedBy: viewerDid,
+    createdAt: now,
+  })
+  appealCommunityContentLabel.mockReset().mockResolvedValue({
+    appealId: 'appeal-1',
     createdAt: now,
   })
   const { shownModal } = await import('$lib/ui/kit/modal/modal')
@@ -432,6 +443,89 @@ describe('ModerationOutcomeRow Appeal', () => {
       expect(dialog.textContent).toContain(appealCopy.submitted)
     },
   )
+})
+
+describe('ModerationOutcomeRow Appeal of a community mark', () => {
+  /** A community mark on the viewer's `kind`, from gardening at `origin`. */
+  function communityMarkRow(
+    kind: Kind,
+    origin: string | undefined,
+  ): ModerationOutcomeNotificationRow {
+    return {
+      ...moderationRow(kind, labeled),
+      labelScope: 'community',
+      community: origin === undefined ? gardening : { ...gardening, origin },
+    } as unknown as ModerationOutcomeNotificationRow
+  }
+
+  it.each<[string, Kind, AtUri, CID]>([
+    ['post', 'post', postSubjectUri, postSubjectCid],
+    ['comment', 'comment', commentSubjectUri, commentSubjectCid],
+  ])(
+    'appeals a local community mark on a %s to the community, naming it',
+    async (_title, kind, uri, cid) => {
+      settings.nsfwBlur = false
+      mountRow(communityMarkRow(kind, 'coves.test'))
+
+      const dialog = openAppealDialog()
+      typeReason(dialog, '  It is a beach photo.  ')
+      submitButton(dialog).click()
+      await settle()
+
+      expect(appealCommunityContentLabel).toHaveBeenCalledWith({
+        subject: { uri, cid },
+        reason: 'It is a beach photo.',
+      })
+      expect(createReport).not.toHaveBeenCalled()
+      expect(dialog.textContent).toContain(
+        'Moderators of gardening marked this NSFW.',
+      )
+    },
+  )
+
+  it('appeals a community mark whose hosting is unknown to the community', async () => {
+    settings.nsfwBlur = false
+    mountRow(communityMarkRow('post', undefined))
+
+    const dialog = openAppealDialog()
+    typeReason(dialog, 'It is a beach photo.')
+    submitButton(dialog).click()
+    await settle()
+
+    expect(appealCommunityContentLabel).toHaveBeenCalledWith({
+      subject: { uri: postSubjectUri, cid: postSubjectCid },
+      reason: 'It is a beach photo.',
+    })
+    expect(createReport).not.toHaveBeenCalled()
+  })
+
+  it('renders a parsed community mark whose wire origin is not a string, offering Appeal', () => {
+    settings.nsfwBlur = false
+    const wire = {
+      ...communityMarkRow('post', undefined),
+      community: { ...gardening, origin: 42 },
+    }
+    const [row] = parseNotificationRows({
+      notifications: [wire],
+    } as unknown as ListNotificationsResponse)
+    expect(row, 'precondition: the row is kept').toBeDefined()
+
+    mountRow(row as ModerationOutcomeNotificationRow)
+
+    expect(text()).toContain('marked your post NSFW')
+    expect(appealButton(), 'Appeal button').toBeDefined()
+  })
+
+  it('offers no Appeal on a community mark from a remote community', () => {
+    settings.nsfwBlur = false
+    mountRow(communityMarkRow('post', 'other.example'))
+
+    expect(
+      target.querySelector('a'),
+      'precondition: the row renders its link',
+    ).not.toBeNull()
+    expect(appealButton()).toBeUndefined()
+  })
 })
 
 describe('ModerationOutcomeRow Appeal after the subject was edited', () => {

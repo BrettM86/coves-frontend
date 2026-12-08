@@ -276,6 +276,35 @@ function chipParams(): (string | null)[] {
   )
 }
 
+const gamingNames = {
+  actorHandles: {},
+  communityNames: { 'did:plc:gaming': 'Gaming' },
+}
+
+const booksCommunity = {
+  did: 'did:plc:books' as DID,
+  name: 'books',
+  displayName: 'Books',
+  subscriberCount: 0,
+  memberCount: 3,
+  postCount: 0,
+}
+
+/** Opens the community pill reading `current` and picks the option whose text includes `option`. */
+async function pickCommunity(current: string, option: string): Promise<void> {
+  const pill = toolbarButton(current)
+  expect(pill).toBeDefined()
+  pill?.click()
+  client.flushSync()
+  const item = () =>
+    [
+      ...document.body.querySelectorAll<HTMLElement>('button, [role="option"]'),
+    ].find((element) => element !== pill && collapsed(element).includes(option))
+  await vi.waitFor(() => expect(item()).toBeDefined())
+  item()?.click()
+  client.flushSync()
+}
+
 const oneAction: ModerationActionView = {
   ref: { serviceDid: 'did:web:coves.test' as DID, actionId: 'act-2' },
   action: 'remove',
@@ -473,15 +502,113 @@ describe('moderation log page', () => {
       adminActions: [],
       names: { actorHandles: {}, communityNames: {} },
     })
-    openActionMenu('Label removals')
+    openActionMenu('NSFW label removals')
     expect(menuItems().map(collapsed)).toEqual([
       'All actions',
       'Removals',
       'Restores',
       'NSFW labels',
-      'Label removals',
+      'NSFW label removals',
     ])
   })
+
+  it('B3: a public label action without a community is ignored by the controls and empty state', () => {
+    setPageUrl('/modlog?action=label')
+    mountPage({ actions: [] })
+    expect(toolbarButton('All actions')).toBeDefined()
+    expect(target.textContent).toContain('No moderation actions yet')
+    expect(target.textContent).not.toContain('No entries match these filters')
+    openActionMenu('All actions')
+    expect(menuItems().map(collapsed)).toEqual([
+      'All actions',
+      'Removals',
+      'Restores',
+    ])
+  })
+
+  it('B3: picking a community after a public label action without one navigates without the action', async () => {
+    api.listCommunities.mockResolvedValue({ communities: [booksCommunity] })
+    setPageUrl('/modlog?action=label')
+    mountPage({ actions: [] })
+    await pickCommunity('All communities', 'Books')
+    expectModlogHref(navigation.goto.mock.calls.at(-1)?.[0], {
+      community: 'did:plc:books',
+    })
+  })
+
+  it('B3: with a community, the public Action menu adds the NSFW label actions', () => {
+    setPageUrl('/modlog?community=did:plc:gaming')
+    mountPage({ actions: [], names: gamingNames })
+    openActionMenu('All actions')
+    expect(menuItems().map(collapsed)).toEqual([
+      'All actions',
+      'Removals',
+      'Restores',
+      'NSFW labels',
+      'NSFW label removals',
+    ])
+  })
+
+  it('B3: a public community label action shows NSFW labels selected', () => {
+    setPageUrl('/modlog?community=did:plc:gaming&action=label')
+    mountPage({ actions: [], names: gamingNames })
+    expect(toolbarButton('NSFW labels')).toBeDefined()
+    expect(toolbarButton('All actions')).toBeUndefined()
+  })
+
+  it('B3: public fallback pagination keeps a community label action', () => {
+    setPageUrl(
+      '/modlog?view=admin&action=label&community=did:plc:gaming&cursor=c1',
+    )
+    mountPage({
+      view: 'public',
+      adminViewAllowed: false,
+      actions: [oneAction],
+      cursor: 'pub-2',
+      names: gamingNames,
+    })
+    const next = target.querySelector('a[data-modlog-page="next"]')
+    expect(next).toBeInstanceOf(HTMLAnchorElement)
+    expectModlogHref(next?.getAttribute('href') ?? undefined, {
+      action: 'label',
+      community: 'did:plc:gaming',
+      cursor: 'pub-2',
+    })
+  })
+
+  it.each<{
+    view: 'public' | 'admin'
+    url: string
+    params: Record<string, string>
+  }>([
+    {
+      view: 'public',
+      url: '/modlog?community=did:plc:gaming&action=label',
+      params: {},
+    },
+    {
+      view: 'admin',
+      url: '/modlog?view=admin&community=did:plc:gaming&action=label',
+      params: { view: 'admin', action: 'label' },
+    },
+  ])(
+    'B4: clearing the community in the $view view navigates to $params',
+    async ({ view, url, params }) => {
+      setPageUrl(url)
+      mountPage(
+        view === 'admin'
+          ? {
+              view,
+              adminViewAllowed: true,
+              adminActions: [],
+              names: gamingNames,
+            }
+          : { actions: [], names: gamingNames },
+      )
+      await pickCommunity('Gaming', 'All communities')
+      expectModlogHref(navigation.goto.mock.calls.at(-1)?.[0], params)
+    },
+  )
 
   it.each<{
     name: string

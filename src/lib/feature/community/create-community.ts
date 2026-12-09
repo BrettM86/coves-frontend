@@ -8,11 +8,12 @@ export type CommunityNameError =
   'required' | 'tooShort' | 'tooLong' | 'invalidCharacters' | 'reservedPrefix'
 
 /**
- * The handle is <name>.<instance>, and the PDS bounds a handle's first label
- * at 3 to 18 characters, so a name outside that fails at the PDS.
+ * The handle is <name>.<instance>, and Coves' PDS bounds a handle's first
+ * label at 3 to 24 characters (the backend's maxCommunityNameLength), so a
+ * name outside that fails at the PDS.
  */
 export const COMMUNITY_NAME_MIN_LENGTH = 3
-export const COMMUNITY_NAME_MAX_LENGTH = 18
+export const COMMUNITY_NAME_MAX_LENGTH = 24
 
 export const COMMUNITY_DISPLAY_NAME_MAX_LENGTH = 128
 

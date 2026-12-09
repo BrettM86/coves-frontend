@@ -249,7 +249,7 @@
             "namePlaceholder": "gardening",
             "nameRequired": "Enter a community name.",
             "nameTooShort": "Community names need at least 3 characters.",
-            "nameTooLong": "Community names can be at most 18 characters.",
+            "nameTooLong": "Community names can be at most 24 characters.",
             "nameInvalidCharacters": "Use only lowercase letters, numbers and hyphens, starting and ending with a letter or number.",
             "nameInvalidSymbol": "Cannot contain \"{{char}}\". Use lowercase letters, numbers and hyphens.",
             "nameReservedPrefix": "Names can't start with \"c-\".",

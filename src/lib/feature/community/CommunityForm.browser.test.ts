@@ -275,13 +275,13 @@ function submit() {
 }
 
 describe('CommunityForm', () => {
-  it('limits the name to 18 characters and refuses to submit a longer one', async () => {
+  it('limits the name to 24 characters and refuses to submit a longer one', async () => {
     await mountForm()
-    expect(nameInput().getAttribute('maxlength')).toBe('18')
+    expect(nameInput().getAttribute('maxlength')).toBe('24')
 
-    type(nameInput(), 'abcdefghijklmnopqrs')
+    type(nameInput(), 'abcdefghijklmnopqrstuvwxy')
     expect(target.textContent).toContain(
-      'Community names can be at most 18 characters.',
+      'Community names can be at most 24 characters.',
     )
     submit()
     await settle()

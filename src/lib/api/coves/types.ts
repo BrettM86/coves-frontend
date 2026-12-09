@@ -153,6 +153,8 @@ export interface AuthorView {
   displayName?: string
   avatar?: string
   reputation?: number
+  /** True for a registered Coves aggregator (an automated account); absent otherwise. */
+  aggregator?: boolean
 }
 
 export interface CommunityRef {
@@ -900,6 +902,8 @@ export interface ProfileViewDetailed {
    * reduced view of a suspended account.
    */
   accountStatus?: 'suspended' | (string & {})
+  /** True for a registered Coves aggregator (an automated account); absent otherwise. */
+  aggregator?: boolean
 }
 
 export type ProfileImageMimeType = 'image/png' | 'image/jpeg' | 'image/webp'
@@ -1564,6 +1568,8 @@ export interface NotificationActor {
   handle?: string
   displayName?: string
   avatar?: string
+  /** True for a registered Coves aggregator (an automated account); absent otherwise. */
+  aggregator?: boolean
 }
 
 export interface NotificationRootPost {

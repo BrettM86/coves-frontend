@@ -743,6 +743,66 @@ describe('ReplyCard root post card', () => {
     expect(cardPart('post-score')).toBeNull()
     expect(cardPart('post-comments')).toBeNull()
   })
+
+  it('shows the Lucide bot icon labelled "Bot account" after the handle of an aggregator root author', () => {
+    mountCard(
+      replyRow({
+        rootPost: cardRootPost({
+          author: {
+            did: 'did:plc:rootauthor9q2w' as DID,
+            handle: 'root-author.coves.social' as Handle,
+            avatar: rootAuthorAvatarUrl,
+            aggregator: true,
+          },
+        }),
+      }),
+    )
+
+    const meta = cardPart('post-meta')
+    if (!meta) throw new Error('no post meta line')
+    const icons = Array.from(
+      meta.querySelectorAll('[role="img"][aria-label="Bot account"]'),
+    )
+    expect(icons).toHaveLength(1)
+    const [icon] = icons
+    if (!icon) throw new Error('no bot icon in the post meta line')
+    expect(icon.getAttribute('title')).toBe('Bot account')
+    expect(
+      icon.matches('.lucide-bot') || icon.querySelector('.lucide-bot') !== null,
+    ).toBe(true)
+    const handle = Array.from(meta.querySelectorAll('span')).find(
+      (span) => span.textContent?.trim() === '@root-author.coves.social',
+    )
+    if (!handle) throw new Error('no root author handle')
+    expect(handle.contains(icon)).toBe(false)
+    expect(
+      handle.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(
+      target.querySelectorAll('[role="img"][aria-label="Bot account"]'),
+    ).toHaveLength(1)
+  })
+
+  it('shows no bot icon after the handle of a plain root author', () => {
+    mountCard(
+      replyRow({
+        rootPost: cardRootPost({
+          author: {
+            did: 'did:plc:rootauthor9q2w' as DID,
+            handle: 'root-author.coves.social' as Handle,
+            avatar: rootAuthorAvatarUrl,
+            aggregator: false,
+          },
+        }),
+      }),
+    )
+
+    expect(cardPart('post-meta')?.textContent).toContain(
+      '@root-author.coves.social',
+    )
+    expect(target.innerHTML).not.toContain('Bot account')
+    expect(target.querySelector('.lucide-bot')).toBeNull()
+  })
 })
 
 describe('ReplyCard removed or deleted root post card', () => {
@@ -1922,5 +1982,57 @@ describe("ReplyCard reply to the viewer's comment", () => {
 
     expect(yourComment()).toBeNull()
     expect(target.innerHTML).not.toContain('Try a 24mm')
+  })
+})
+
+describe('ReplyCard author bot icon', () => {
+  /** Elements exposed to assistive tech as an image named "Bot account". */
+  function botIcons(): Element[] {
+    return Array.from(
+      target.querySelectorAll('[role="img"][aria-label="Bot account"]'),
+    )
+  }
+
+  it('shows the Lucide bot icon labelled "Bot account" after an aggregator author name', () => {
+    mountCard(
+      replyRow({
+        author: {
+          did: aliceDid,
+          handle: 'news.coves.social',
+          displayName: 'News Bot',
+          aggregator: true,
+        },
+      }),
+    )
+
+    const line = authorLine()
+    expect(line).not.toBeNull()
+    expect(line?.textContent).toContain('News Bot')
+    const icons = botIcons()
+    expect(icons).toHaveLength(1)
+    const [icon] = icons
+    if (!icon || !line) throw new Error('no bot icon in the author line')
+    expect(line.contains(icon)).toBe(true)
+    expect(icon.getAttribute('title')).toBe('Bot account')
+    expect(
+      icon.matches('.lucide-bot') || icon.querySelector('.lucide-bot') !== null,
+    ).toBe(true)
+    const name = Array.from(line.querySelectorAll('span')).find(
+      (span) => span.textContent?.trim() === 'News Bot',
+    )
+    if (!name) throw new Error('no author name')
+    expect(name.contains(icon)).toBe(false)
+    expect(
+      name.compareDocumentPosition(icon) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('shows no bot icon for a plain author', () => {
+    mountCard(replyRow({ author: { ...alice, aggregator: false } }))
+
+    expect(authorLine()?.textContent).toContain('Alice')
+    expect(botIcons()).toEqual([])
+    expect(target.innerHTML).not.toContain('Bot account')
+    expect(target.querySelector('.lucide-bot')).toBeNull()
   })
 })

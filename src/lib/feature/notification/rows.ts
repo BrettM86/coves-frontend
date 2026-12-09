@@ -460,6 +460,8 @@ export interface NotificationAuthor {
   avatarSeed: string
   /** The author's DID for the default avatar; `""` when none is known. */
   did: string
+  /** Set when the author is a registered aggregator (automated) account. */
+  aggregator?: true
 }
 
 /**
@@ -487,6 +489,7 @@ export function notificationAuthor(
   const handle = usableHandle(author.handle)
   if (handle) result.handle = handle
   if (author.avatar) result.avatarUrl = author.avatar
+  if (author.aggregator === true) result.aggregator = true
   return result
 }
 

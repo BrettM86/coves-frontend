@@ -3,6 +3,7 @@
   import { settings } from '$lib/app/state/settings.svelte'
   import { communityMention } from '$lib/app/util/community'
   import Avatar from '$lib/ui/generic/Avatar.svelte'
+  import BotBadge from '$lib/feature/user/BotBadge.svelte'
   import { formatRelativeDate } from '$lib/ui/util/RelativeDate.svelte'
   import CommentForm from '$lib/feature/comment/CommentForm.svelte'
   import type { NormalizedCommentView } from '$lib/feature/comment/comments.svelte'
@@ -296,11 +297,16 @@
               class="shrink-0"
             />
             <div class="flex flex-col min-w-0 leading-tight">
-              <span
-                class="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate"
-              >
-                {author.name}
-              </span>
+              <div class="flex min-w-0 items-center gap-1">
+                <span
+                  class="text-sm font-medium text-slate-900 dark:text-zinc-100 truncate"
+                >
+                  {author.name}
+                </span>
+                {#if author.aggregator}
+                  <BotBadge size={14} />
+                {/if}
+              </div>
               {#if author.handle}
                 <span
                   class="text-xs text-slate-600 dark:text-zinc-400 truncate"

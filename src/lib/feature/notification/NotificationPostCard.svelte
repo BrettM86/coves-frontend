@@ -4,6 +4,7 @@
   import { isWebUrl } from '$lib/app/util/url'
   import { usableHandle } from '$lib/types/atproto'
   import Avatar from '$lib/ui/generic/Avatar.svelte'
+  import BotBadge from '$lib/feature/user/BotBadge.svelte'
   import AnimatedHeart from '$lib/ui/icon/AnimatedHeart.svelte'
   import { FileText, Icon, MessageSquare, ThumbsDown } from '$lib/ui/kit/icon'
   import FormattedNumber from '$lib/ui/util/FormattedNumber.svelte'
@@ -81,7 +82,12 @@
             width={20}
             class="shrink-0"
           />
-          <span class="font-medium truncate">@{handle}</span>
+          <div class="flex min-w-0 items-center gap-1">
+            <span class="font-medium truncate">@{handle}</span>
+            {#if post.author.aggregator}
+              <BotBadge size={14} />
+            {/if}
+          </div>
         {/if}
         {#if date}
           <time

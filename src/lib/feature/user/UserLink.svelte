@@ -5,6 +5,7 @@
   import Avatar from '$lib/ui/generic/Avatar.svelte'
   import Logo from '$lib/ui/generic/Logo.svelte'
   import { Icon, type IconSource, Languages } from '$lib/ui/kit/icon'
+  import BotBadge from './BotBadge.svelte'
   import { userLabel } from './helpers'
 
   function parseBadge(): Record<string, string[]> {
@@ -111,6 +112,9 @@
   >
     {label}
   </span>
+  {#if user.aggregator}
+    <BotBadge />
+  {/if}
   {#if badges}
     {#if envBadge}
       {#if envBadge.icon == 'kelp'}

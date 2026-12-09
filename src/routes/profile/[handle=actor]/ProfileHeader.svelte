@@ -4,6 +4,7 @@
   import { locale, t } from '$lib/app/state/i18n'
   import { userLink } from '$lib/app/util/links'
   import { PostBody } from '$lib/feature/post'
+  import BotBadge from '$lib/feature/user/BotBadge.svelte'
   import Avatar from '$lib/ui/generic/Avatar.svelte'
   import Blobs from '$lib/ui/generic/Blobs.svelte'
   import { Popover, toast } from '$lib/ui/kit'
@@ -129,9 +130,14 @@
           </Popover>
         </div>
       {/snippet}
-      <h1 class="text-xl font-bold tracking-tight truncate">
-        {profile.displayName || `@${profile.handle ?? profile.did}`}
-      </h1>
+      <div class="flex min-w-0 items-center gap-1.5">
+        <h1 class="text-xl font-bold tracking-tight truncate">
+          {profile.displayName || `@${profile.handle ?? profile.did}`}
+        </h1>
+        {#if profile.aggregator}
+          <BotBadge size={18} />
+        {/if}
+      </div>
       {#if profile.displayName && profile.handle}
         <p class="text-sm text-slate-600 dark:text-zinc-400 truncate">
           @{profile.handle}

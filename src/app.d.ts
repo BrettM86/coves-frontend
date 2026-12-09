@@ -7,7 +7,7 @@ import type { AccountSession, SealedToken } from '$lib/server/session'
 declare global {
   namespace App {
     interface Error {
-      code?: 'BackendUnavailable'
+      code?: 'BackendUnavailable' | 'RateLimited'
     }
 
     /**
@@ -97,6 +97,11 @@ declare global {
        * that load runs; i18n then falls back to `en`.
        */
       lang?: string
+      /**
+       * Set by `handleError` when a load failed on an upstream 429: the
+       * seconds `handle` sends as Retry-After when it turns the 500 into a 429.
+       */
+      upstreamRetryAfterSeconds?: number
     }
     interface PageData {
       slots?: {

@@ -27,6 +27,22 @@ describe('client error classification', () => {
     },
   )
 
+  it('marks an upstream rate limit as RateLimited', async () => {
+    const result = await handleError({
+      error: new XrpcError(
+        429,
+        'RateLimitExceeded',
+        'Rate limit exceeded',
+        30,
+        'com.atproto.identity.resolveHandle',
+      ),
+      status: 500,
+      message: 'Internal Error',
+      event: {} as Parameters<typeof handleError>[0]['event'],
+    })
+    expect(result?.code).toBe('RateLimited')
+  })
+
   it('keeps the sanitized message for unrelated client errors', async () => {
     const result = await handleError({
       error: new TypeError('Cannot read properties of undefined'),

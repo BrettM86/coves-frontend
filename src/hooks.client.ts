@@ -1,3 +1,4 @@
+import { XrpcError } from '$lib/api/coves/xrpc'
 import { isBackendUnavailable } from '$lib/app/util/error'
 import type { HandleClientError } from '@sveltejs/kit'
 
@@ -12,6 +13,12 @@ export const handleError: HandleClientError = ({ error, status, message }) => {
     return {
       message: 'The server is temporarily unreachable. Please try again.',
       code: 'BackendUnavailable',
+    }
+  }
+  if (error instanceof XrpcError && error.status === 429) {
+    return {
+      message: 'Too many requests. Please try again shortly.',
+      code: 'RateLimited',
     }
   }
   return { message }

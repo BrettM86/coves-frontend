@@ -5,6 +5,7 @@ import {
   createMockEvent,
   isRedirect,
 } from '$lib/test-utils/request-event'
+import { XrpcError } from '$lib/api/coves/xrpc'
 
 // Variable to control the mocked instance URL
 let mockPublicInternalInstance: string | undefined = 'http://localhost:4000'
@@ -1526,6 +1527,38 @@ describe('hooks.server handleError', () => {
 
       expect(errorSpy).not.toHaveBeenCalled()
       expect(warnSpy).not.toHaveBeenCalled()
+    })
+
+    // Kit hands an uncaught load error to handleError as a 500 'Internal
+    // Error'; an upstream rate limit is not something an operator must act on.
+    it.each([
+      {
+        error: new XrpcError(
+          429,
+          'RateLimitExceeded',
+          'Rate limit exceeded',
+          30,
+          'com.atproto.identity.resolveHandle',
+        ),
+        level: 'warn',
+        status: 429,
+      },
+      { error: new Error('boom'), level: 'error', status: 500 },
+    ])('logs a captured $error.name at $level', async ({ error, level, status }) => {
+      await handleError({
+        error,
+        event: createMockEvent({ cookies: createMockCookies() }),
+        status: 500,
+        message: 'Internal Error',
+      })
+
+      const { line } = singleJsonLine(
+        level === 'warn' ? warnSpy.mock.calls : errorSpy.mock.calls,
+      )
+      expect(line.level).toBe(level)
+      expect(line.msg).toContain('[hooks]')
+      expect(line.status).toBe(status)
+      expect((level === 'warn' ? errorSpy : warnSpy).mock.calls).toHaveLength(0)
     })
   })
 

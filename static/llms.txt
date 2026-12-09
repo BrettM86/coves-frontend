@@ -1,0 +1,36 @@
+# Coves
+
+> Coves is a forum-style social platform built on the AT Protocol (atProto). Communities hold posts and threaded comments. Some communities are native to Coves; others are bridged from Lemmy and PieFed (their names look like `technology@lemmy.world`).
+
+If you are an agent, crawler or script reading Coves content, please use the public API instead of scraping rendered pages. One rendered page costs the server several API calls, so the API returns more for the same rate limit, as structured JSON.
+
+## API
+
+Base URL: `https://coves.social/xrpc/<method>`. These methods are public HTTP GET calls and need no sign-in:
+
+- `social.coves.community.get?community=<name or DID>`: one community, e.g. `community=technology@lemmy.world`
+- `social.coves.community.list?sort=&limit=&cursor=`: list communities
+- `social.coves.community.search?q=<text>&limit=&cursor=`: search communities
+- `social.coves.communityFeed.getCommunity?community=<name or DID>&sort=new&limit=&cursor=`: a community's posts
+- `social.coves.feed.getDiscover?sort=&timeframe=&limit=&cursor=`: posts across all communities
+- `social.coves.community.post.get?uris=<at:// post URI>`: posts by AT URI (repeat `uris` for several)
+- `social.coves.community.comment.getComments?post=<at:// post URI>&sort=&depth=&limit=&cursor=`: a post's comment thread
+- `social.coves.actor.getProfile?actor=<handle or DID>`: a user profile
+- `social.coves.actor.getPosts?actor=<handle or DID>&limit=&cursor=`: a user's posts
+- `social.coves.actor.getComments?actor=<handle or DID>&limit=&cursor=`: a user's comments
+- `com.atproto.identity.resolveHandle?handle=<handle>`: a handle's DID
+
+Paginate with the `cursor` value from each response until it is absent. Search is the exception: it returns a numeric offset on every page, so stop once `cursor` reaches `total`.
+
+## Rate limits
+
+Limits apply per client IP address:
+
+- 100 requests per minute across the whole API
+- 20 requests per minute for `social.coves.community.comment.getComments`
+
+Over a limit, the API answers HTTP 429 with a `Retry-After` header in seconds. Wait that long before retrying. Web pages behave the same way.
+
+## Records
+
+Coves data is stored as atProto records in users' and communities' repositories, so you can also read it from the owning PDS or the network firehose. The lexicons are under the `social.coves.*` namespace.

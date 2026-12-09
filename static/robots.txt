@@ -1,3 +1,6 @@
+# Agents and scripts: the same public data is available as JSON from the
+# Coves API. See https://coves.social/llms.txt
+
 User-Agent: *
 Allow: /
 
@@ -7,6 +10,9 @@ Disallow: /accounts/
 Disallow: /settings/
 Disallow: /messages/
 Disallow: /inbox/
+# Sign-in pages: every page links here with ?redirect=…, which doubles a crawl.
+Disallow: /login
+Disallow: /signup
 
 Disallow: /search?
 Disallow: /*?sort=

@@ -11,6 +11,7 @@ import { building, dev } from '$app/environment'
 import { getRequestEvent } from '$app/server'
 import { env as privateEnv } from '$env/dynamic/private'
 import { env as publicEnv } from '$env/dynamic/public'
+import { XrpcError } from '$lib/api/coves/xrpc'
 import { isBackendUnavailable } from '$lib/app/util/error'
 import { defaultFont, fontClass } from '$lib/app/util/font'
 import { installRequestEventAccessor } from '$lib/app/util/request-event'
@@ -482,12 +483,17 @@ export const handle: Handle = async ({ event, resolve }) => {
   // content-type — verbatim. Only a Kit page gets its CSP completed; every
   // other document gets deny-all.
   let kitPage = false
-  const response = await session({
+  const resolved = await session({
     event,
     resolve: (ev, opts) =>
       resolve(ev, {
         ...opts,
         preload: opts?.preload ?? preloadInHead,
+        // The XRPC client reads Retry-After off an upstream 429; Kit's load
+        // fetch throws on any header this filter does not let through.
+        filterSerializedResponseHeaders:
+          opts?.filterSerializedResponseHeaders ??
+          ((name) => name === 'retry-after'),
         transformPageChunk: async (input) => {
           kitPage = true
           const html = (await opts?.transformPageChunk?.(input)) ?? input.html
@@ -517,6 +523,8 @@ export const handle: Handle = async ({ event, resolve }) => {
       }),
   })
 
+  const response = asUpstreamRateLimit(event, resolved)
+
   try {
     applySecurityHeaders(response.headers, options, kitPage)
     applyCachePolicy(response.headers, kitPage, event.isDataRequest)
@@ -534,6 +542,30 @@ export const handle: Handle = async ({ event, resolve }) => {
   }
 }
 
+/** Retry-After for an upstream 429 that named no wait of its own. */
+const DEFAULT_UPSTREAM_RETRY_AFTER_SECONDS = 60
+
+/**
+ * Kit answers a load that threw with a 500, and `handleError` cannot change
+ * that status. When `handleError` recorded the failure as an upstream rate
+ * limit, the 500 becomes a 429 carrying the upstream's Retry-After, so a
+ * visitor or crawler backs off instead of seeing a server fault.
+ */
+function asUpstreamRateLimit(
+  event: RequestEvent,
+  response: Response,
+): Response {
+  const retryAfter = event.locals.upstreamRetryAfterSeconds
+  if (retryAfter === undefined || response.status !== 500) return response
+  const headers = new Headers(response.headers)
+  headers.set('retry-after', String(retryAfter))
+  return new Response(response.body, {
+    status: 429,
+    statusText: 'Too Many Requests',
+    headers,
+  })
+}
+
 export const handleError: HandleServerError = async ({
   error,
   event,
@@ -543,6 +575,26 @@ export const handleError: HandleServerError = async ({
   if (status == 404) {
     return { message: 'Not found' }
   }
+
+  if (error instanceof XrpcError && error.status === 429) {
+    // An upstream rate limit is expected under load, not an operator alarm;
+    // `handle` turns this request's 500 into a 429 with Retry-After.
+    event.locals.upstreamRetryAfterSeconds =
+      error.retryAfterSeconds ?? DEFAULT_UPSTREAM_RETRY_AFTER_SECONDS
+    log.warn(
+      `[hooks] Upstream rate limit: ${message}`,
+      { ...requestContext(event), status: 429 },
+      error,
+    )
+    return {
+      message: 'Too many requests. Please try again shortly.',
+      code: 'RateLimited',
+    }
+  }
+
+  // A later failure in this request (e.g. the error page itself throwing) is a
+  // real fault, not the earlier rate limit, so `handle` must not rewrite it.
+  event.locals.upstreamRetryAfterSeconds = undefined
 
   // One structured line. Method, path and status ride as fields rather than in
   // the message, and the error goes through log's `err` parameter — never as a

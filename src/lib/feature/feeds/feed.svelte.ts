@@ -28,6 +28,7 @@ import { unavailablePosts } from '$lib/feature/post/unavailable-posts.svelte'
 import { profile } from '$lib/app/state/auth.svelte'
 import { recursiveEqual } from '$lib/app/util/array'
 import { log } from '$lib/app/util/log'
+import { XrpcError } from '$lib/api/coves/xrpc'
 import type { VirtualListRestoration } from '$lib/types/virtual-list'
 import type { DID } from '$lib/types/atproto'
 import { SvelteMap } from 'svelte/reactivity'
@@ -82,7 +83,12 @@ export class Feed<Params, Response> {
         this.#data = result
         this.error = undefined
       } catch (err) {
-        log.error('[Feed] fetch failed', err)
+        // An upstream rate limit is expected under load, not an operator alarm.
+        if (err instanceof XrpcError && err.status === 429) {
+          log.warn('[Feed] fetch failed', err)
+        } else {
+          log.error('[Feed] fetch failed', err)
+        }
         // Superseded failures still reject their own caller, but must not
         // raise an error banner over whatever the newer load rendered.
         if (generation === this.#generation) this.error = err

@@ -21,10 +21,14 @@
     <h1 class="text-4xl font-medium flex items-center flex-row gap-2">
       {page.error?.code === 'BackendUnavailable'
         ? $t('error.backend_unreachable_title')
-        : page.status}
+        : page.error?.code === 'RateLimited'
+          ? 429
+          : page.status}
     </h1>
     {#if page.error?.code === 'BackendUnavailable'}
       <p class="text-lg">{$t('error.backend_unreachable')}</p>
+    {:else if page.error?.code === 'RateLimited'}
+      <p class="text-lg">{$t('error.rate_limit_error')}</p>
     {:else if page?.error?.message}
       {@const error = getError(page?.error?.message)}
       {#if error.code}

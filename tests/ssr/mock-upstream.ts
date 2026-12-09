@@ -702,11 +702,43 @@ function atTagsGetComments(query: URLSearchParams): {
   return { status: 200, body: { post, comments: [{ comment, replies: [] }] } }
 }
 
-/** `resolveHandle` for the at-tags authors, a 400 `InvalidRequest` otherwise. */
-function atTagsResolveHandle(query: URLSearchParams): {
+/**
+ * Handles whose `resolveHandle` fails upstream: rate limited with and without
+ * a `Retry-After`, and a plain server error.
+ */
+export const RATE_LIMITED_HANDLE = 'rate-limited.test'
+export const RATE_LIMITED_BARE_HANDLE = 'rate-limited-bare.test'
+export const UPSTREAM_FAILING_HANDLE = 'upstream-failing.test'
+
+const FAILING_RESOLVE_HANDLES: Record<string, XrpcRouteResponse> = {
+  [RATE_LIMITED_HANDLE]: {
+    status: 429,
+    body: { error: 'RateLimitExceeded', message: 'Rate limit exceeded' },
+    headers: { 'Retry-After': '30' },
+  },
+  [RATE_LIMITED_BARE_HANDLE]: {
+    status: 429,
+    body: { error: 'RateLimitExceeded', message: 'Rate limit exceeded' },
+  },
+  [UPSTREAM_FAILING_HANDLE]: {
+    status: 500,
+    body: { error: 'InternalServerError', message: 'Internal server error' },
+  },
+}
+
+interface XrpcRouteResponse {
   status: number
   body: unknown
-} {
+  headers?: Record<string, string>
+}
+
+/**
+ * `resolveHandle` for the at-tags authors and the failing handles above, a
+ * 400 `InvalidRequest` otherwise.
+ */
+function atTagsResolveHandle(query: URLSearchParams): XrpcRouteResponse {
+  const failing = FAILING_RESOLVE_HANDLES[query.get('handle') ?? '']
+  if (failing !== undefined) return failing
   const did = AT_TAGS_HANDLES[query.get('handle') ?? '']
   return did === undefined
     ? {
@@ -719,7 +751,7 @@ function atTagsResolveHandle(query: URLSearchParams): {
 /** At-tags XRPC routes that answer with a status of their own. */
 const AT_TAGS_ROUTES: Record<
   string,
-  (query: URLSearchParams) => { status: number; body: unknown }
+  (query: URLSearchParams) => XrpcRouteResponse
 > = {
   '/xrpc/social.coves.community.comment.getComments': atTagsGetComments,
   '/xrpc/com.atproto.identity.resolveHandle': atTagsResolveHandle,
@@ -1261,8 +1293,8 @@ export async function startMockUpstream(): Promise<MockUpstream> {
 
     const atTagsRoute = AT_TAGS_ROUTES[path]
     if (atTagsRoute !== undefined) {
-      const { status, body } = atTagsRoute(url.searchParams)
-      res.writeHead(status, BASE_HEADERS)
+      const { status, body, headers } = atTagsRoute(url.searchParams)
+      res.writeHead(status, { ...BASE_HEADERS, ...headers })
       res.end(JSON.stringify(body))
       return
     }

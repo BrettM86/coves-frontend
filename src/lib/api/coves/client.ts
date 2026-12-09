@@ -105,6 +105,8 @@ import type {
   ListAdminActionsOutput,
   ViewerAuthority,
   CreationAllowance,
+  CheckHandleAvailabilityParams,
+  HandleAvailability,
   ActorRoles,
   GetActorRolesParams,
   CommunityModeratorsOutput,
@@ -148,6 +150,7 @@ export const NSID = {
   searchCommunities: 'social.coves.community.search',
   createCommunity: 'social.coves.community.create',
   getCreationAllowance: 'social.coves.community.getCreationAllowance',
+  checkHandleAvailability: 'social.coves.actor.checkHandleAvailability',
   updateCommunity: 'social.coves.community.update',
   subscribe: 'social.coves.community.subscribe',
   unsubscribe: 'social.coves.community.unsubscribe',
@@ -352,6 +355,12 @@ export class CovesClient {
 
   getCreationAllowance(): Promise<CreationAllowance> {
     return this.xrpc.query(NSID.getCreationAllowance)
+  }
+
+  checkHandleAvailability(
+    params: CheckHandleAvailabilityParams,
+  ): Promise<HandleAvailability> {
+    return this.xrpc.query(NSID.checkHandleAvailability, params)
   }
 
   updateCommunity(input: UpdateCommunityInput): Promise<UpdateCommunityOutput> {

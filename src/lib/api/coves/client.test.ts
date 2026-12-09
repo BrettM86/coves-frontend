@@ -476,6 +476,34 @@ describe('Community methods', () => {
   })
 })
 
+describe('checkHandleAvailability', () => {
+  it('sends GET /xrpc/social.coves.actor.checkHandleAvailability with the handle and returns the body', async () => {
+    querySpy.mockRestore()
+    const fetchSpy = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({ available: false, reason: 'taken' }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    )
+    const urlClient = new CovesClient({
+      fetchFn: fetchSpy as unknown as typeof fetch,
+      baseUrl: 'https://api.coves.social',
+    })
+
+    const result = await urlClient.checkHandleAvailability({
+      handle: 'nba.coves.social',
+    })
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    const url = new URL(String(fetchSpy.mock.calls[0][0]))
+    expect(url.pathname).toBe(
+      '/xrpc/social.coves.actor.checkHandleAvailability',
+    )
+    expect(url.searchParams.get('handle')).toBe('nba.coves.social')
+    expect(result).toEqual({ available: false, reason: 'taken' })
+  })
+})
+
 describe('getCreationAllowance', () => {
   it('sends GET /xrpc/social.coves.community.getCreationAllowance with no parameters and returns the body', async () => {
     querySpy.mockRestore()

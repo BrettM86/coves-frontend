@@ -10,11 +10,11 @@ import { encodePathSegment } from './path-segment'
 /**
  * Strips the "c-" prefix from a community handle to produce its canonical form.
  *
- * Communities provisioned on a Coves instance use a "c-" prefix convention
- * (e.g. "c-mycommunity.coves.social") to distinguish community actors from
- * user actors in the ATProto namespace. Communities bridged in from other
- * platforms keep their source handle and carry no prefix, so this strips the
- * prefix only when it is actually there.
+ * Older communities provisioned on a Coves instance carry a "c-" prefix
+ * (e.g. "c-mycommunity.coves.social"); newer ones hold the bare
+ * "<name>.<instance>" handle, and communities bridged in from other platforms
+ * keep their source handle. This strips the prefix only when it is actually
+ * there.
  *
  * The prefix is internal plumbing: route params, URLs, and any handle shown to
  * a user all use the bare form. There is deliberately no inverse — a slug is

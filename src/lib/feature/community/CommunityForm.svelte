@@ -42,6 +42,7 @@
 
   const nameErrorKeys: Record<CommunityNameError, string> = {
     required: 'form.createCommunity.nameRequired',
+    tooShort: 'form.createCommunity.nameTooShort',
     tooLong: 'form.createCommunity.nameTooLong',
     invalidCharacters: 'form.createCommunity.nameInvalidCharacters',
     reservedPrefix: 'form.createCommunity.nameReservedPrefix',
@@ -181,7 +182,7 @@
             (err) => {
               if (request !== availabilityRequest) return
               if (isCommunityNotFoundError(err)) {
-                checkedName = { name, status: 'available' }
+                checkHandle(name, request)
               } else if (checkedName?.name === name) {
                 checkedName = undefined
               }
@@ -197,6 +198,33 @@
       availabilityRequest++
     }
   })
+
+  // A person holding <name>.<domain> blocks the community handle too, so the
+  // name is free only when the PDS has no account on it. Without the domain,
+  // or on an invalid answer or a failed lookup, the check gives no verdict.
+  function checkHandle(name: string, request: number) {
+    const clear = () => {
+      if (request === availabilityRequest && checkedName?.name === name) {
+        checkedName = undefined
+      }
+    }
+    if (!LOCAL_INSTANCE_DOMAIN) {
+      clear()
+      return
+    }
+    coves()
+      .checkHandleAvailability({ handle: `${name}.${LOCAL_INSTANCE_DOMAIN}` })
+      .then((result) => {
+        if (request !== availabilityRequest) return
+        if (result.available) {
+          checkedName = { name, status: 'available' }
+        } else if (result.reason === 'taken') {
+          checkedName = { name, status: 'taken' }
+        } else {
+          clear()
+        }
+      }, clear)
+  }
 
   async function submit() {
     if (formData.submitting || limitReached) return

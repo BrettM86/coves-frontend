@@ -1828,6 +1828,17 @@ export interface ViewerAuthority {
   instanceAdmin: boolean
 }
 
+export interface CheckHandleAvailabilityParams {
+  handle: string
+}
+
+/** Advisory: account and community creation stay authoritative. */
+export interface HandleAvailability {
+  available: boolean
+  reason?: 'invalid' | 'taken' | (string & {})
+  message?: string
+}
+
 export interface CreationAllowance {
   canCreate: boolean
   limit?: number

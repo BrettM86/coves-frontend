@@ -79,6 +79,11 @@ vi.mock('$lib/feature/shell/SessionRecovery.svelte', () => ({
 vi.mock('$lib/feature/bluesky-import/BlueskyImportOffer.svelte', () => ({
   default: () => {},
 }))
+// The first-sign-in check makes its own request for a signed-in viewer; it is
+// outside this wiring.
+vi.mock('$lib/feature/first-sign-in/FirstSignIn.svelte', () => ({
+  default: () => {},
+}))
 // The sidebar's subscribed-communities list loads for a signed-in viewer; it
 // is outside this wiring.
 vi.mock('$lib/feature/shell/SidebarCommunities.svelte', () => ({

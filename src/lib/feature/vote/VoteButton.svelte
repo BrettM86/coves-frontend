@@ -6,6 +6,7 @@
   import type { AtUri, CID } from '$lib/api/coves/types'
   import { coves } from '$lib/api/client.svelte'
   import { profile } from '$lib/app/state/auth.svelte'
+  import { requireSignIn } from '$lib/feature/auth/sign-in-prompt.svelte'
   import { errorMessage } from '$lib/app/util/error'
   import { isExpiredSessionError } from '$lib/app/util/session-expired-error'
   import { t } from '$lib/app/state/i18n'
@@ -59,10 +60,7 @@
 
   async function onPress(requestedDirection: 'up' | 'down'): Promise<void> {
     if (navigator.vibrate) navigator.vibrate(1)
-    if (!profile.current?.jwt) {
-      toast({ content: $t('toast.loginVoteGate'), type: 'warning' })
-      return
-    }
+    if (!requireSignIn()) return
     if (voting) return
     voting = true
 

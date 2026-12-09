@@ -147,6 +147,7 @@ describe('PostActions', () => {
         'post.actions.vote.downvote',
         'post.actions.comments',
         'post.actions.more.share',
+        'post.actions.more.label',
       ],
     },
     {

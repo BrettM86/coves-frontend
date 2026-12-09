@@ -4,6 +4,7 @@
   import { t } from '$lib/app/state/i18n'
   import { errorMessage } from '$lib/app/util/error'
   import { isExpiredSessionError } from '$lib/app/util/session-expired-error'
+  import { requireSignIn } from '$lib/feature/auth/sign-in-prompt.svelte'
   import { MenuButton, toast } from '$lib/ui/kit'
   import { Ban } from '$lib/ui/kit/icon'
   import {
@@ -20,8 +21,12 @@
 
   let { community }: Props = $props()
 
-  let blocked = $derived(isCommunityBlocked(community))
-  let pending = $derived(isCommunityBlockPending(community))
+  // A guest is offered Block, which opens the sign-in prompt. Block state
+  // left from an earlier session does not apply to them. An expired session
+  // keeps its last-known state.
+  let guest = $derived(!profile.isAuthenticated && !profile.sessionExpired)
+  let blocked = $derived(!guest && isCommunityBlocked(community))
+  let pending = $derived(!guest && isCommunityBlockPending(community))
   let label = $derived(
     blocked ? $t('cards.community.unblock') : $t('cards.community.block'),
   )
@@ -31,6 +36,7 @@
   })
 
   async function onPress(): Promise<void> {
+    if (!requireSignIn()) return
     const outcome = await toggleCommunityBlock(community, coves())
     if (outcome.kind === 'error') {
       if (isExpiredSessionError(outcome.error) && profile.sessionExpired) return

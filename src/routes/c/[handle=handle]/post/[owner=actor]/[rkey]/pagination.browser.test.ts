@@ -336,7 +336,9 @@ describe('post comment navigation', () => {
     await mountPage('?cursor=old-hot', 'next-hot')
     settings.defaultSort.comments = 'top'
     client.flushSync()
-    const refresh = target.querySelector('button')
+    const refresh = target.querySelector<HTMLButtonElement>(
+      'button[aria-label="Refresh"]',
+    )
     if (!refresh) throw new Error('Missing refresh button')
     refresh.click()
     await vi.waitFor(() => expect(getComments).toHaveBeenCalledTimes(1))
@@ -463,7 +465,9 @@ describe('post comment navigation', () => {
       expect(target.querySelector('select')).not.toBeNull(),
     )
     expect(sortSelect().value).toBe('hot')
-    const refresh = target.querySelector('button')
+    const refresh = target.querySelector<HTMLButtonElement>(
+      'button[aria-label="Refresh"]',
+    )
     if (!refresh) throw new Error('Missing refresh button')
     refresh.click()
     await vi.waitFor(() => expect(getComments).toHaveBeenCalledTimes(1))

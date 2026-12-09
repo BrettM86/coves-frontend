@@ -1,6 +1,5 @@
 <script lang="ts">
   import type { AtUri, PostView } from '$lib/api/coves/types'
-  import { profile } from '$lib/app/state/auth.svelte'
   import { t } from '$lib/app/state/i18n'
   import { settings } from '$lib/app/state/settings.svelte'
   import FormattedNumber from '$lib/ui/util/FormattedNumber.svelte'
@@ -82,33 +81,31 @@
 {/snippet}
 
 {#snippet moreMenu()}
-  {#if profile.current?.jwt}
-    <Menu placement="bottom-end">
-      {#snippet target(popover)}
-        <Button
-          {@attach popover}
-          title={$t('post.actions.more.label')}
-          color="tertiary"
-          rounding="lg"
-          size="custom"
-          class="{buttonSquare} text-inherit!"
-        >
-          <Icon src={Ellipsis} size="20" />
-        </Button>
-      {/snippet}
-      {#snippet children(open)}
-        {#if open}
-          {#await import('./PostActionsMenu.svelte')}
-            <div class="p-8 w-full h-full grid place-items-center">
-              <Spinner width={20} label={$t('aria.loading')} />
-            </div>
-          {:then { default: PostActionsMenu }}
-            <PostActionsMenu {post} {onPostRefreshed} {onPostRestored} />
-          {/await}
-        {/if}
-      {/snippet}
-    </Menu>
-  {/if}
+  <Menu placement="bottom-end">
+    {#snippet target(popover)}
+      <Button
+        {@attach popover}
+        title={$t('post.actions.more.label')}
+        color="tertiary"
+        rounding="lg"
+        size="custom"
+        class="{buttonSquare} text-inherit!"
+      >
+        <Icon src={Ellipsis} size="20" />
+      </Button>
+    {/snippet}
+    {#snippet children(open)}
+      {#if open}
+        {#await import('./PostActionsMenu.svelte')}
+          <div class="p-8 w-full h-full grid place-items-center">
+            <Spinner width={20} label={$t('aria.loading')} />
+          </div>
+        {:then { default: PostActionsMenu }}
+          <PostActionsMenu {post} {onPostRefreshed} {onPostRestored} />
+        {/await}
+      {/if}
+    {/snippet}
+  </Menu>
 {/snippet}
 
 <!--

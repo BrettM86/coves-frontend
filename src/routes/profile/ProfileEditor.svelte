@@ -18,13 +18,13 @@
   import { Button, Label, TextArea, TextInput, toast } from '$lib/ui/kit'
   import { Upload } from '$lib/ui/kit/icon'
   import { onDestroy, untrack } from 'svelte'
-  import AvatarCropper from './AvatarCropper.svelte'
+  import AvatarCropper from '$lib/feature/profile-edit/AvatarCropper.svelte'
   import {
     initialProfileValues,
     ProfileFormError,
     profileUpdateInput,
     type ProfileFormValues,
-  } from './(local_user)/settings/profile-form'
+  } from '$lib/feature/profile-edit/profile-form'
 
   interface Props {
     profile: ProfileViewDetailed

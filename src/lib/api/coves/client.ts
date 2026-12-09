@@ -71,6 +71,7 @@ import type {
   GetActorPostsParams,
   GetActorPostsResponse,
   GetCommentsParams,
+  GetFirstSignInOutput,
   GetCommentsResponse,
   GetCommunityFeedParams,
   GetCommunityParams,
@@ -135,6 +136,10 @@ export const NSID = {
   updateProfile: 'social.coves.actor.updateProfile',
   getBlueskyProfileImport: 'social.coves.actor.getBlueskyProfileImport',
   importBlueskyProfile: 'social.coves.actor.importBlueskyProfile',
+  requestEmailVerification: 'social.coves.actor.requestEmailVerification',
+  confirmEmailVerification: 'social.coves.actor.confirmEmailVerification',
+  getFirstSignIn: 'social.coves.actor.getFirstSignIn',
+  dismissFirstSignIn: 'social.coves.actor.dismissFirstSignIn',
   dismissBlueskyProfileImport: 'social.coves.actor.dismissBlueskyProfileImport',
   getActorPosts: 'social.coves.actor.getPosts',
   getActorComments: 'social.coves.actor.getComments',
@@ -296,6 +301,22 @@ export class CovesClient {
     input: ImportBlueskyProfileInput,
   ): Promise<ImportBlueskyProfileOutput> {
     return this.xrpc.procedure(NSID.importBlueskyProfile, input)
+  }
+
+  async requestEmailVerification(): Promise<void> {
+    await this.xrpc.procedure(NSID.requestEmailVerification)
+  }
+
+  async confirmEmailVerification(code: string): Promise<void> {
+    await this.xrpc.procedure(NSID.confirmEmailVerification, { code })
+  }
+
+  getFirstSignIn(): Promise<GetFirstSignInOutput> {
+    return this.xrpc.query(NSID.getFirstSignIn)
+  }
+
+  async dismissFirstSignIn(): Promise<void> {
+    await this.xrpc.procedure(NSID.dismissFirstSignIn)
   }
 
   updateProfile(input: UpdateProfileInput): Promise<UpdateProfileOutput> {

@@ -62,7 +62,14 @@
     return 'subscriberCount' in c
   }
 
-  function hasKnownBlockState(c: CommunityType): c is HydratedCommunity {
+  /**
+   * A signed-in reader can toggle a block only once the server says which way
+   * it stands. A guest is offered Block, which opens the sign-in prompt, on
+   * any hydrated community: a bare ref offers a signed-in reader no menu, so
+   * a guest who signed in from it would lose the menu.
+   */
+  function showBlock(c: CommunityType): boolean {
+    if (!profile.isAuthenticated) return isHydratedCommunity(c)
     return isHydratedCommunity(c) && c.viewer?.blocked !== undefined
   }
 
@@ -136,7 +143,7 @@
         {$t('routes.community.settings.modTools')}
       </Button>
     {/if}
-    {#if profile.isAuthenticated && (hasKnownBlockState(community) || profile.isAdmin)}
+    {#if showBlock(community) || profile.isAdmin}
       <Menu placement="bottom-start">
         {#snippet target(attachment)}
           <SidebarButton
@@ -145,7 +152,7 @@
             icon={Ellipsis}
           />
         {/snippet}
-        {#if hasKnownBlockState(community)}
+        {#if showBlock(community)}
           <CommunityBlockMenuItem {community} />
         {/if}
         {#if profile.isAdmin}

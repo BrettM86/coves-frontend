@@ -14,6 +14,7 @@
   import { profile } from '$lib/app/state/auth.svelte'
   import { t } from '$lib/app/state/i18n'
   import { settings } from '$lib/app/state/settings.svelte'
+  import { requireSignIn } from '$lib/feature/auth/sign-in-prompt.svelte'
   import CommentForm from '$lib/feature/comment/CommentForm.svelte'
   import CommentListVirtualizer from '$lib/feature/comment/CommentListVirtualizer.svelte'
   import {
@@ -66,6 +67,13 @@
     singleThread,
   }: Props = $props()
   let commenting = $state(false)
+  // An expired session keeps its composer, so a draft survives re-login.
+  const canCompose = $derived(profile.sessionExpired || profile.isAuthenticated)
+
+  function openComposer(): void {
+    if (canCompose) commenting = true
+    else requireSignIn()
+  }
   const activeSort = $derived(
     mapSort(
       sort ??
@@ -195,65 +203,64 @@
 <!--
   An expired session keeps the editor mounted: the draft lives in the form's
   local state, and the recovery prompt lets the reader log back in without
-  leaving this page. Only a genuine guest loses the composer.
+  leaving this page. Only a genuine guest loses the composer; their Add a
+  comment button opens the sign-in prompt instead.
 -->
-{#if profile.sessionExpired || profile.current?.jwt}
-  {#if !commenting}
-    <EndPlaceholder border={false}>
-      <Button color="primary" rounding="xl" onclick={() => (commenting = true)}>
-        <Icon src={MessageSquare} size="16" />
-        {$t('routes.post.addComment')}
-      </Button>
+{#if !(canCompose && commenting)}
+  <EndPlaceholder border={false}>
+    <Button color="primary" rounding="xl" onclick={openComposer}>
+      <Icon src={MessageSquare} size="16" />
+      {$t('routes.post.addComment')}
+    </Button>
 
-      {#snippet action()}
-        <div class="gap-2 flex items-center">
-          <Select
-            size="md"
-            aria-label={$t('filter.sort.label')}
-            bind:value={selectedSort}
-            onchange={changeSort}
-          >
-            <Option icon={Flame} value="hot">{$t('filter.sort.hot')}</Option>
-            <Option icon={Trophy} value="top">
-              {$t('filter.sort.top.label')}
-            </Option>
-            <Option icon={Star} value="new">{$t('filter.sort.new')}</Option>
-          </Select>
-          <Button
-            size="custom"
-            class="h-8.5 w-8.5"
-            rounding="xl"
-            aria-label={$t('common.refresh')}
-            onclick={onupdate}
-            icon={RefreshCw}
-          ></Button>
-        </div>
-      {/snippet}
-    </EndPlaceholder>
-  {:else}
-    <CommentForm
-      {postRef}
-      oncomment={(cv) => {
-        if (cv.post.uri !== post.uri) {
-          // Created on a post this page no longer shows: no tree takes the
-          // composer's image previews, so release them here.
-          for (const url of freshPostImageUrls(cv)) revokeLocalImageUrl(url)
-          return
-        }
-        insertCommentIntoTree(tree, cv, false)
-        commentCreated(cv)
-      }}
-      onfocus={() => (commenting = true)}
-      tools={commenting}
-      preview={commenting}
-      placeholder={commenting ? undefined : $t('routes.post.addComment')}
-      rows={commenting ? 7 : 1}
-      oncancel={() => (commenting = false)}
-    />
-  {/if}
+    {#snippet action()}
+      <div class="gap-2 flex items-center">
+        <Select
+          size="md"
+          aria-label={$t('filter.sort.label')}
+          bind:value={selectedSort}
+          onchange={changeSort}
+        >
+          <Option icon={Flame} value="hot">{$t('filter.sort.hot')}</Option>
+          <Option icon={Trophy} value="top">
+            {$t('filter.sort.top.label')}
+          </Option>
+          <Option icon={Star} value="new">{$t('filter.sort.new')}</Option>
+        </Select>
+        <Button
+          size="custom"
+          class="h-8.5 w-8.5"
+          rounding="xl"
+          aria-label={$t('common.refresh')}
+          onclick={onupdate}
+          icon={RefreshCw}
+        ></Button>
+      </div>
+    {/snippet}
+  </EndPlaceholder>
+{:else}
+  <CommentForm
+    {postRef}
+    oncomment={(cv) => {
+      if (cv.post.uri !== post.uri) {
+        // Created on a post this page no longer shows: no tree takes the
+        // composer's image previews, so release them here.
+        for (const url of freshPostImageUrls(cv)) revokeLocalImageUrl(url)
+        return
+      }
+      insertCommentIntoTree(tree, cv, false)
+      commentCreated(cv)
+    }}
+    onfocus={() => (commenting = true)}
+    tools={commenting}
+    preview={commenting}
+    placeholder={commenting ? undefined : $t('routes.post.addComment')}
+    rows={commenting ? 7 : 1}
+    oncancel={() => (commenting = false)}
+  />
 {/if}
 
-{#if commenting || !(profile.sessionExpired || profile.current.jwt)}
+{#if canCompose && commenting}
   <div class="gap-2 flex items-center">
     <Select
       size="md"

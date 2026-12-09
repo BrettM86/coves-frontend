@@ -2,6 +2,7 @@
 
 ## Policies
 
+- [Terms of Service](/terms)
 - [Community Guidelines](/community-guidelines)
 - [Privacy Policy](/privacy)
 - [Delete Account](/delete-account)

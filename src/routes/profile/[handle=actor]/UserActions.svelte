@@ -5,6 +5,7 @@
   import { t } from '$lib/app/state/i18n'
   import { errorMessage } from '$lib/app/util/error'
   import { isExpiredSessionError } from '$lib/app/util/session-expired-error'
+  import { requireSignIn } from '$lib/feature/auth/sign-in-prompt.svelte'
   import {
     isUserBlocked,
     isUserBlockPending,
@@ -21,8 +22,14 @@
 
   let { profile: userProfile }: Props = $props()
 
-  let isBlocked = $derived(isUserBlocked(userProfile))
-  let toggling = $derived(isUserBlockPending(userProfile))
+  // A guest is offered Block, which opens the sign-in prompt. Block state
+  // left from an earlier session does not apply to them. An expired session
+  // keeps its last-known state.
+  let guest = $derived(
+    !authProfile.isAuthenticated && !authProfile.sessionExpired,
+  )
+  let isBlocked = $derived(!guest && isUserBlocked(userProfile))
+  let toggling = $derived(!guest && isUserBlockPending(userProfile))
   let editing = $state(false)
 
   $effect(() => {
@@ -30,6 +37,7 @@
   })
 
   async function toggleBlock(): Promise<void> {
+    if (!requireSignIn()) return
     const outcome = await toggleUserBlock(userProfile, coves())
     if (outcome.kind === 'pending') return
     if (outcome.kind === 'error') {
@@ -95,7 +103,7 @@
   >
     <Icon src={Forward} size="18" />
   </button>
-  {#if authProfile.current?.did !== userProfile.did && authProfile.current?.jwt}
+  {#if authProfile.current?.did !== userProfile.did}
     <Menu placement="bottom-end">
       {#snippet target(attachment)}
         <button

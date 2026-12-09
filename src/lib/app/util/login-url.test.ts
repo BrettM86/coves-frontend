@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loginUrl } from './login-url'
+import { authReturnTarget, loginUrl } from './login-url'
 
 describe('loginUrl', () => {
   it.each([
@@ -38,5 +38,41 @@ describe('loginUrl', () => {
     const result = new URL(loginUrl(current), current.origin)
     expect(result.pathname).toBe('/login')
     expect(result.searchParams.get('redirect') ?? '/').toBe('/')
+  })
+})
+
+describe('authReturnTarget', () => {
+  it.each([
+    [null, '/'],
+    ['/profile/alice?tab=posts#p1', '/profile/alice?tab=posts#p1'],
+    ['/login?redirect=%2Fc%2Fgardening', '/c/gardening'],
+    [
+      '/login?redirect=%2Fsignup%3Fredirect%3D%252Flogin%253Fredirect%253D%25252Fc%25252Fgardening',
+      '/c/gardening',
+    ],
+    ['/signup', '/'],
+    ['/login/?redirect=%2Fc%2Fgardening', '/c/gardening'],
+    ['/signup/?redirect=%2Fc%2Fgardening', '/c/gardening'],
+    ['https://evil.example.invalid/c/gardening', '/'],
+    ['//evil.example.invalid/c/gardening', '/'],
+    ['/\\evil.example.invalid', '/'],
+    ['c/gardening', '/'],
+    ['/login?redirect=%2F%2Fevil.example.invalid', '/'],
+    ['/login?redirect=https%3A%2F%2Fevil.example.invalid', '/'],
+    ['/login?redirect=%2F%5Cevil.example.invalid', '/'],
+  ])('%s → %s', (destination, expected) => {
+    expect(authReturnTarget(destination)).toBe(expected)
+  })
+})
+
+describe('authReturnTarget with malformed input', () => {
+  it.each([
+    '//[',
+    '/login?redirect=//[',
+    'http://[',
+    '/login?redirect=%E0%A4%A',
+  ])('returns home instead of throwing for %s', (destination) => {
+    expect(() => authReturnTarget(destination)).not.toThrow()
+    expect(authReturnTarget(destination)).toBe('/')
   })
 })

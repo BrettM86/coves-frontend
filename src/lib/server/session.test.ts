@@ -447,3 +447,94 @@ describe('toClientSession', () => {
     }
   })
 })
+
+// ============================================================================
+// verifiedMethods (email verification state from /api/me)
+// ============================================================================
+
+describe('optional profile fields from /api/me to the client account', () => {
+  const testInstance = asInstanceURL('https://coves.example.com')
+  const testToken = asSealedToken('sealed-token-123')
+
+  let warnSpy: ReturnType<typeof spyOnWarn>
+
+  beforeEach(() => {
+    spyOnError()
+    warnSpy = spyOnWarn()
+  })
+
+  function clientAccountFor(body: Record<string, unknown>) {
+    const parsed = parseApiMeResponse(
+      { did: 'did:plc:user1', handle: 'user1.example.com', ...body },
+      testInstance,
+      testToken,
+    )
+    expect(parsed).not.toBeNull()
+    const session = toClientSession(parsed)
+    if (!session.authenticated) {
+      throw new Error('expected an authenticated session')
+    }
+    return session.account
+  }
+
+  it.each([
+    [
+      'https://cdn.coves.test/banner.webp',
+      'https://cdn.coves.test/banner.webp',
+    ],
+    ['http://localhost:8080/banner.webp', 'http://localhost:8080/banner.webp'],
+    ['javascript:alert(1)', undefined],
+    ['data:text/html,example', undefined],
+    [22, undefined],
+    [undefined, undefined],
+  ])(
+    'accepts only web URLs for the profile banner (%s)',
+    (banner, expected) => {
+      expect(clientAccountFor({ banner }).banner).toBe(expected)
+    },
+  )
+
+  it.each([
+    {
+      label: 'verified email',
+      verifiedMethods: ['email'],
+      expected: ['email'],
+    },
+    { label: 'nothing verified', verifiedMethods: [], expected: [] },
+  ])(
+    'carries $label ($verifiedMethods) onto the client account',
+    ({ verifiedMethods, expected }) => {
+      const account = clientAccountFor({ verifiedMethods })
+
+      expect(account.verifiedMethods).toEqual(expected)
+    },
+  )
+
+  it('leaves verifiedMethods absent when /api/me omits it', () => {
+    const account = clientAccountFor({})
+
+    expect(account.verifiedMethods).toBeUndefined()
+    expect(warnSpy).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { label: 'a string', verifiedMethods: 'email' },
+    { label: 'null', verifiedMethods: null },
+    { label: 'an object', verifiedMethods: { email: true } },
+    { label: 'non-string entries', verifiedMethods: [1] },
+    {
+      label: 'a mix of string and non-string entries',
+      verifiedMethods: ['email', 2],
+    },
+  ])(
+    'drops a malformed verifiedMethods ($label) with a warning and still parses the profile',
+    ({ verifiedMethods }) => {
+      const account = clientAccountFor({ verifiedMethods })
+
+      expect(account.did).toBe('did:plc:user1')
+      expect(account.handle).toBe('user1.example.com')
+      expect(account.verifiedMethods).toBeUndefined()
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+    },
+  )
+})

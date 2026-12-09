@@ -167,6 +167,7 @@
             "cropFailed": "We couldn't crop that image. Choose another image or try again.",
             "avatarTooLarge": "Choose an image smaller than 1 MB.",
             "avatarInvalidType": "Choose a PNG, JPEG, or WebP image.",
+            "bannerTooLarge": "Choose an image smaller than 2 MB.",
             "importFromBluesky": "Import from Bluesky",
             "blueskyImport": {
                 "title": "Import your Bluesky profile",
@@ -202,7 +203,9 @@
             },
             "deleteAccount": {
                 "deleteContent": "Delete content",
-                "warning": "This will delete ALL of your submissions."
+                "warning": "This will delete ALL of your submissions.",
+                "link": "Delete account",
+                "heading": "Account"
             },
             "languages": {
                 "title": "Languages",
@@ -1841,6 +1844,71 @@
             "handleResolutionFailed": "Couldn’t check your account. Please try again.",
             "invalidHandle": "Enter a valid handle, like jerry.bsky.social.",
             "remoteLogoutFailed": "You were logged out locally, but the server could not revoke your session. For security, you may want to revoke access from your account settings."
+        },
+        "forgotPasswordHelp": "Forgot your password? Enter your handle, then use “Forgot password” on the sign-in page that opens."
+    },
+    "signup": {
+        "title": "Create account",
+        "createAccount": "Create account",
+        "noAccount": "New to Coves?",
+        "haveAccount": "Already have an account?",
+        "agreement": {
+            "before": "By creating an account you confirm you are 18 or older and agree to the",
+            "guidelines": "Community Guidelines",
+            "and": "and",
+            "privacy": "Privacy Policy"
+        },
+        "logIn": "Log in",
+        "step": "Step {{step}} of 3",
+        "username": "Username",
+        "yourHandle": "Your handle",
+        "availability": {
+            "checking": "Checking availability…",
+            "available": "Available",
+            "taken": "Already taken",
+            "takenHandle": "{{handle}} is not available",
+            "reservedHandle": "{{handle}} is reserved",
+            "unknown": "Couldn’t check availability. You can still continue."
+        },
+        "password": "Password",
+        "passwordHint": "At least 8 characters",
+        "continue": "Continue",
+        "email": "Email",
+        "emailHint": "We’ll send a code to confirm it.",
+        "terms": {
+            "before": "I am 18 or older and I agree to the",
+            "termsOfService": "Terms of Service",
+            "and": "and",
+            "communityGuidelines": "Community Guidelines"
+        },
+        "accountTitle": "Choose a username and password",
+        "emailTitle": "Add your email",
+        "resendHelp": "Didn’t get a code?",
+        "codeTitle": "Check your inbox",
+        "codeSentTo": "Enter the 6-digit code sent to {{email}}.",
+        "code": "Code",
+        "createButton": "Create account",
+        "resend": "Resend code",
+        "resendIn": "Resend in {{time}}",
+        "resendHint": "Complete the check below to send a new code.",
+        "changeEmail": "Change email",
+        "error": {
+            "handleTaken": "That handle is already taken. Choose another username.",
+            "handleInvalid": "That username can’t be used.",
+            "emailFormat": "Enter a valid email address, like name@example.com.",
+            "handleTooLong": "Usernames can be at most 24 characters.",
+            "handleCharacters": "Usernames can’t contain {{characters}}. Use letters, numbers and hyphens.",
+            "weakPassword": "Choose a stronger password.",
+            "invalidEmail": "That email address can’t be used.",
+            "captcha": "The verification check failed. Try again.",
+            "invalidCode": "That code is not correct.",
+            "expiredCode": "This code can no longer be used. Resend a new code or change your email.",
+            "expiredTicket": "Your sign-up timed out. Complete the check and continue again.",
+            "captchaUnavailable": "The verification check couldn’t load. Turn off blockers for challenges.cloudflare.com or try another browser.",
+            "rateLimited": "Too many attempts. Wait a minute and try again.",
+            "alreadyRegistered": "An account already uses this email. Log in instead, or use Forgot password on the sign-in page.",
+            "setupIncomplete": "Your account was created, but signing in didn’t finish. Log in to continue.",
+            "generic": "Something went wrong. Try again."
         }
     },
     "community": {
@@ -2015,5 +2083,71 @@
             "failed": "The settings could not be saved. Try again.",
             "contentWarningsCannotClear": "Content warnings cannot all be cleared yet. Keep at least one selected."
         }
+    },
+    "emailVerification": {
+        "banner": "Verify your email so you can recover your account if you lose your password.",
+        "verify": "Verify email",
+        "dismiss": "Not now",
+        "title": "Verify your email",
+        "startDescription": "We’ll send a 6-digit code to the email address on your account. The code lasts 15 minutes.",
+        "send": "Send code",
+        "codeLabel": "Code from the email",
+        "confirm": "Confirm",
+        "resend": "Send a new code",
+        "done": "Your email is verified.",
+        "close": "Close",
+        "errors": {
+            "budgetExhausted": "We can’t send more emails right now. Try again tomorrow.",
+            "rateLimited": "Too many attempts. Wait a few minutes and try again.",
+            "invalidCode": "That code isn’t right. Check the email and try again.",
+            "expiredCode": "That code has expired or had too many wrong tries — send a new code.",
+            "notHosted": "Your account isn’t hosted on Coves, so its email can’t be verified here.",
+            "signInAgain": "Your session has ended.",
+            "signInLink": "Log in again",
+            "generic": "Something went wrong. Try again."
+        }
+    },
+    "firstSignIn": {
+        "signedIn": "You’re signed in",
+        "customize": "Customize profile",
+        "welcomePrompt": "Add to your profile now, or edit it later in Settings.",
+        "discard": "Discard changes",
+        "later": "Do this later",
+        "emailDescription": "Verify your email so you can recover your account if you lose your password.",
+        "skipEmail": "Do this later",
+        "cardLabel": "Your profile",
+        "editPrompt": "Select your avatar, banner, display name, or bio to edit it.",
+        "changeAvatar": "Choose an avatar",
+        "uploadAvatar": "Upload an avatar",
+        "useAvatar": "Use avatar",
+        "backgroundColor": "Background color",
+        "tintPeach": "Peach",
+        "tintSage": "Sage",
+        "tintSky": "Sky",
+        "tintLavender": "Lavender",
+        "tintSand": "Sand",
+        "tintSeafoam": "Seafoam",
+        "tintRose": "Rose",
+        "tintMist": "Mist",
+        "avatarPickerError": "Couldn’t prepare this avatar. Try again.",
+        "chooseBanner": "Choose a banner",
+        "replaceBanner": "Choose another banner",
+        "save": "Save profile"
+    },
+    "profileCard": {
+        "addAvatar": "Add avatar",
+        "changeAvatar": "Change avatar",
+        "addBanner": "Add banner",
+        "changeBanner": "Change banner",
+        "addDisplayName": "Add display name",
+        "editDisplayName": "Edit display name",
+        "noBio": "No bio yet",
+        "addBio": "Add bio",
+        "editBio": "Edit bio"
+    },
+    "signInPrompt": {
+        "title": "Sign in to continue",
+        "body": "You need to sign in to do that.",
+        "signIn": "Sign in"
     }
 }

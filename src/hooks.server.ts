@@ -370,12 +370,17 @@ const videoOrigins: readonly string[] = parseOriginList(
   privateEnv.CSP_VIDEO_ORIGINS,
 )
 
-function securityHeaderOptions(secure: boolean): SecurityHeaderOptions {
+function securityHeaderOptions(
+  secure: boolean,
+  pathname: string,
+): SecurityHeaderOptions {
   return {
     dev,
     secure,
     instanceOrigin: publicInstanceUrl()?.origin ?? null,
     videoOrigins,
+    // Only the signup page embeds Cloudflare Turnstile.
+    turnstile: pathname === '/signup',
   }
 }
 
@@ -466,7 +471,10 @@ function colorSchemeClass(cookie: string | undefined): string {
 export const handle: Handle = async ({ event, resolve }) => {
   // Built before any request work so a configuration problem cannot follow a
   // side effect (e.g. a proxied POST) with a 500.
-  const options = securityHeaderOptions(event.url.protocol === 'https:')
+  const options = securityHeaderOptions(
+    event.url.protocol === 'https:',
+    event.url.pathname,
+  )
 
   // `transformPageChunk` fires only when Kit's page renderer produces the
   // response. That is the one signal an upstream cannot forge through

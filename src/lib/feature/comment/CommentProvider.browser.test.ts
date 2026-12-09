@@ -57,6 +57,9 @@ const { createComment, profile } = vi.hoisted(() => ({
       handle: 'alice.test',
       instance: 'http://localhost:8081',
     },
+    get isAuthenticated(): boolean {
+      return this.current.type === 'authenticated'
+    },
   },
 }))
 vi.mock('$lib/api/client.svelte', () => ({ coves: () => ({ createComment }) }))

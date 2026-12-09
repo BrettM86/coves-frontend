@@ -6,6 +6,7 @@
   import { parseAtUri } from '$lib/api/coves/types'
   import type { PostEmbed, StrongRef } from '$lib/api/coves/types'
   import { profile } from '$lib/app/state/auth.svelte'
+  import { requireSignIn } from '$lib/feature/auth/sign-in-prompt.svelte'
   import { errorMessage } from '$lib/app/util/error'
   import { isExpiredSessionError } from '$lib/app/util/session-expired-error'
   import { loginUrl } from '$lib/app/util/login-url'
@@ -144,16 +145,15 @@
       onconfirm?.(value)
       return
     }
-    if (!profile.current?.jwt) {
-      toast({ content: $t('toast.loginVoteGate'), type: 'warning' })
-      return
-    }
+    if (!requireSignIn()) return
+    const current = profile.current
+    if (current.type !== 'authenticated') return
     const notifyCreated = oncomment
     const notifyLoading = onloadingchange
     const author = {
-      did: profile.current.did,
-      handle: profile.current.handle,
-      avatar: profile.current.avatar,
+      did: current.did,
+      handle: current.handle,
+      avatar: current.avatar,
     }
 
     // Locked before the wait, so no image picked meanwhile misses the upload.

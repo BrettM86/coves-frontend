@@ -34,6 +34,7 @@
     RemovalSettledOutcome,
     RetractSettledOutcome,
   } from '$lib/feature/moderation/moderation.svelte'
+  import { requireSignIn } from '$lib/feature/auth/sign-in-prompt.svelte'
   import { feeds } from '$lib/feature/feeds/feed.svelte'
   import { userLabel } from '$lib/feature/user/helpers'
   import { createPostRefresh, type PostRefreshResult } from '../post-refresh'
@@ -64,14 +65,22 @@
 
   let { post, onPostRefreshed, onPostRestored }: Props = $props()
 
-  let communityBlocked = $derived(isCommunityBlocked(post.community))
-  let communityBlockPending = $derived(isCommunityBlockPending(post.community))
-  let authorBlocked = $derived(isUserBlocked(post.author))
-  let authorBlockPending = $derived(isUserBlockPending(post.author))
-  let showBlockAccount = $derived(
-    profile.current.did !== post.author.did && !authorBlocked,
+  // A guest sees the block and report items, which open the sign-in prompt.
+  // Block state left from an earlier session does not apply to them. An
+  // expired session keeps its last-known state.
+  let signedIn = $derived(profile.isAuthenticated)
+  let guest = $derived(!signedIn && !profile.sessionExpired)
+  let communityBlockPending = $derived(
+    !guest && isCommunityBlockPending(post.community),
   )
-  let showBlockCommunity = $derived(!communityBlocked)
+  let authorBlockPending = $derived(!guest && isUserBlockPending(post.author))
+  let showBlockAccount = $derived(
+    guest ||
+      (profile.current.did !== post.author.did && !isUserBlocked(post.author)),
+  )
+  let showBlockCommunity = $derived(
+    guest || !isCommunityBlocked(post.community),
+  )
   let canRemove = $derived(post.viewer?.moderation?.includes('remove') ?? false)
   let canLabel = $derived(post.viewer?.moderation?.includes('label') ?? false)
   let canRetractLabel = $derived(
@@ -578,6 +587,7 @@
   }
 
   async function blockCommunity(): Promise<void> {
+    if (!requireSignIn()) return
     const outcome = await setCommunityBlocked(post.community, true, coves())
     if (outcome.kind === 'pending') return
     if (outcome.kind === 'error') {
@@ -591,6 +601,7 @@
   }
 
   async function blockAuthor(): Promise<void> {
+    if (!requireSignIn()) return
     const outcome = await setUserBlocked(post.author, true, coves())
     if (outcome.kind === 'pending') return
     if (outcome.kind === 'error') {
@@ -604,40 +615,47 @@
   }
 </script>
 
-{#if profile.isAuthenticated}
+{#if signedIn}
   <MenuButton
     href="/create/post?crosspost={crosspostParam}"
     icon={ExternalLink}
   >
     {$t('post.actions.more.crosspost')}
   </MenuButton>
-  {#if showBlockAccount || showBlockCommunity}
-    <MenuDivider>{$t('moderation.menuSection.hide')}</MenuDivider>
-  {/if}
-  {#if showBlockAccount}
-    <MenuButton
-      onclick={blockAuthor}
-      icon={UserRoundX}
-      disabled={authorBlockPending}
-      loading={authorBlockPending}
-    >
-      {$t('post.actions.more.blockAccount')}
-    </MenuButton>
-  {/if}
-  {#if showBlockCommunity}
-    <MenuButton
-      onclick={blockCommunity}
-      icon={Ban}
-      disabled={communityBlockPending}
-      loading={communityBlockPending}
-    >
-      {$t('post.actions.more.blockCommunity')}
-    </MenuButton>
-  {/if}
-  <MenuDivider>{$t('moderation.menuSection.report')}</MenuDivider>
-  <MenuButton onclick={() => report(post)} icon={Flag}>
-    {$t('post.actions.more.reportPost')}
+{/if}
+{#if signedIn && (showBlockAccount || showBlockCommunity)}
+  <MenuDivider>{$t('moderation.menuSection.hide')}</MenuDivider>
+{/if}
+{#if showBlockAccount}
+  <MenuButton
+    onclick={blockAuthor}
+    icon={UserRoundX}
+    disabled={authorBlockPending}
+    loading={authorBlockPending}
+  >
+    {$t('post.actions.more.blockAccount')}
   </MenuButton>
+{/if}
+{#if showBlockCommunity}
+  <MenuButton
+    onclick={blockCommunity}
+    icon={Ban}
+    disabled={communityBlockPending}
+    loading={communityBlockPending}
+  >
+    {$t('post.actions.more.blockCommunity')}
+  </MenuButton>
+{/if}
+<MenuDivider>{$t('moderation.menuSection.report')}</MenuDivider>
+<MenuButton
+  onclick={() => {
+    if (requireSignIn()) report(post)
+  }}
+  icon={Flag}
+>
+  {$t('post.actions.more.reportPost')}
+</MenuButton>
+{#if signedIn}
   {#if profile.current?.did && profile.current.did === post.author.did}
     <MenuButton onclick={confirmDelete} color="danger-subtle" icon={Trash2}>
       {$t('post.actions.more.delete')}

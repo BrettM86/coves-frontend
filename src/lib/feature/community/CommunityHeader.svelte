@@ -38,6 +38,12 @@
     moderators,
     ...rest
   }: Props = $props()
+
+  // A signed-in reader can toggle a block only once the server says which way
+  // it stands. A guest is always offered Block, which opens the sign-in prompt.
+  let showBlock = $derived(
+    !profile.isAuthenticated || community.viewer?.blocked !== undefined,
+  )
 </script>
 
 <EntityHeader
@@ -105,7 +111,7 @@
         <Icon src={Settings} size="16" />
       </Button>
     {/if}
-    {#if profile.isAuthenticated && (community.viewer?.blocked !== undefined || profile.isAdmin)}
+    {#if showBlock || profile.isAdmin}
       <Menu placement="top-end">
         {#snippet target(attachment)}
           <Button
@@ -115,7 +121,7 @@
             aria-label={$t('post.actions.more.label')}
           />
         {/snippet}
-        {#if community.viewer?.blocked !== undefined}
+        {#if showBlock}
           <CommunityBlockMenuItem {community} />
         {/if}
         {#if profile.isAdmin}

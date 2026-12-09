@@ -84,6 +84,15 @@ Policy decisions recorded here:
   removed with this policy), so `PUBLIC_LOCK_TO_INSTANCE` must stay `true`;
   re-enabling multi-instance use means adding the chosen instance to
   `connect-src` from the session as well as restoring that UI.
+- `/signup` alone adds `https://challenges.cloudflare.com` to `script-src` and
+  `frame-src` for the Cloudflare Turnstile widget.
+
+## Signup
+
+| Variable                    | Default                                   | Description                                                                                                                                                                                                                                                 |
+| --------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PUBLIC_HANDLE_SUFFIX`      | `.coves.social` (dev: `.local.coves.dev`) | Suffix `/signup` appends to the chosen username to form the handle; a missing leading `.` is added. Must match the backend's handle domain. Unset, dev uses `.local.coves.dev` and production `.coves.social`.                                              |
+| `PUBLIC_TURNSTILE_SITE_KEY` | dev: Cloudflare test key; prod: none      | Cloudflare Turnstile site key for `/signup`. Unset in dev uses Cloudflare's always-pass test key `1x00000000000000000000AA`; unset in production renders no usable widget, so signup cannot request an email code. Must pair with the backend's secret key. |
 
 ## Rendering
 

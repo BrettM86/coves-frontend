@@ -274,7 +274,9 @@ async function cropSelection(cropDialog: HTMLElement): Promise<
 async function mountCropper(
   oncropped: (file: File) => void,
 ): Promise<HTMLElement> {
-  const AvatarCropper = (await import('../AvatarCropper.svelte')).default
+  const AvatarCropper = (
+    await import('$lib/feature/profile-edit/AvatarCropper.svelte')
+  ).default
   mounted = client.mount(AvatarCropper, {
     target,
     intro: false,

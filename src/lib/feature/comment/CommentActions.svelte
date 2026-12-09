@@ -23,6 +23,7 @@
     RemovalSettledOutcome,
     RestoreSettledOutcome,
   } from '$lib/feature/moderation/moderation.svelte'
+  import { requireSignIn } from '$lib/feature/auth/sign-in-prompt.svelte'
   import { feeds } from '$lib/feature/feeds/feed.svelte'
   import { userLabel } from '$lib/feature/user/helpers'
   import { commentLink, type PostLinkRef } from '$lib/feature/post'
@@ -653,8 +654,10 @@
       rounding="lg"
       size="sm"
       class="text-slate-500 dark:text-zinc-400 gap-1!"
-      onclick={() => (replying = !replying)}
-      disabled={disabled || !profile.current?.jwt}
+      onclick={() => {
+        if (requireSignIn()) replying = !replying
+      }}
+      disabled={disabled || profile.sessionExpired}
       icon={MessageSquare}
     >
       {$t('comment.reply')}
@@ -719,10 +722,17 @@
           {$t('post.actions.more.delete')}
         </MenuButton>
       {/if}
-      <MenuDivider>{$t('moderation.menuSection.report')}</MenuDivider>
-      <MenuButton onclick={() => report(comment)} icon={Flag}>
-        {$t('moderation.report')}
-      </MenuButton>
+    {/if}
+    <MenuDivider>{$t('moderation.menuSection.report')}</MenuDivider>
+    <MenuButton
+      onclick={() => {
+        if (requireSignIn()) report(comment)
+      }}
+      icon={Flag}
+    >
+      {$t('moderation.report')}
+    </MenuButton>
+    {#if profile.current?.jwt}
       {#if showModerationSection}
         <MenuDivider>{$t('moderation.menuSection.moderation')}</MenuDivider>
         {#if chooseLabel}

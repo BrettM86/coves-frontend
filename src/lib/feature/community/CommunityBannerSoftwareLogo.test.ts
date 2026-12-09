@@ -7,6 +7,13 @@ import CommunityCard from './CommunityCard.svelte'
 import CommunityHeader from './CommunityHeader.svelte'
 
 vi.mock('$env/dynamic/public', () => ({ env: {} }))
+// CommunityCard's guest "…" SidebarButton reads page.url.pathname for its selected state.
+vi.mock('$app/state', () => ({
+  page: {
+    state: {},
+    url: new URL('http://localhost/c/gardening.local.coves.dev'),
+  },
+}))
 
 const community: CommunityViewDetailed = {
   did: 'did:plc:comm' as DID,

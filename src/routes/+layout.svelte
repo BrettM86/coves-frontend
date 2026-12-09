@@ -18,7 +18,9 @@
   } from '$lib/app/state/theme/theme.svelte'
   import CovesSidebar from '$lib/feature/instance/CovesSidebar.svelte'
   import ModerationModals from '$lib/feature/moderation/ModerationModals.svelte'
+  import SignInPrompt from '$lib/feature/auth/SignInPrompt.svelte'
   import BlueskyImportOffer from '$lib/feature/bluesky-import/BlueskyImportOffer.svelte'
+  import FirstSignIn from '$lib/feature/first-sign-in/FirstSignIn.svelte'
   import { notificationListReturn } from '$lib/feature/notification/return.svelte'
   import { unreadNotifications } from '$lib/feature/notification/unread.svelte'
   import { unavailablePosts } from '$lib/feature/post/unavailable-posts.svelte'
@@ -28,6 +30,7 @@
   import Navbar from '$lib/feature/shell/navbar/Navbar.svelte'
   import Sidebar from '$lib/feature/shell/Sidebar.svelte'
   import SessionRecovery from '$lib/feature/shell/SessionRecovery.svelte'
+  import VerifyEmailBanner from '$lib/feature/email-verification/VerifyEmailBanner.svelte'
   import { Button, ModalContainer, toast, ToastContainer } from '$lib/ui/kit'
   import nProgress from 'nprogress'
   import 'nprogress/nprogress.css'
@@ -202,6 +205,8 @@
   <ExpandableImage />
   <ModalContainer closeLabel={$t('common.back')} formatError={errorMessage} />
   <ModerationModals />
+  <FirstSignIn />
+  <SignInPrompt />
   <BlueskyImportOffer />
 
   {#snippet sidebar({ style: s, class: c })}
@@ -214,6 +219,7 @@
       id="main"
     >
       <SessionRecovery />
+      <VerifyEmailBanner />
       {@render children?.()}
     </main>
   {/snippet}

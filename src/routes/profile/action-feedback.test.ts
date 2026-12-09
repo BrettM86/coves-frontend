@@ -16,7 +16,7 @@ vi.mock('$app/environment', () => ({
 vi.mock('$env/dynamic/public', () => ({ env: {} }))
 vi.mock('$lib/api/client.svelte', () => ({ coves: () => mocks }))
 vi.mock('$lib/app/state/auth.svelte', () => ({
-  profile: { current: { jwt: 'authenticated' } },
+  profile: { current: { jwt: 'authenticated' }, isAuthenticated: true },
 }))
 vi.mock('$lib/app/state/i18n', () => ({
   locale: { set: vi.fn() },

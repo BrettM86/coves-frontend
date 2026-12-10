@@ -6,6 +6,7 @@ node_modules
 .env
 .env.*
 .dev_env
+!.env.development.example
 !.env.prod.example
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
@@ -26,8 +27,9 @@ test-results
 
 # Playwright debug outputs
 *.png
-# ...but not the icons the app serves
+# ...but not the icons the app serves or README/docs screenshots
 !static/*.png
+!docs/images/*.png
 console-*.txt
 network-*.txt
 *-snapshot.md
@@ -42,10 +44,6 @@ coverage/
 
 # Local-only Claude Code commands (contains prod host references) — same convention as the backend repo
 .claude/commands/deploy.md
-
-test-results/
-
-playwright-report/
 
 # Private restored QA state and runtime fixtures
 /.dev-seed/

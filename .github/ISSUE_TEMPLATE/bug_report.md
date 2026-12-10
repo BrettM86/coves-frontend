@@ -23,8 +23,9 @@ A clear and concise description of what you expected to happen.
 **Screenshots**
 If applicable, add screenshots to help explain your problem.
 
-**Versions**
+**Environment**
 
-- Browser: Firefox
-- Photon version: 0.5.1
-  - check in the bottom of the main menu.
+- Browser:
+- Instance URL / revision:
+
+_Remove credentials and personal data from screenshots and logs. Report security vulnerabilities privately per `SECURITY.md`._

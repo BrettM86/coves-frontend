@@ -1,6 +1,7 @@
 # Coves Frontend QA Loop
 
-Run the real Firefox OAuth tier and all eight sections against the designated
+Run the real Firefox OAuth tier and all nine sections (interactive sections 1–8
+and automated section 9) against the designated
 remote DEVELOPMENT stack using the reviewed QA frontend/backend checkouts.
 Host unit tests and `pnpm run ci` do not replace these real scenarios.
 
@@ -49,7 +50,7 @@ field. Known baseline display titles such as “NASA delays”, “Mod seed A/B/
 
 1. Run the suite entry and record the actual exit/status privately. Infrastructure
    or required scenario skips are failures, not passes.
-2. Walk sections 1–8, logged out/in as each requires. Create section 4 and 6
+2. Walk sections 1–8, logged out/in as each requires, and run automated section 9. Create section 4 and 6
    fixtures immediately before those sections, using their distinct fresh tokens.
 3. Record safe content-only observations after login; check for blank screens,
    error UI and console errors. Never snapshot provider password/consent/callback
@@ -296,8 +297,10 @@ round-trip behave.
 
 ## Section 8 — Settings, Theme & Shell
 
-**Scope**: `src/routes/settings/`, `src/routes/theme/`, `src/lib/settings/`,
-app shell (navbar/sidebar in `src/lib/ui/`), `src/routes/error/`, `src/routes/legal/`
+**Scope**: `src/routes/settings/`, `src/routes/theme/`,
+`src/lib/app/state/settings.svelte.ts`, app shell (navbar/sidebar in
+`src/lib/feature/shell/` and `src/lib/ui/`), `src/routes/+error.svelte`,
+`src/routes/legal/`
 
 **Scenarios**:
 
@@ -348,10 +351,9 @@ new rows seen.
 
 **Account setup**:
 
-- `SEED` is the coves checkout that has `cmd/dev-seed`: today branch
-  `qa/16a-backend` at `~/Code/qa-dev-seed-16a-20261015/coves`, until the
-  dev-seed PRD merges into `~/Code/coves`. `~/Code/coves` main has no
-  `cmd/dev-seed` or `make dev-seed` targets.
+- `SEED` is a `coves` checkout that includes `cmd/dev-seed` and the
+  `make dev-seed` / `make dev-seed-restore` targets (until those merge into
+  `coves` `main`).
 - The stack comes from the coves dev seed: `make dev-seed` or
   `make dev-seed-restore` in `$SEED`.
 - B is the seed's `mari`, from `$SEED/.dev-seed/oauth-test-account.json`.

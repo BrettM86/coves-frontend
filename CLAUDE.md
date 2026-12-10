@@ -1,6 +1,6 @@
 # Coves frontend (Kelp)
 
-SvelteKit web client for Coves, forked from Photon for its UI and data models. Coves-only: no Lemmy or PiFed compatibility is kept. Global working rules are in `~/.claude/CLAUDE.md`; this file is project facts only.
+SvelteKit web client for Coves, forked from Photon for its UI and data models. Coves-only: no Lemmy or PieFed compatibility is kept. Global working rules are in `~/.claude/CLAUDE.md`; this file is project facts only.
 
 Backend: `~/Code/coves`. Mobile: `~/Code/coves-mobile`.
 
@@ -46,4 +46,4 @@ Layering is enforced by `no-restricted-imports` in `eslint.config.js`: `routes â
 ## Browser testing (Playwright MCP)
 
 - Use Firefox. Chrome is not installed.
-- Dev runs at `http://localhost:8080` (Caddy) with the Go backend on `:8081` and Vite on `:5173`. Start it with `make run-web` in the backend repo.
+- Dev runs at `http://127.0.0.1:8080` (Caddy) with the Go backend on `:8081` and Vite on `:5173`. Start it with `make run-web` in the backend repo.

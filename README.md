@@ -1,61 +1,80 @@
 # Coves Frontend
 
-Web frontend for [Coves](https://github.com/BrettM86/coves), a forum-style social platform built on [atProto](https://atproto.com/).
+Web client for [Coves](https://coves.social), an open-source forum platform built on the [atproto](https://atproto.com/). Try it live at [coves.social](https://coves.social).
 
-Based on [Photon](https://github.com/Xyphyn/photon) by [Xyphyn](https://github.com/Xyphyn) — a Svelte-based Lemmy client — adapted for the Coves AppView and atProto identity.
+Built with [SvelteKit](https://svelte.dev/docs/kit), Svelte 5, TypeScript, and Tailwind CSS. Derived from [Photon](https://github.com/Xyphyn/photon) by [Xyphyn](https://github.com/Xyphyn) and adapted for the Coves AppView. Coves is under active development.
 
-## Development
+![Coves web client showing the Discover feed](docs/images/home-feed.png)
+
+## How it works
+
+```text
+Browser  <──>  SvelteKit (SSR + /api/proxy/*)  <──>  Coves AppView (Go)  <──>  AT Protocol PDS / Jetstream
+```
+
+- **Server-side rendering and API proxy**: SvelteKit renders pages with SSR and forwards authenticated browser API calls through `/api/proxy/*` to the Coves AppView.
+- **No tokens in the browser**: The backend owns OAuth (`/oauth/login`, `/oauth/callback`) and sets a sealed session cookie. The frontend server relays that opaque cookie as a Bearer credential on proxied requests.
+- **Runtime configuration**: Every environment variable is read at runtime (`$env/dynamic/*`) so the same container image deploys across environments, with per-request nonce CSP and security headers emitted by the app.
+
+## Quick start
+
+Install Git, Node.js 22, and the `pnpm` version pinned in [package.json](package.json).
+
+### Run tests (no backend or Docker required)
 
 ```sh
+git clone https://tangled.org/bretton.dev/coves-frontend
+cd coves-frontend
 pnpm install --frozen-lockfile
-pnpm dev          # start dev server
-pnpm check        # TypeScript + Svelte type checking
-pnpm lint         # ESLint
-pnpm test         # Vitest
-pnpm build        # production build (ADAPTER=node for the Docker image)
+pnpm run ci
 ```
 
-## Testing
+`pnpm run ci` is the merge gate: ESLint, `svelte-check`, Vitest unit/component tests, a Node adapter production build, and the built-server SSR acceptance tier (`pnpm test:ssr`).
 
-`pnpm run ci` is the merge gate: lint, type check, unit tests, a Node build,
-and the SSR tier (`pnpm test:ssr`). It needs no backend or Docker.
+### Run with a local Coves stack
 
-The seeded QA entry restores once, fetches the current private manifest and Mari
-account, validates the pair, then runs the existing real Firefox `pnpm test:oauth`
-tier. Run it from the reviewed QA frontend checkout after verifying the designated
-remote DEVELOPMENT stack, local PDS/PLC, saved AppView WEB mode and proxy/Vite
-checkout alignment ([setup](docs/ENVIRONMENT.md), [eight-section runbook](docs/QA_LOOP.md)):
+Create your local dev environment file:
 
 ```sh
-QA_BACKEND_HOST=<dev-host-ssh-alias> \
-QA_BACKEND_CHECKOUT='<absolute backend checkout>' \
-PDS_URL=http://localhost:3001 \
-node scripts/qa-run.mjs
+cp .env.development.example .env.development
 ```
 
-Fill in the SSH alias and absolute checkout of the dev backend host. Both backend settings and
-`PDS_URL` are required; `OAUTH_WEB_BASE_URL` defaults to
-`http://127.0.0.1:8080`. Both origins must be local HTTP origins. The runner resolves
-its frontend root from its own location, regardless of the caller's directory.
-It writes ignored `.dev-seed/manifest.json` and `.dev-seed/oauth-test-account.json`
-(owner-only directory/files, atomic replacement). The account has
-`{handle,password,did}` and must match `manifest.accounts.mari`; never put these
-contents in documentation or logs. Failed restore/fetch/validation stops before
-OAuth; a child failure returns its actual status with private output withheld.
-Old files left after a failed refresh are not success evidence.
+Start the backend stack from the [coves](https://tangled.org/bretton.dev/coves) repository (`make dev-up`, `make web-proxy`, and `make run-web`), then open `http://127.0.0.1:8080`. Use `127.0.0.1` rather than `localhost` so OAuth cookies and RFC 8252 redirect URIs match. You can also run `pnpm dev` directly on `:5173` while the backend (`:8081`) and Caddy proxy (`:8080`) are running.
 
-`pnpm test:oauth` remains the direct real browser tier and is outside
-`pnpm run ci`. It does not restore state itself. Actual local OAuth and all eight
-QA sections require real infrastructure; a host unit gate does not supply those
-results. The next QA invocation restores the baseline again.
+## Self-hosting
 
-Built with [SvelteKit](https://svelte.dev/docs/kit), Svelte 5, and Tailwind CSS.
+The frontend deploys as a standalone Docker Compose project ([docker-compose.prod.yml](docker-compose.prod.yml)) alongside a running [coves](https://tangled.org/bretton.dev/coves) backend stack and reverse proxy on the shared `coves-prod-network` Docker network.
 
-Configuration (environment variables) is documented in
-[docs/ENVIRONMENT.md](docs/ENVIRONMENT.md).
+```sh
+cp .env.prod.example .env.prod
+# Set ORIGIN, PUBLIC_INSTANCE_URL, ADDRESS_HEADER, and backend/CSP origins
+./scripts/deploy.sh
+```
 
-## License
+The container listens on port `3000` on the internal Docker network only (no published host port) so the front proxy can terminate TLS and unconditionally overwrite `X-Real-IP` for per-user rate limiting.
 
-[AGPL-3.0-only](LICENSE), same as the upstream Photon project. Attribution and
-modification details are in [NOTICE](NOTICE). The app exposes source and licence
-links at `/legal`, and the complete licence at `/license`.
+See [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) for every runtime variable, reverse-proxy header requirements, and CSP policy notes.
+
+## Coves ecosystem
+
+| Repository                                                   | Purpose                               |
+| ------------------------------------------------------------ | ------------------------------------- |
+| [coves](https://tangled.org/bretton.dev/coves)               | Go AppView, lexicons, and aggregators |
+| **coves-frontend** (this repository)                         | SvelteKit web client                  |
+| [coves-mobile](https://tangled.org/bretton.dev/coves-mobile) | Flutter mobile client                 |
+| [tidepool](https://tangled.org/bretton.dev/tidepool)         | Federation bridge                     |
+
+Frontend source is hosted on [Tangled](https://tangled.org/bretton.dev/coves-frontend) and mirrored on [GitHub](https://github.com/BrettM86/coves-frontend).
+
+## Contributing, docs, and community
+
+- **Contributing**: [CONTRIBUTING.md](CONTRIBUTING.md) covers worktrees, test tiers, Svelte 5 and layering conventions, and pull requests.
+- **Documentation**: Browse [docs/README.md](docs/README.md) — including [docs/ENVIRONMENT.md](docs/ENVIRONMENT.md) (configuration & deployment) and [docs/QA_LOOP.md](docs/QA_LOOP.md) (seeded QA & Firefox OAuth suite).
+- **Issues**: Report bugs or propose changes on the [issue tracker](https://tangled.org/bretton.dev/coves-frontend/issues).
+- **Community**: Questions, feedback, and meta discussion happen in [c/coves](https://coves.social/c/coves).
+
+## Security and license
+
+Report suspected vulnerabilities privately using [SECURITY.md](SECURITY.md) — do not open public issues for security bugs.
+
+Coves Frontend is licensed under the GNU Affero General Public License, version 3 only ([AGPL-3.0-only](LICENSE)), same as upstream Photon. Attribution and modification details are in [NOTICE](NOTICE). The running app exposes source and license links at `/legal`, and the complete license text at `/license`.

@@ -3,8 +3,8 @@
 The single reference for every variable the frontend reads. Code resolves
 instance URLs in exactly one place — `src/lib/app/state/instance/resolve.ts` — and
 the tables below describe that behaviour. If you change a default or add a
-variable, update this file; `Dockerfile`, `.github/README.md` and
-`.env.development` only point here.
+variable, update this file; `README.md`, `Dockerfile`, and
+`.env.development.example` only point here.
 
 `PUBLIC_*` variables are exposed to the browser bundle by SvelteKit. Anything
 without the prefix is server-only. All are read at **runtime** (via
@@ -107,7 +107,7 @@ All optional. Booleans accept `true`/`false`. They seed a new user's settings
 
 | Variable                        | Default        | Description                                              |
 | ------------------------------- | -------------- | -------------------------------------------------------- |
-| `PUBLIC_THEME`                  | Kelp default   | Theme page export or colours only. The name is ignored.  |
+| `PUBLIC_THEME`                  | Coves default  | Theme page export or colours only. The name is ignored.  |
 | `PUBLIC_COLORSCHEME`            | `system`       | `system`, `light` or `dark`.                             |
 | `PUBLIC_FONT`                   | `inter`        | Font preset.                                             |
 | `PUBLIC_LANGUAGE`               | browser locale | Force a UI language code.                                |
@@ -141,7 +141,8 @@ All optional. Booleans accept `true`/`false`. They seed a new user's settings
 
 ## Examples
 
-Local development (`.env.development`, loaded automatically by Vite):
+Local development (copy `.env.development.example` to `.env.development`, loaded
+automatically by Vite):
 
 ```dotenv
 PUBLIC_INTERNAL_INSTANCE=http://127.0.0.1:8081
@@ -149,8 +150,7 @@ PUBLIC_INSTANCE_URL=http://127.0.0.1:8080
 ```
 
 Production container — the committed template is `.env.prod.example`, loaded by
-`docker-compose.prod.yml` via `env_file` and deployed with `scripts/deploy.sh`
-(runbook: `.claude/commands/deploy.md`):
+`docker-compose.prod.yml` via `env_file` and deployed with `scripts/deploy.sh`:
 
 ```dotenv
 ORIGIN=https://coves.social
@@ -261,7 +261,8 @@ The tier covers real local authorization/return/session, denied consent, stable
 error rendering and retry. Missing infrastructure/account configuration is a
 failure. It is separate from backend-free `pnpm run ci`.
 
-Continue with all eight sections in [QA_LOOP.md](QA_LOOP.md). Section 4 creates
+Continue with all sections in [QA_LOOP.md](QA_LOOP.md) (interactive sections
+1–8 and automated section 9). Section 4 creates
 its own `postWithComments` at section time; section 6 creates a distinct fresh
 `blockTarget`. Credential-bearing fixture outputs use private files, not logs.
 Other creation flows own their new writes and subscription checks normalize

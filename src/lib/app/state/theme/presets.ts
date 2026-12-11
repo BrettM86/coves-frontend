@@ -84,7 +84,9 @@ const COASTAL_COLORS: ThemeColors = {
   other: { black: '0 0 0', white: '255 252 244' },
   light: {
     community: '29 111 106',
+    column: '251 244 227',
     inset: '255 252 244',
+    recessed: '241 232 210',
     border: '228 222 201',
     meta: '93 116 109',
     muted: '69 96 90',
@@ -97,8 +99,10 @@ const COASTAL_COLORS: ThemeColors = {
     button: '16 61 59',
   },
   dark: {
-    community: '156 217 204',
+    community: '235 193 99',
+    column: '16 38 38',
     inset: '25 51 51',
+    recessed: '11 27 27',
     border: '35 64 63',
     meta: '127 158 149',
     muted: '179 202 193',

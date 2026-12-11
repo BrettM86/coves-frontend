@@ -800,7 +800,9 @@
                 },
                 "light": {
                     "community": "Community names",
+                    "column": "Feed column",
                     "inset": "Inset surfaces",
+                    "recessed": "Recessed surfaces",
                     "border": "Feed dividers",
                     "meta": "Metadata",
                     "muted": "Secondary copy",
@@ -814,7 +816,9 @@
                 },
                 "dark": {
                     "community": "Community names",
+                    "column": "Feed column",
                     "inset": "Inset surfaces",
+                    "recessed": "Recessed surfaces",
                     "border": "Feed dividers",
                     "meta": "Metadata",
                     "muted": "Secondary copy",

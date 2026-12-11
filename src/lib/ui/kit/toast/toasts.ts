@@ -3,14 +3,15 @@ import { writable } from 'svelte/store'
 type ToastType = keyof typeof toastColors
 
 const neutral =
-  'bg-white text-slate-900 border-slate-200 dark:bg-zinc-925 dark:text-zinc-100 dark:border-zinc-800'
+  'bg-inset-surface text-slate-900 border-inset-border dark:text-zinc-100'
 
 export const toastColors = {
   error:
-    'bg-red-50 text-red-700 border-red-200 dark:bg-red-950 dark:text-red-200 dark:border-red-900',
-  warning: neutral,
+    'bg-[color-mix(in_srgb,var(--color-error)_10%,var(--color-inset-surface))] text-error border-error/30',
+  warning:
+    'bg-[color-mix(in_srgb,var(--color-warning)_12%,var(--color-inset-surface))] text-warning border-warning/30',
   success:
-    'bg-green-50 text-green-700 border-green-300 dark:bg-green-950 dark:text-green-300 dark:border-green-900',
+    'bg-[color-mix(in_srgb,var(--color-success)_10%,var(--color-inset-surface))] text-success border-success/30',
   info: neutral,
 }
 

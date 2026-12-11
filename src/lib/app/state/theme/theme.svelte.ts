@@ -230,10 +230,22 @@ class ThemeState {
 
   /** Ignores invalid colours, unknown categories and presets. */
   setColor(category: string, shade: string, value: string): void {
-    const shades = this.#editableCurrent()?.colors[category]
+    const current = this.#editableCurrent()
+    const shades = current?.colors[category]
     const color = normalizeColor(value)
-    if (!shades || !color) return
+    if (!current || !shades || !color) return
     shades[shade] = color
+    // Editing the primary accent takes effect on primary buttons; drop any
+    // flat semantic button override copied from Coastal so it doesn't mask it.
+    if (category === 'primary' && shade === '900' && current.colors.light) {
+      delete current.colors.light.button
+    } else if (
+      category === 'primary' &&
+      shade === '100' &&
+      current.colors.dark
+    ) {
+      delete current.colors.dark.button
+    }
   }
 
   renameTheme(id: number, name: string): 'empty-name' | null {

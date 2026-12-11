@@ -23,7 +23,9 @@ export const KNOWN_CATEGORIES = [
 
 const SEMANTIC_ROLES = [
   'community',
+  'column',
   'inset',
+  'recessed',
   'border',
   'meta',
   'muted',

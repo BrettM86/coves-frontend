@@ -29,7 +29,10 @@
   --color-liked: var(--color-light-heart, #ff0033);
   --color-vote-count: var(--color-light-count, #ff0033);
   --color-input-border: var(--color-light-inputborder, var(--color-slate-200));
-  --color-nav-selected: var(--color-light-nav);
+  --color-nav-selected: var(
+    --color-light-nav,
+    color-mix(in srgb, var(--color-slate-200) 60%, transparent)
+  );
   --color-link: var(--color-light-link, var(--color-blue-600));
   --color-button: var(--color-light-button);
 
@@ -40,18 +43,30 @@
   --color-bluesky-brand: #0a7aff;
   --color-bluesky-link: #1185fe;
 
-  /* Feed card palette for every theme but Coves. Light values; `.dark`
-     overrides, and html[data-grain] below swaps in Coves' own. The inset
-     surface fills the body bubble and the link card. Meta, muted, hover and
-     the image edge follow the theme's slate shades, so custom themes drive
-     them. */
+  /* Feed card palette for Coastal and custom themes. Each token prefers an
+     explicit semantic role (--color-light-* / --color-dark-*) and falls back
+     to the neutral ramp or Kelp default when a preset omits semantic roles.
+     html[data-grain] below overrides these for the Coves Classic preset. */
   --color-community: var(--color-light-community, #4a9994);
+  --color-column: var(--color-light-column, var(--color-slate-25));
   --color-inset-surface: var(--color-light-inset, rgb(241 245 249));
+  --color-recessed: var(--color-light-recessed, var(--color-slate-100));
   --color-inset-border: var(--color-light-border, rgb(226 232 240));
   --color-inset-hover: color-mix(in srgb, var(--color-inset-surface), black 3%);
   --color-card-border: var(--color-light-border, rgb(231 229 228));
   --color-meta: var(--color-light-meta, var(--color-slate-500));
   --color-muted: var(--color-light-muted, var(--color-slate-600));
+  --color-error: #9e261d;
+  --color-warning: #a66a14;
+  --color-success: #1e8e4e;
+
+  /* 6-step Coastal comment threading depth indicators (matches mobile). */
+  --color-thread-0: #d44718;
+  --color-thread-1: #1d6f6a;
+  --color-thread-2: #c48324;
+  --color-thread-3: #527a64;
+  --color-thread-4: #4b6b8a;
+  --color-thread-5: #9e5242;
   --color-image-edge: color-mix(
     in srgb,
     var(--color-slate-900) 6%,
@@ -179,16 +194,30 @@ html[data-grain] body {
   --color-liked: var(--color-dark-heart, #ff0033);
   --color-vote-count: var(--color-dark-count, #ff0033);
   --color-input-border: var(--color-dark-inputborder, var(--color-zinc-800));
-  --color-nav-selected: var(--color-dark-nav);
+  --color-nav-selected: var(
+    --color-dark-nav,
+    color-mix(in srgb, var(--color-zinc-800) 60%, transparent)
+  );
   --color-link: var(--color-dark-link, var(--color-blue-400));
   --color-button: var(--color-dark-button);
   --color-community: var(--color-dark-community, #63b5b1);
+  --color-column: var(--color-dark-column, var(--color-zinc-925));
   --color-inset-surface: var(--color-dark-inset, #1a1f26);
+  --color-recessed: var(--color-dark-recessed, var(--color-zinc-950));
   --color-inset-border: var(--color-dark-border, #2a2f36);
   --color-inset-hover: color-mix(in srgb, var(--color-inset-surface), white 4%);
   --color-card-border: var(--color-dark-border, #2d2a28);
   --color-meta: var(--color-dark-meta, var(--color-zinc-400));
   --color-muted: var(--color-dark-muted, var(--color-zinc-300));
+  --color-error: #ff6b6b;
+  --color-warning: #ebc163;
+  --color-success: #34c77b;
+  --color-thread-0: #f06a35;
+  --color-thread-1: #7bc5ba;
+  --color-thread-2: #e8b84a;
+  --color-thread-3: #74b48c;
+  --color-thread-4: #7ca8cc;
+  --color-thread-5: #d98873;
   --color-image-edge: color-mix(in srgb, var(--color-zinc-50) 6%, transparent);
 }
 
@@ -241,12 +270,12 @@ html.dark[data-grain] {
 }
 
 pre:not(.code-baseline) {
-  @apply bg-slate-100 p-2 rounded-xl my-2 max-w-full whitespace-pre-wrap
-  border-slate-200 border dark:bg-zinc-950 dark:border-zinc-900 text-xs;
+  @apply bg-recessed p-2 rounded-xl my-2 max-w-full whitespace-pre-wrap
+  border-inset-border border text-xs;
 }
 
 :not(pre) > code:not(.code-baseline) {
-  @apply bg-slate-100 dark:bg-zinc-950;
+  @apply bg-recessed;
   padding-left: 0.25rem;
   padding-right: 0.25rem;
   padding-top: 0.125rem;

@@ -147,16 +147,10 @@
       .shell-main {
         width: 100%;
         grid-area: main;
-        background-color: var(--color-slate-25);
+        background-color: var(--color-column);
         border-left: 1px solid var(--color-card-border);
         border-right: 1px solid var(--color-card-border);
         padding-bottom: calc(var(--spacing) * 22);
-
-        @variant dark {
-          background-color: var(--color-zinc-925);
-          border-left: 1px solid var(--color-card-border);
-          border-right: 1px solid var(--color-card-border);
-        }
 
         @variant md {
           padding-bottom: calc(var(--spacing) * 6);

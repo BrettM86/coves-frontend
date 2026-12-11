@@ -379,12 +379,12 @@
                 did: part.did,
                 handle: names?.actorHandles[part.did],
               })}
-              class="font-semibold break-all hover:underline text-blue-600 dark:text-blue-400"
+              class="font-semibold break-all hover:underline text-link"
             >
               {nameOf(part.did)}
             </a>{:else if part.kind === 'community'}<a
               href={communityLink({ did: part.did })}
-              class="font-semibold break-all hover:underline text-blue-600 dark:text-blue-400"
+              class="font-semibold break-all hover:underline text-link"
             >
               {names?.communityNames[part.did] ?? part.did}
             </a>{:else if creditedDid}<a
@@ -394,7 +394,7 @@
                     did: creditedDid,
                     handle: names?.actorHandles[creditedDid],
                   })}
-              class="font-semibold break-all hover:underline text-blue-600 dark:text-blue-400"
+              class="font-semibold break-all hover:underline text-link"
             >
               {actorName}
             </a>{:else}<span
@@ -451,7 +451,7 @@
         type="button"
         aria-expanded={previewExpanded}
         aria-controls={previewId}
-        class="self-start text-[13px] font-medium text-blue-600 hover:underline dark:text-blue-400"
+        class="self-start text-[13px] font-medium text-link hover:underline"
         onclick={() => (previewExpanded = !previewExpanded)}
       >
         {$t(

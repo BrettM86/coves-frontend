@@ -31,11 +31,11 @@
   const actionColors = {
     info: 'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100',
     warning:
-      'bg-slate-100 text-slate-600 hover:bg-slate-200 hover:text-slate-900 dark:bg-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100',
+      'bg-warning/15 text-warning hover:bg-warning/25',
     success:
-      'bg-green-100 text-green-800 hover:bg-green-200 hover:text-green-900 dark:bg-green-900 dark:text-green-200 dark:hover:bg-green-800 dark:hover:text-green-100',
+      'bg-success/15 text-success hover:bg-success/25',
     error:
-      'bg-red-100 text-red-800 hover:bg-red-200 hover:text-red-900 dark:bg-red-900 dark:text-red-200 dark:hover:bg-red-800 dark:hover:text-red-100',
+      'bg-error/15 text-error hover:bg-error/25',
   }
 </script>
 

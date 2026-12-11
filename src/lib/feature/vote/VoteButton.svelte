@@ -155,7 +155,7 @@
       'flex items-center justify-center transition-colors cursor-pointer disabled:cursor-default',
       variant === 'post' ? 'rounded-xl px-2 py-1.5' : 'rounded-lg px-1.5 py-1',
       downvoted
-        ? 'text-community'
+        ? 'text-link'
         : 'btn-tertiary text-slate-500 dark:text-zinc-400',
     ]}
     aria-pressed={downvoted}

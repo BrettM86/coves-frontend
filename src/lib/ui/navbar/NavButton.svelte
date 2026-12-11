@@ -157,9 +157,9 @@
 
       @variant max-md {
         .prefix {
-          background-color: var(--color-slate-200);
+          background-color: var(--color-nav-selected, var(--color-slate-200));
           @variant dark {
-            background-color: var(--color-zinc-800);
+            background-color: var(--color-nav-selected, var(--color-zinc-800));
           }
         }
       }
@@ -171,10 +171,13 @@
 
     .nav-btn-sm-primary .prefix {
       @variant max-md {
-        background: radial-gradient(
-          circle at 20% 0%,
-          var(--color-primary-800),
-          var(--color-primary-900)
+        background: var(
+          --color-button,
+          radial-gradient(
+            circle at 20% 0%,
+            var(--color-primary-800),
+            var(--color-primary-900)
+          )
         );
         color: var(--color-slate-50);
         border-radius: var(--radius-xl);
@@ -188,10 +191,13 @@
         }
 
         @variant dark {
-          background: radial-gradient(
-            circle at bottom right,
-            var(--color-primary-200),
-            var(--color-primary-100)
+          background: var(
+            --color-button,
+            radial-gradient(
+              circle at bottom right,
+              var(--color-primary-200),
+              var(--color-primary-100)
+            )
           );
           color: var(--color-zinc-900);
         }

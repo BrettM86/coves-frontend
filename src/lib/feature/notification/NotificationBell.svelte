@@ -40,7 +40,7 @@
             'absolute -top-1 min-w-4 h-[15px] px-1 rounded-full',
             badgeText.length === 1 ? 'left-1/2' : 'left-1/3',
             'grid place-items-center text-[11px] leading-none font-semibold tabular-nums',
-            'bg-red-600 text-white dark:bg-red-500',
+            'bg-error text-slate-50 dark:bg-brand dark:text-zinc-950',
           ]}
         >
           {badgeText}

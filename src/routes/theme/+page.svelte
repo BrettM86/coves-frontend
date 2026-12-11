@@ -10,7 +10,11 @@
     theme as themeData,
     type ThemeColors,
   } from '$lib/app/state/theme/theme.svelte'
-  import { tintNeutrals, type TintStrength } from '$lib/app/state/theme/tint'
+  import {
+    NEUTRAL_SEMANTIC_ROLES,
+    tintNeutrals,
+    type TintStrength,
+  } from '$lib/app/state/theme/tint'
   import { log } from '$lib/app/util/log'
   import { Header } from '$lib/ui/layout'
   import {
@@ -139,12 +143,27 @@
     }
   }
 
-  /** Puts the default slate and zinc back, keeping primary and other. */
+  /** Puts the default slate, zinc, and neutral semantic roles back, keeping accents. */
   function resetNeutrals() {
+    const current = $state.snapshot(themeData.current.colors)
+    const restoreRoles = (scheme: 'light' | 'dark') => {
+      const existing = current[scheme]
+      const defaults = defaultColors[scheme]
+      if (!existing || !defaults) return existing
+      const next = { ...existing }
+      for (const role of NEUTRAL_SEMANTIC_ROLES) {
+        if (role in next && defaults[role]) next[role] = defaults[role]
+      }
+      return next
+    }
+    const nextLight = restoreRoles('light')
+    const nextDark = restoreRoles('dark')
     themeData.replaceColors({
-      ...$state.snapshot(themeData.current.colors),
+      ...current,
       slate: defaultColors.slate,
       zinc: defaultColors.zinc,
+      ...(nextLight ? { light: nextLight } : {}),
+      ...(nextDark ? { dark: nextDark } : {}),
     })
     tintSession = null
   }

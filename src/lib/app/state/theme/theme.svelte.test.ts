@@ -496,6 +496,20 @@ describe('default Coastal palette without PUBLIC_THEME', () => {
     const { themeContrastWarnings } = await import('./colors')
     expect(themeContrastWarnings(getDefaultColors())).toEqual([])
   })
+
+  it('clears the flat semantic button override when primary accent is edited on a Coastal copy', async () => {
+    const { theme } = await importThemeWith(null, {})
+    theme.duplicateTheme(0, 'My Coastal')
+    expect(theme.current.colors.light?.button).toBe('16 61 59')
+    expect(theme.current.colors.dark?.button).toBe('156 217 204')
+
+    theme.setColor('primary', '900', '#1d4ed8')
+    expect(theme.current.colors.light?.button).toBeUndefined()
+    expect(theme.current.colors.dark?.button).toBe('156 217 204')
+
+    theme.setColor('primary', '100', '#93c5fd')
+    expect(theme.current.colors.dark?.button).toBeUndefined()
+  })
 })
 
 describe('preset list', () => {

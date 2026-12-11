@@ -187,11 +187,38 @@ function tintShades(
   )
 }
 
+/** Semantic roles derived from the neutral ramp (tinted/reset with neutrals). */
+export const NEUTRAL_SEMANTIC_ROLES = [
+  'column',
+  'inset',
+  'recessed',
+  'border',
+  'meta',
+  'muted',
+  'inputborder',
+  'nav',
+] as const
+
+function tintSelectedRoles(
+  roles: Record<string, string>,
+  accent: string | undefined,
+  strength: TintStrength,
+): Record<string, string> {
+  const subset: Record<string, string> = {}
+  for (const role of NEUTRAL_SEMANTIC_ROLES) {
+    if (role in roles) subset[role] = roles[role]
+  }
+  if (!Object.keys(subset).length) return roles
+  return { ...roles, ...tintShades(subset, accent, strength) }
+}
+
 /**
  * A copy of `colors` with the slate (light mode) greys taking the hue of
  * primary-900 and the zinc (dark mode) greys the hue of primary-100. Each
  * shade keeps its OKLCH lightness, but WCAG contrast can still shift a
- * little, since WCAG luminance is not OKLCH lightness.
+ * little, since WCAG luminance is not OKLCH lightness. Neutral semantic roles
+ * on Coastal-derived themes are tinted alongside the ramps so they don't stay
+ * stuck on the original hue.
  */
 export function tintNeutrals(
   colors: ThemeColors,
@@ -208,6 +235,10 @@ export function tintNeutrals(
     result.slate = tintShades(result.slate, accents['900'], strength)
   if (result.zinc)
     result.zinc = tintShades(result.zinc, accents['100'], strength)
+  if (result.light)
+    result.light = tintSelectedRoles(result.light, accents['900'], strength)
+  if (result.dark)
+    result.dark = tintSelectedRoles(result.dark, accents['100'], strength)
   return result
 }
 

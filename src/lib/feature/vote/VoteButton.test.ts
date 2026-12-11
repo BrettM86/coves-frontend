@@ -313,7 +313,7 @@ describe('VoteButton', () => {
     expect(downvote.getAttribute('aria-pressed')).toBe('true')
     expect(downvote.querySelector('svg.lucide-thumbs-down')).not.toBeNull()
     expect([...downvote.classList]).toEqual(
-      expect.arrayContaining(['text-community']),
+      expect.arrayContaining(['text-link']),
     )
 
     const scores = visibleExactText(voteGroup, '-2')

@@ -3,6 +3,8 @@ import { readFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { calculateVars } from './colors'
+import { presets } from './presets'
 
 // The same preset list is used before paint and after hydration.
 vi.mock('$env/dynamic/public', () => ({ env: {} }))
@@ -206,4 +208,25 @@ describe('theme-boot.js grain marker', () => {
     runBootScript()
     expect(html().hasAttribute('data-grain')).toBe(grain)
   })
+
+  it.each(presets.filter((preset) => preset.id !== 0))(
+    'applies cached vars and grain flag for every non-default preset: $name ($id)',
+    (preset) => {
+      const vars = calculateVars(preset)
+      localStorage.setItem(
+        'theme.data',
+        JSON.stringify({
+          scheme: 'system',
+          currentTheme: preset.id,
+          themes: [],
+        }),
+      )
+      localStorage.setItem('theme.vars', vars)
+
+      runBootScript()
+
+      expect(html().getAttribute('style')).toBe(vars)
+      expect(html().hasAttribute('data-grain')).toBe(preset.id === -11)
+    },
+  )
 })

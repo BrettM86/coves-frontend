@@ -279,7 +279,7 @@
       {#if preview.href}
         <a
           href={preview.href}
-          class="text-sm break-all text-blue-600 hover:underline dark:text-blue-400"
+          class="text-sm break-all text-link hover:underline"
         >
           {entry.subject}
         </a>

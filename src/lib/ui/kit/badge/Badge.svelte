@@ -1,14 +1,11 @@
 <script lang="ts">
   const badgeColor = {
-    'red-subtle':
-      'bg-red-100 dark:bg-red-500/20 text-red-600 dark:text-red-400',
-    'green-subtle': `bg-green-100 dark:bg-green-500/20 text-green-700 dark:text-green-400`,
-    'yellow-subtle':
-      'bg-yellow-100 dark:bg-yellow-500/20 text-yellow-700 dark:text-yellow-400',
+    'red-subtle': 'bg-error/12 dark:bg-error/20 text-error',
+    'green-subtle': 'bg-success/12 dark:bg-success/20 text-success',
+    'yellow-subtle': 'bg-warning/15 dark:bg-warning/20 text-warning',
     'gray-subtle':
-      'bg-gray-100 dark:bg-gray-500/20 text-gray-700 dark:text-gray-300',
-    'blue-subtle':
-      'bg-blue-100 dark:bg-blue-500/20 text-blue-700 dark:text-blue-300',
+      'bg-slate-200/70 dark:bg-zinc-800/70 text-slate-700 dark:text-zinc-300',
+    'blue-subtle': 'bg-link/12 dark:bg-link/20 text-link',
     custom: '',
   }
 

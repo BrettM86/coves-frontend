@@ -289,7 +289,7 @@
 
     {#if previewButton}
       <div
-        class="p-2 flex flex-row items-center w-full bg-slate-50 border-t border-slate-200 dark:border-zinc-900 dark:bg-zinc-925 gap-1"
+        class="p-2 flex flex-row items-center w-full bg-recessed border-t border-inset-border gap-1"
       >
         {#if previewButton}
           <SegmentedControl

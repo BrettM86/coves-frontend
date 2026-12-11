@@ -17,6 +17,8 @@ import { defaultFont, fontClass } from '$lib/app/util/font'
 import { installRequestEventAccessor } from '$lib/app/util/request-event'
 import { getDefaultTheme } from '$lib/app/state/theme/presets'
 import { calculateVars } from '$lib/app/state/theme/colors'
+
+const defaultThemeVars = calculateVars(getDefaultTheme())
 import themeBoot from '$lib/app/state/theme/theme-boot.js?raw'
 // The mascot shown behind the app while it boots. The favicon itself is the
 // same artwork, served from static/ at stable URLs (see app.html).
@@ -505,7 +507,7 @@ export const handle: Handle = async ({ event, resolve }) => {
                 colorSchemeClass(event.cookies.get('colorScheme')),
               )
               .replace('%coves.defaultcolorscheme%', defaultColorScheme())
-              .replace('%coves.themevars%', calculateVars(getDefaultTheme()))
+              .replace('%coves.themevars%', defaultThemeVars)
               .replace(
                 '%coves.font%',
                 fontClass(defaultFont(publicEnv.PUBLIC_FONT)),

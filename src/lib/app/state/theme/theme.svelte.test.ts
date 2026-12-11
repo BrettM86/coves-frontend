@@ -262,8 +262,8 @@ describe('theme storage validation', () => {
     const { theme } = await importThemeWith(
       '{"themes":[{"id":1,"name":"x","colors":{"primary":null}}],"currentTheme":1}',
     )
-    expect(theme.current.colors.primary['900']).toBe('15 23 42')
-    expect(theme.vars).toContain('--color-primary-900:rgb(15 23 42)')
+    expect(theme.current.colors.primary['900']).toBe('16 61 59')
+    expect(theme.vars).toContain('--color-primary-900:rgb(16 61 59)')
   })
 
   it('normalizes a stored hex shade to an rgb triple', async () => {
@@ -281,7 +281,7 @@ describe('theme storage validation', () => {
     )
     const defaults = theme.data.themes.filter((t) => t.id === 0)
     expect(defaults).toHaveLength(1)
-    expect(defaults[0].name).toBe('Coves')
+    expect(defaults[0].name).toBe('Coastal')
     expect(theme.data.themes.filter((t) => t.id === -1)).toHaveLength(1)
   })
 
@@ -332,7 +332,9 @@ describe('theme.duplicateTheme', () => {
     expect(id).toBe(4)
     const copy = theme.data.themes.find((t) => t.id === 4)
     expect(copy?.name).toBe('Copy')
-    expect(copy?.colors).toEqual(covesColors())
+    expect(copy?.colors).toEqual(
+      theme.data.themes.find((item) => item.id === 0)?.colors,
+    )
     expect(theme.data.currentTheme).toBe(4)
   })
 
@@ -354,8 +356,8 @@ describe('theme.duplicateTheme', () => {
     if (!copy) throw new Error('copy missing')
     copy.colors.zinc['900'] = '1 2 3'
     const preset = theme.data.themes.find((t) => t.id === 0)
-    expect(preset?.colors).toEqual(covesColors())
-    expect(getDefaultColors()).toEqual(covesColors())
+    expect(preset?.colors).toEqual(getDefaultColors())
+    expect(getDefaultColors().zinc['950']).toBe('16 38 38')
   })
 })
 
@@ -367,7 +369,9 @@ describe('theme.resetCurrentColors', () => {
       storedThemes([{ id: 1, name: 'x', colors }], 1),
     )
     theme.resetCurrentColors()
-    expect(theme.current.colors).toEqual(covesColors())
+    expect(theme.current.colors).toEqual(
+      (await import('./presets')).getDefaultColors(),
+    )
   })
 
   it('does not share colour objects with the defaults after reset', async () => {
@@ -375,15 +379,18 @@ describe('theme.resetCurrentColors', () => {
       storedThemes([customTheme(1)], 1),
     )
     theme.resetCurrentColors()
+    const original = getDefaultColors().zinc['900']
     theme.current.colors.zinc['900'] = '1 2 3'
-    expect(getDefaultColors()).toEqual(covesColors())
+    expect(getDefaultColors().zinc['900']).toBe(original)
   })
 
   it('leaves a preset unchanged', async () => {
     const { theme } = await importThemeWith(null)
     theme.resetCurrentColors()
     expect(theme.current.id).toBe(0)
-    expect(theme.current.colors).toEqual(covesColors())
+    expect(theme.current.colors).toEqual(
+      (await import('./presets')).getDefaultColors(),
+    )
   })
 })
 
@@ -403,7 +410,7 @@ describe('theme.setColor', () => {
   it('does not edit a preset', async () => {
     const { theme } = await importThemeWith(null)
     theme.setColor('zinc', '900', '#ff0000')
-    expect(theme.current.colors.zinc['900']).toBe('34 34 39')
+    expect(theme.current.colors.zinc['900']).toBe('25 51 51')
   })
 })
 
@@ -433,7 +440,7 @@ describe('theme.importIntoCurrent', () => {
     )
     expect(result).toBe(null)
     expect(theme.current.colors.zinc['900']).toBe('255 0 0')
-    expect(theme.current.colors.primary['900']).toBe('15 23 42')
+    expect(theme.current.colors.primary['900']).toBe('16 61 59')
   })
 
   it('applies the name from the named format', async () => {
@@ -460,20 +467,26 @@ describe('theme.importIntoCurrent', () => {
     expect(
       theme.importIntoCurrent(JSON.stringify({ zinc: { '900': '#ff0000' } })),
     ).toBe('preset-not-editable')
-    expect(theme.current.colors).toEqual(covesColors())
+    expect(theme.current.colors).toEqual(
+      (await import('./presets')).getDefaultColors(),
+    )
   })
 })
 
-describe('default Coves palette without PUBLIC_THEME', () => {
+describe('default Coastal palette without PUBLIC_THEME', () => {
   it.each([
-    ['zinc', '950', '15 15 16'], // dark page base #0f0f10
-    ['zinc', '100', '255 248 240'], // dark ink #fff8f0
-    ['slate', '50', '253 252 250'], // light page base #fdfcfa
-    ['slate', '900', '26 26 28'], // light ink #1a1a1c
+    ['zinc', '950', '16 38 38'], // dark canvas #102626
+    ['zinc', '100', '245 236 214'], // dark ink #f5ecd6
+    ['slate', '50', '251 244 227'], // light canvas #fbf4e3
+    ['slate', '900', '16 61 59'], // light ink #103d3b
+    ['slate', '25', '255 252 244'], // light reading surface #fffcf4
+    ['zinc', '925', '25 51 51'], // dark reading surface #193333
+    ['primary', '900', '16 61 59'],
+    ['primary', '100', '156 217 204'],
   ])('%s-%s is %s', async (category, shade, expected) => {
     const { theme, getDefaultColors } = await importThemeWith(null, {})
     expect(theme.current.id).toBe(0)
-    expect(theme.current.name).toBe('Coves')
+    expect(theme.current.name).toBe('Coastal')
     expect(theme.current.colors[category]?.[shade]).toBe(expected)
     expect(getDefaultColors()[category]?.[shade]).toBe(expected)
   })
@@ -491,7 +504,8 @@ describe('preset list', () => {
       server: 'no PUBLIC_THEME',
       publicEnv: {} as Record<string, string>,
       presets: [
-        { id: 0, name: 'Coves' },
+        { id: 0, name: 'Coastal' },
+        { id: -11, name: 'Coves Classic' },
         { id: -10, name: 'Mono' },
         { id: -1, name: 'Classic' },
         { id: -2, name: 'AMOLED' },
@@ -504,6 +518,7 @@ describe('preset list', () => {
       publicEnv: { PUBLIC_THEME: JSON.stringify({ zinc: { '900': '1 2 3' } }) },
       presets: [
         { id: 0, name: 'Instance Default' },
+        { id: -11, name: 'Coves Classic' },
         { id: -10, name: 'Mono' },
         { id: -1, name: 'Classic' },
         { id: -2, name: 'AMOLED' },
@@ -540,6 +555,50 @@ describe('preset list', () => {
   })
 })
 
+describe('Coastal theme', () => {
+  it('keeps the previous Coves palette selectable as Coves Classic', async () => {
+    const { theme } = await importThemeWith(storedThemes([], -11))
+    expect(theme.current.name).toBe('Coves Classic')
+    expect(theme.current.colors).toEqual(covesColors())
+  })
+
+  it('offers Coastal with readable light and dark body and primary colours', async () => {
+    const { theme } = await importThemeWith(storedThemes([], 0))
+    expect(theme.current.name).toBe('Coastal')
+    const { themeContrastWarnings } = await import('./colors')
+    expect(themeContrastWarnings(theme.current.colors)).toEqual([])
+  })
+
+  it('keeps customized semantic colours when a Coastal copy is persisted and imported', async () => {
+    const { theme, store } = await importThemeWith(storedThemes([], 0))
+    expect(theme.current.name).toBe('Coastal')
+    const customId = theme.duplicateTheme(0, 'My coast')
+    theme.setColor('light', 'community', '#245f5a')
+    theme.setColor('dark', 'community', '#b0e4d8')
+    expect(theme.current.colors.light?.community).toBe('36 95 90')
+    expect(theme.current.colors.dark?.community).toBe('176 228 216')
+
+    const exported = JSON.stringify({
+      name: theme.current.name,
+      colors: theme.current.colors,
+    })
+    const { persistThemeData } = await import('./theme.svelte')
+    persistThemeData(theme.data)
+    const serialized = store.get('theme.data')
+    if (!serialized) throw new Error('theme.data was not persisted')
+    const reloaded = await importThemeWith(serialized)
+    expect(reloaded.theme.current.id).toBe(customId)
+    expect(reloaded.theme.current.colors.light?.community).toBe('36 95 90')
+    expect(reloaded.theme.current.colors.dark?.community).toBe('176 228 216')
+
+    reloaded.theme.duplicateTheme(0, 'Import target')
+    expect(reloaded.theme.importIntoCurrent(exported)).toBeNull()
+    expect(reloaded.theme.current.name).toBe('My coast')
+    expect(reloaded.theme.current.colors.light?.community).toBe('36 95 90')
+    expect(reloaded.theme.current.colors.dark?.community).toBe('176 228 216')
+  })
+})
+
 describe('PUBLIC_THEME instance default colours', () => {
   it('accepts the named export format and fills missing colours from Mono', async () => {
     const { getDefaultColors } = await importThemeWith(null, {
@@ -568,12 +627,15 @@ describe('PUBLIC_THEME instance default colours', () => {
   it.each([
     ['is not JSON', 'not json'],
     ['misspells colors', '{"colours":{"zinc":{"900":"#ff0000"}}}'],
-  ])('falls back to Coves when PUBLIC_THEME %s', async (_case, publicTheme) => {
-    const { getDefaultColors } = await importThemeWith(null, {
-      PUBLIC_THEME: publicTheme,
-    })
-    expect(getDefaultColors()).toEqual(covesColors())
-  })
+  ])(
+    'falls back to Coastal when PUBLIC_THEME %s',
+    async (_case, publicTheme) => {
+      const { getDefaultColors } = await importThemeWith(null, {
+        PUBLIC_THEME: publicTheme,
+      })
+      expect(getDefaultColors().zinc['950']).toBe('16 38 38')
+    },
+  )
 })
 
 describe('PUBLIC_COLORSCHEME instance default', () => {
@@ -639,6 +701,7 @@ describe('theme.replaceColors', () => {
     theme.replaceColors(colors)
 
     const expected = covesColors()
+    expected.primary['900'] = '16 61 59'
     expected.slate['500'] = '1 2 3'
     expect(theme.current.colors).toEqual(expected)
   })
@@ -650,6 +713,8 @@ describe('theme.replaceColors', () => {
 
     theme.replaceColors(colors)
 
-    expect(theme.current.colors).toEqual(covesColors())
+    expect(theme.current.colors).toEqual(
+      (await import('./presets')).getDefaultColors(),
+    )
   })
 })

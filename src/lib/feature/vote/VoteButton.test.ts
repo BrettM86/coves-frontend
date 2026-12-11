@@ -106,6 +106,45 @@ const visibleExactText = (root: Element, text: string): Text[] => {
 }
 
 describe('VoteButton', () => {
+  it('uses the theme count colour separately from the selected heart colour', async () => {
+    client = (await import('svelte')) as unknown as SvelteClient
+    const { default: VoteButton } = await import('./VoteButton.svelte')
+    target = document.createElement('div')
+    document.body.appendChild(target)
+    mounted = client.mount(VoteButton, {
+      target,
+      intro: false,
+      props: {
+        uri: 'at://did:plc:a/social.coves.post/1' as AtUri,
+        cid: 'bafybeigdyrzt5' as CID,
+        stats: {
+          upvotes: 7,
+          downvotes: 0,
+          score: 7,
+          commentCount: 0,
+        } satisfies PostStats,
+        viewer: { saved: false, vote: 'up' } satisfies PostViewerState,
+        emptyStats: {
+          upvotes: 0,
+          downvotes: 0,
+          score: 0,
+          commentCount: 0,
+        } satisfies PostStats,
+        emptyViewer: { saved: false } satisfies PostViewerState,
+      },
+    })
+    client.flushSync()
+
+    const upvote = target.querySelector('button[aria-pressed="true"]')
+    expect(upvote).not.toBeNull()
+    expect(upvote?.classList.contains('text-vote-count')).toBe(true)
+    const heart = upvote?.querySelector<HTMLElement>('.animated-heart')
+    expect(heart?.style.getPropertyValue('--heart-color').trim()).toBe(
+      'var(--color-liked)',
+    )
+    expect(upvote?.textContent).toContain('7')
+  })
+
   it('renders ordered upvote, net score, and optimistic pending downvote controls', async () => {
     api.createVote.mockImplementation(() => new Promise(() => {}))
     api.deleteVote.mockResolvedValue(undefined)
@@ -274,7 +313,7 @@ describe('VoteButton', () => {
     expect(downvote.getAttribute('aria-pressed')).toBe('true')
     expect(downvote.querySelector('svg.lucide-thumbs-down')).not.toBeNull()
     expect([...downvote.classList]).toEqual(
-      expect.arrayContaining(['text-[#0F766E]', 'dark:text-[#63B5B1]']),
+      expect.arrayContaining(['text-community']),
     )
 
     const scores = visibleExactText(voteGroup, '-2')

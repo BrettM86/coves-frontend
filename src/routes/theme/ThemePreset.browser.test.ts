@@ -48,6 +48,25 @@ async function mountCard(id: number) {
 
 const mountModalHost = () => harness.mountModalHost()
 
+describe('Coastal default preview', () => {
+  it.each([
+    { scheme: 'light' as const, background: '251 244 227', text: '16 61 59' },
+    { scheme: 'dark' as const, background: '16 38 38', text: '245 236 214' },
+  ])(
+    'previews Coastal in its $scheme palette',
+    async ({ scheme, background, text }) => {
+      harness.themeState.colorScheme = scheme
+      harness.client.flushSync()
+      await mountCard(0)
+      const preview = harness.target.querySelector<HTMLElement>(
+        '[data-testid="theme-preview"]',
+      )
+      expect(inlineRgb(preview, 'background-color')).toBe(background)
+      expect(inlineRgb(preview, 'color')).toBe(text)
+    },
+  )
+})
+
 function buttonNamed(
   name: string,
   scope: ParentNode = harness.target,

@@ -133,7 +133,7 @@ describe('GET /theme grain marker', () => {
   // global-setup runs the main server with PUBLIC_THEME removed and a second
   // one with a valid PUBLIC_THEME, so the host env can't decide either case.
   it.each([
-    { server: 'no PUBLIC_THEME', origin: baseUrl, grain: true },
+    { server: 'no PUBLIC_THEME', origin: baseUrl, grain: false },
     {
       server: 'a valid PUBLIC_THEME',
       origin: instanceThemeBaseUrl,

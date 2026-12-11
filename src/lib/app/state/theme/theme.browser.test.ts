@@ -161,9 +161,8 @@ describe('theme reactive persistence', () => {
 })
 
 /**
- * Grain is on only for the built-in Coves default (theme id 0 with no
- * PUBLIC_THEME). The server stamps data-grain on <html>; the theme state keeps
- * it in step with the selected theme.
+ * Grain is on only for Coves Classic (id -11). The theme state keeps it
+ * in step with the selected theme.
  */
 describe('theme grain marker on <html>', () => {
   const hasGrain = () => document.documentElement.hasAttribute('data-grain')
@@ -180,8 +179,9 @@ describe('theme grain marker on <html>', () => {
     { selected: -1, name: 'Classic', grain: false },
     { selected: -2, name: 'AMOLED', grain: false },
     { selected: -10, name: 'Mono', grain: false },
-    { selected: 0, name: 'Coves', grain: true },
-    { selected: -99, name: 'a preset id that does not exist', grain: true },
+    { selected: 0, name: 'Coastal', grain: false },
+    { selected: -11, name: 'Coves Classic', grain: true },
+    { selected: -99, name: 'a preset id that does not exist', grain: false },
   ])(
     'selecting $name (id $selected) leaves grain $grain',
     async ({ selected, grain }) => {
@@ -204,40 +204,40 @@ describe('theme grain marker on <html>', () => {
 
   // These start without the marker so they fail unless the state adds it back,
   // not just leaves the server's marker alone.
-  it('restores grain when switching back to Coves', async () => {
+  it('restores grain when switching back to Coves Classic', async () => {
     document.documentElement.removeAttribute('data-grain')
     const { theme, flushSync } = await importTheme()
     theme.data.currentTheme = -1
     await flushSync()
 
-    theme.data.currentTheme = 0
+    theme.data.currentTheme = -11
     await flushSync()
 
     expect(hasGrain()).toBe(true)
   })
 
-  it('restores grain when switching from a custom theme back to Coves', async () => {
+  it('restores grain when switching from a custom theme back to Coves Classic', async () => {
     // theme-boot.js already removed it for the stored custom selection.
     document.documentElement.removeAttribute('data-grain')
     seedCustomTheme()
     const { theme, flushSync } = await importTheme()
     await flushSync()
 
-    theme.data.currentTheme = 0
+    theme.data.currentTheme = -11
     await flushSync()
 
     expect(hasGrain()).toBe(true)
   })
 
-  it('sets grain when the selected custom id no longer exists and Coves shows', async () => {
+  it('leaves grain off when a missing custom id falls back to Coastal', async () => {
     document.documentElement.removeAttribute('data-grain')
     const { theme, flushSync } = await importTheme()
 
     theme.data.currentTheme = 99
     await flushSync()
 
-    expect(theme.current.name).toBe('Coves')
-    expect(hasGrain()).toBe(true)
+    expect(theme.current.name).toBe('Coastal')
+    expect(hasGrain()).toBe(false)
   })
 
   it.each([
@@ -287,10 +287,10 @@ describe('theme cross-tab sync', () => {
     const incoming = theme.data.themes.find((t) => t.id === 2)
     expect(incoming?.name).toBe('Other tab')
     expect(incoming?.colors.zinc['900']).toBe('255 0 0')
-    expect(incoming?.colors.primary['900']).toBe('15 23 42')
+    expect(incoming?.colors.primary['900']).toBe('16 61 59')
     expect(theme.data.themes.some((t) => t.id === 1)).toBe(false)
     const defaultPreset = theme.data.themes.find((t) => t.id === 0)
-    expect(defaultPreset?.name).toBe('Coves')
+    expect(defaultPreset?.name).toBe('Coastal')
   })
 
   it('follows a colour scheme changed in another tab', async () => {

@@ -296,7 +296,9 @@ describe('UpvoteRow heart', () => {
     expect(heart.closest('[data-part="title"]')).not.toBeNull()
 
     expect(heart.querySelector('path[d^="M12.489,21.372"]')).not.toBeNull()
-    expect(heart.style.getPropertyValue('--heart-color').trim()).toBe('#FF0033')
+    expect(heart.style.getPropertyValue('--heart-color').trim()).toBe(
+      'var(--color-liked)',
+    )
     expect(target.querySelector('.animating')).toBeNull()
     expect(target.querySelector('.circle-burst')).toBeNull()
     expect(target.querySelector('.particle')).toBeNull()

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   normalizeColor,
+  normalizeThemeColors,
   parseThemeImport,
   themeContrastWarnings,
 } from './colors'
@@ -38,6 +39,41 @@ const importedColors = {
   primary: { '100': '13 14 15', '900': '16 17 18' },
   other: { black: '19 20 21', white: '22 23 24' },
 }
+
+describe('optional semantic theme colours', () => {
+  it('normalizes supported roles and drops invalid roles and unknown keys', () => {
+    const colors = normalizeThemeColors(
+      {
+        light: {
+          community: '#1d6f6a',
+          inputborder: '#7b8470',
+          arbitrary: '#fff',
+        },
+        dark: { community: '#9cd9cc', heart: 'not a colour' },
+      },
+      importDefaults,
+    )
+
+    expect(colors.light).toEqual({
+      community: '29 111 106',
+      inputborder: '123 132 112',
+    })
+    expect(colors.dark).toEqual({ community: '156 217 204' })
+  })
+
+  it('accepts an import consisting of supported semantic colours', () => {
+    const result = parseThemeImport(
+      '{"name":"Sea glass","colors":{"dark":{"community":"#9cd9cc"}}}',
+      importDefaults,
+    )
+
+    expect(result.ok).toBe(true)
+    if (!result.ok)
+      throw new Error(`expected semantic import, got ${result.error}`)
+    expect(result.name).toBe('Sea glass')
+    expect(result.colors.dark).toEqual({ community: '156 217 204' })
+  })
+})
 
 describe('parseThemeImport', () => {
   it('rejects text that is not JSON', () => {

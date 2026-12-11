@@ -1,21 +1,16 @@
 import { browser } from '$app/environment'
 import { env } from '$env/dynamic/public'
-import {
-  defaultThemeIsCoves,
-  getDefaultColors,
-  getDefaultTheme,
-  presets,
-} from './presets'
+import { getDefaultColors, getDefaultTheme, presets } from './presets'
 import { log } from '$lib/app/util/log'
 import {
+  calculateVars,
   normalizeColor,
   normalizeThemeColors,
   parseThemeImport,
   type ThemeImportError,
 } from './colors'
-import { deriveAccentGradient } from './tint'
 
-export { rgbToHex } from './colors'
+export { rgbToHex, calculateVars } from './colors'
 
 type ColorScheme = 'system' | 'light' | 'dark'
 
@@ -325,33 +320,14 @@ $effect.root(() => {
     }
   })
   $effect(() => {
-    // The page grain belongs to the built-in Coves default only, keyed on the
-    // theme that shows: a selected id that no longer exists falls back to it.
+    // Grain belongs to the original Coves palette, now an explicit preset.
     if (browser)
       document.documentElement.toggleAttribute(
         'data-grain',
-        defaultThemeIsCoves && theme.current.id === 0,
+        theme.current.id === -11,
       )
   })
 })
-
-export function calculateVars(theme: Theme) {
-  let cssVariables = ''
-
-  for (const [scheme, colors] of Object.entries(theme.colors)) {
-    for (const [key, value] of Object.entries(colors)) {
-      cssVariables += `--color-${scheme}-${key}:rgb(${value}); `
-    }
-  }
-
-  // The accent button gradient's other end follows the accent; app.css keeps
-  // the Kelp values as a fallback for before these vars apply.
-  const gradient = deriveAccentGradient(theme.colors)
-  cssVariables += `--color-primary-800:rgb(${gradient['800']}); `
-  cssVariables += `--color-primary-200:rgb(${gradient['200']}); `
-
-  return cssVariables.trim()
-}
 
 export const inDarkColorScheme = (): boolean => {
   if (browser) {

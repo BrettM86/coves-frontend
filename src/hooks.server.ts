@@ -15,7 +15,8 @@ import { XrpcError } from '$lib/api/coves/xrpc'
 import { isBackendUnavailable } from '$lib/app/util/error'
 import { defaultFont, fontClass } from '$lib/app/util/font'
 import { installRequestEventAccessor } from '$lib/app/util/request-event'
-import { defaultThemeIsCoves } from '$lib/app/state/theme/presets'
+import { getDefaultTheme } from '$lib/app/state/theme/presets'
+import { calculateVars } from '$lib/app/state/theme/colors'
 import themeBoot from '$lib/app/state/theme/theme-boot.js?raw'
 // The mascot shown behind the app while it boots. The favicon itself is the
 // same artwork, served from static/ at stable URLs (see app.html).
@@ -504,7 +505,7 @@ export const handle: Handle = async ({ event, resolve }) => {
                 colorSchemeClass(event.cookies.get('colorScheme')),
               )
               .replace('%coves.defaultcolorscheme%', defaultColorScheme())
-              .replace('%coves.grain%', defaultThemeIsCoves ? 'data-grain' : '')
+              .replace('%coves.themevars%', calculateVars(getDefaultTheme()))
               .replace(
                 '%coves.font%',
                 fontClass(defaultFont(publicEnv.PUBLIC_FONT)),

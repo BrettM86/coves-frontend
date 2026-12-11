@@ -31,9 +31,7 @@
 </script>
 
 <script lang="ts">
-  const borderClass = `
-	border border-slate-200 dark:border-zinc-800
-	`
+  const borderClass = 'border border-input-border'
 
   let {
     label = undefined,

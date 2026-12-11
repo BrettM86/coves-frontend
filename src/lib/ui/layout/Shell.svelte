@@ -148,14 +148,14 @@
         width: 100%;
         grid-area: main;
         background-color: var(--color-slate-25);
-        border-left: 1px solid var(--color-slate-100);
-        border-right: 1px solid var(--color-slate-100);
+        border-left: 1px solid var(--color-card-border);
+        border-right: 1px solid var(--color-card-border);
         padding-bottom: calc(var(--spacing) * 22);
 
         @variant dark {
           background-color: var(--color-zinc-925);
-          border-left: 1px solid var(--color-zinc-900);
-          border-right: 1px solid var(--color-zinc-900);
+          border-left: 1px solid var(--color-card-border);
+          border-right: 1px solid var(--color-card-border);
         }
 
         @variant md {

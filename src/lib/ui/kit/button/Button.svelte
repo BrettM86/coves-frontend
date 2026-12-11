@@ -208,19 +208,25 @@
 
     .btn-primary {
       border: 1px solid transparent;
-      background: radial-gradient(
-        circle at 20% 0%,
-        var(--color-primary-800),
-        var(--color-primary-900)
+      background: var(
+        --color-button,
+        radial-gradient(
+          circle at 20% 0%,
+          var(--color-primary-800),
+          var(--color-primary-900)
+        )
       );
       background-size: 110% 110% !important;
       color: var(--color-slate-50);
 
       @variant dark {
-        background: radial-gradient(
-          circle at center right,
-          var(--color-primary-200),
-          var(--color-primary-100)
+        background: var(
+          --color-button,
+          radial-gradient(
+            circle at center right,
+            var(--color-primary-200),
+            var(--color-primary-100)
+          )
         );
         color: var(--color-zinc-900);
       }

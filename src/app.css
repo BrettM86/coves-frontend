@@ -7,6 +7,7 @@
   --font-system: system-ui;
   --font-inter: Inter, system-ui, sans-serif;
   --font-display: Inter, system-ui, sans-serif;
+  --font-brand: Shrikhand, Georgia, serif;
   --font-mono: monospace;
 
   --animate-pop-in: pop-in 0.8s cubic-bezier(0.075, 0.82, 0.165, 1) forwards;
@@ -14,18 +15,23 @@
   --ease-cubic: cubic-bezier(0.075, 0.82, 0.165, 1);
   --spacing-22: 88px;
 
-  --color-slate-25: rgb(252 253 254);
-  --color-zinc-925: rgb(28 28 32);
+  --color-slate-25: rgb(255 252 244);
+  --color-zinc-925: rgb(25 51 51);
 
-  /* Coves' page and ink, so a first visit paints Coves before any theme
-     variables reach <html>; a selected theme's inline variables override. */
-  --color-slate-50: rgb(253 252 250);
-  --color-slate-900: rgb(26 26 28);
-  --color-zinc-100: rgb(255 248 240);
-  --color-zinc-950: rgb(15 15 16);
+  /* Coastal page and ink, also used before theme variables reach <html>. */
+  --color-slate-50: rgb(251 244 227);
+  --color-slate-900: rgb(16 61 59);
+  --color-zinc-100: rgb(245 236 214);
+  --color-zinc-950: rgb(16 38 38);
 
-  /* The Coves logo's coral, for brand accents. */
-  --color-brand: #f3876a;
+  /* Named roles can be customized independently of the neutral ramps. */
+  --color-brand: var(--color-light-brand, #f3876a);
+  --color-liked: var(--color-light-heart, #ff0033);
+  --color-vote-count: var(--color-light-count, #ff0033);
+  --color-input-border: var(--color-light-inputborder, var(--color-slate-200));
+  --color-nav-selected: var(--color-light-nav);
+  --color-link: var(--color-light-link, var(--color-blue-600));
+  --color-button: var(--color-light-button);
 
   --color-bluesky-surface: #151d28;
   --color-bluesky-surface-hover: #1c2939;
@@ -39,13 +45,13 @@
      surface fills the body bubble and the link card. Meta, muted, hover and
      the image edge follow the theme's slate shades, so custom themes drive
      them. */
-  --color-community: #4a9994;
-  --color-inset-surface: rgb(241 245 249);
-  --color-inset-border: rgb(226 232 240);
+  --color-community: var(--color-light-community, #4a9994);
+  --color-inset-surface: var(--color-light-inset, rgb(241 245 249));
+  --color-inset-border: var(--color-light-border, rgb(226 232 240));
   --color-inset-hover: color-mix(in srgb, var(--color-inset-surface), black 3%);
-  --color-card-border: rgb(231 229 228);
-  --color-meta: var(--color-slate-500);
-  --color-muted: var(--color-slate-600);
+  --color-card-border: var(--color-light-border, rgb(231 229 228));
+  --color-meta: var(--color-light-meta, var(--color-slate-500));
+  --color-muted: var(--color-light-muted, var(--color-slate-600));
   --color-image-edge: color-mix(
     in srgb,
     var(--color-slate-900) 6%,
@@ -118,15 +124,22 @@
   font-display: swap;
 }
 
+@font-face {
+  font-family: 'Shrikhand';
+  src: url('./lib/assets/fonts/Shrikhand-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
 body {
   @apply bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 accent-slate-950 dark:accent-zinc-50;
 }
 
-/* The Coves default's page surface: a pre-rendered noise tile over the page
+/* Coves Classic's page surface: a pre-rendered noise tile over the page
    colour. On the body it is fixed, so the side panels stay still; the feed
-   column (Shell.svelte) paints its own copy, which scrolls. hooks.server.ts
-   and theme-boot.js keep data-grain on <html> only while Coves is the
-   selected theme. Opaque bands that sit on the page (.page-band: the page
+   column (Shell.svelte) paints its own copy, which scrolls. The theme state
+   and pre-paint script keep data-grain on <html> only for Coves Classic.
+   Opaque bands that sit on the page (.page-band: the page
    header, the navbar) paint the same surface so they carry no seam against
    it. */
 html[data-grain] {
@@ -162,13 +175,20 @@ html[data-grain] body {
 
 .dark {
   color-scheme: dark;
-  --color-community: #63b5b1;
-  --color-inset-surface: #1a1f26;
-  --color-inset-border: #2a2f36;
+  --color-brand: var(--color-dark-brand, #f3876a);
+  --color-liked: var(--color-dark-heart, #ff0033);
+  --color-vote-count: var(--color-dark-count, #ff0033);
+  --color-input-border: var(--color-dark-inputborder, var(--color-zinc-800));
+  --color-nav-selected: var(--color-dark-nav);
+  --color-link: var(--color-dark-link, var(--color-blue-400));
+  --color-button: var(--color-dark-button);
+  --color-community: var(--color-dark-community, #63b5b1);
+  --color-inset-surface: var(--color-dark-inset, #1a1f26);
+  --color-inset-border: var(--color-dark-border, #2a2f36);
   --color-inset-hover: color-mix(in srgb, var(--color-inset-surface), white 4%);
-  --color-card-border: #2d2a28;
-  --color-meta: var(--color-zinc-400);
-  --color-muted: var(--color-zinc-300);
+  --color-card-border: var(--color-dark-border, #2d2a28);
+  --color-meta: var(--color-dark-meta, var(--color-zinc-400));
+  --color-muted: var(--color-dark-muted, var(--color-zinc-300));
   --color-image-edge: color-mix(in srgb, var(--color-zinc-50) 6%, transparent);
 }
 

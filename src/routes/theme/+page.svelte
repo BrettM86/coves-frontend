@@ -430,7 +430,7 @@
     <div class="@container mt-4">
       <div class="grid grid-cols-1 @xl:grid-cols-2 gap-4">
         <!-- Primary is edited in the Accent section above. -->
-        {#each Object.entries(defaultColors).filter(([category]) => category !== 'primary') as [category, shades] (category)}
+        {#each Object.entries(themeData.current.colors).filter(([category]) => category !== 'primary') as [category, shades] (category)}
           <Material rounding="2xl" color="uniform" class="flex flex-col gap-2">
             <Header size="sm">
               {categoryName(category)}

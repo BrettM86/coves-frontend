@@ -292,13 +292,13 @@
         <span
           class={[
             'flex flex-row gap-1 items-center',
-            creatorIsOp && 'text-blue-600 dark:text-blue-400 font-bold',
+            creatorIsOp && 'text-community font-bold',
           ]}
         >
           <UserLink avatarSize={20} avatar user={node.comment.author} />
         </span>
         {#if creatorIsOp}
-          <Icon size="16" src={Mic} class="text-blue-500 dark:text-blue-400" />
+          <Icon size="16" src={Mic} class="text-community" />
         {/if}
       {/if}
       <RelativeDate

@@ -151,6 +151,10 @@
         color: var(--color-primary-100);
       }
 
+      @variant md {
+        background-color: var(--color-nav-selected);
+      }
+
       @variant max-md {
         .prefix {
           background-color: var(--color-slate-200);

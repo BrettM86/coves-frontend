@@ -123,7 +123,7 @@
       variant === 'post'
         ? 'gap-1 rounded-xl px-2 py-1.5'
         : 'gap-0.5 rounded-lg px-1.5 py-1',
-      upvoted ? 'text-[#FF0033]' : 'btn-tertiary',
+      upvoted ? 'text-vote-count' : 'btn-tertiary',
     ]}
     aria-pressed={upvoted}
   >
@@ -155,7 +155,7 @@
       'flex items-center justify-center transition-colors cursor-pointer disabled:cursor-default',
       variant === 'post' ? 'rounded-xl px-2 py-1.5' : 'rounded-lg px-1.5 py-1',
       downvoted
-        ? 'text-[#0F766E] dark:text-[#63B5B1]'
+        ? 'text-community'
         : 'btn-tertiary text-slate-500 dark:text-zinc-400',
     ]}
     aria-pressed={downvoted}

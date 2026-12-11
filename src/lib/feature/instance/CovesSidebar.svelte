@@ -58,7 +58,9 @@
   <div class="flex flex-col items-center gap-3 pt-2">
     <LilDude width={80} />
     <div class="text-center">
-      <h2 class="text-lg font-semibold text-slate-900 dark:text-zinc-100">
+      <h2
+        class="text-lg font-brand font-normal text-primary-900 dark:text-primary-100"
+      >
         Coves
       </h2>
       <p class="text-xs text-slate-500 dark:text-zinc-500">

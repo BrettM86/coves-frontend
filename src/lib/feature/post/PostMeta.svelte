@@ -331,7 +331,7 @@
         style="grid-area: community;"
         class="shrink no-list-margin justify-self-start gap-1!"
       >
-        <span class="font-medium truncate shrink min-w-0">
+        <span class="font-medium text-community truncate shrink min-w-0">
           {communityMention(community)}
         </span>
         <CommunitySoftwareLogo software={community.originSoftware} />

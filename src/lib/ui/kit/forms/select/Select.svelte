@@ -48,7 +48,6 @@
   const options: SelectOption[] = $state([])
   const context = setContext<SelectContext>(SELECT_CONTEXT, { options })
 
-
   let {
     value = $bindable(undefined),
     placeholder = undefined,
@@ -90,8 +89,9 @@
           bind:offsetWidth={labelWidth}
           aria-hidden="true"
           class="invisible absolute whitespace-pre leading-normal"
-          >{selectedLabel}</span
         >
+          {selectedLabel}
+        </span>
       {/if}
       <select
         {@attach attachment}
@@ -102,7 +102,7 @@
           : undefined}
         class={[
           buttonSize[size],
-          'btn btn-secondary select rounded-xl appearance-none pr-6! w-full shadow-xs',
+          'btn btn-secondary select rounded-xl appearance-none pr-6! w-full shadow-xs border-input-border!',
           // match Button: body text color (Label paints zinc-200 on us otherwise)
           // and an explicit line-height (Firefox resets it on <select>)
           'text-slate-900 dark:text-zinc-100 leading-normal',

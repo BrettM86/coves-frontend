@@ -43,11 +43,73 @@ const MONO_COLORS = {
   },
 }
 
-/** Mono with the Coves page and ink: the default theme without PUBLIC_THEME. */
+/** The original Coves page and ink, retained as Coves Classic. */
 const COVES_COLORS = {
   ...MONO_COLORS,
   slate: { ...MONO_COLORS.slate, 50: '253 252 250', 900: '26 26 28' },
   zinc: { ...MONO_COLORS.zinc, '100': '255 248 240', '950': '15 15 16' },
+}
+
+/** Coastal Paper and Coastal Night share one preset and the appearance switch. */
+const COASTAL_COLORS: ThemeColors = {
+  slate: {
+    25: '255 252 244',
+    50: '251 244 227',
+    100: '241 232 210',
+    200: '228 222 201',
+    300: '193 196 174',
+    400: '123 132 112',
+    500: '93 116 109',
+    600: '69 96 90',
+    700: '49 83 77',
+    800: '24 71 68',
+    900: '16 61 59',
+    950: '11 38 38',
+  },
+  zinc: {
+    50: '255 252 244',
+    100: '245 236 214',
+    200: '213 225 212',
+    300: '179 202 193',
+    400: '142 170 160',
+    500: '127 158 149',
+    600: '103 134 124',
+    700: '84 114 107',
+    800: '51 85 80',
+    900: '25 51 51',
+    925: '25 51 51',
+    950: '16 38 38',
+  },
+  primary: { 100: '156 217 204', 900: '16 61 59' },
+  other: { black: '0 0 0', white: '255 252 244' },
+  light: {
+    community: '29 111 106',
+    inset: '255 252 244',
+    border: '228 222 201',
+    meta: '93 116 109',
+    muted: '69 96 90',
+    brand: '212 71 24',
+    heart: '229 53 43',
+    count: '16 61 59',
+    inputborder: '123 132 112',
+    nav: '244 231 207',
+    link: '29 111 106',
+    button: '16 61 59',
+  },
+  dark: {
+    community: '156 217 204',
+    inset: '25 51 51',
+    border: '35 64 63',
+    meta: '127 158 149',
+    muted: '179 202 193',
+    brand: '240 106 53',
+    heart: '255 77 66',
+    count: '245 236 214',
+    inputborder: '119 150 139',
+    nav: '28 58 57',
+    link: '156 217 204',
+    button: '156 217 204',
+  },
 }
 
 /** A fresh deep copy, so callers never mutate the palette constants. */
@@ -58,7 +120,7 @@ function copyColors(colors: ThemeColors): ThemeColors {
 /**
  * PUBLIC_THEME takes either format the theme page exports or imports — the
  * named `{ name, colors }` export or the legacy colours-only object — filled
- * in from Mono. Parsed once at import; an invalid value falls back to Coves
+ * in from Mono. Parsed once at import; an invalid value falls back to Coastal
  * rather than throwing, since this runs at module init.
  */
 function parseInstanceColors(text: string | undefined): ThemeColors | null {
@@ -66,7 +128,7 @@ function parseInstanceColors(text: string | undefined): ThemeColors | null {
   const result = parseThemeImport(text, copyColors(MONO_COLORS))
   if (result.ok) return result.colors
   log.warn(
-    '[theme] ignoring invalid PUBLIC_THEME, using the Coves default',
+    '[theme] ignoring invalid PUBLIC_THEME, using the Coastal default',
     undefined,
     { error: result.error },
   )
@@ -75,27 +137,22 @@ function parseInstanceColors(text: string | undefined): ThemeColors | null {
 
 const instanceColors = parseInstanceColors(env.PUBLIC_THEME)
 
-/**
- * Whether the default theme (id 0) is Coves, the one theme that draws the
- * page grain. hooks.server.ts stamps data-grain on <html> from this.
- */
-export const defaultThemeIsCoves = instanceColors === null
-
 /** A fresh copy on every call: themes built from it must not share objects. */
 export function getDefaultColors(): ThemeColors {
-  return copyColors(instanceColors ?? COVES_COLORS)
+  return copyColors(instanceColors ?? COASTAL_COLORS)
 }
 
 export function getDefaultTheme(): Theme {
   return {
     id: 0,
     colors: getDefaultColors(),
-    name: instanceColors ? 'Instance Default' : 'Coves',
+    name: instanceColors ? 'Instance Default' : 'Coastal',
   }
 }
 
 export const presets: Theme[] = [
   getDefaultTheme(),
+  { colors: copyColors(COVES_COLORS), id: -11, name: 'Coves Classic' },
   { colors: copyColors(MONO_COLORS), id: -10, name: 'Mono' },
   {
     colors: {

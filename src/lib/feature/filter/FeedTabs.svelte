@@ -40,8 +40,7 @@
     {$t('filter.feed.discover')}
     <span
       class="absolute bottom-0 left-0 right-4 h-[3px] rounded-full transition-colors duration-150"
-      class:bg-slate-900={selected === 'discover'}
-      class:dark:bg-white={selected === 'discover'}
+      class:bg-brand={selected === 'discover'}
       class:bg-transparent={selected !== 'discover'}
     ></span>
   </button>
@@ -62,8 +61,7 @@
       {$t('filter.feed.forYou')}
       <span
         class="absolute bottom-0 left-4 right-4 h-[3px] rounded-full transition-colors duration-150"
-        class:bg-slate-900={selected === 'timeline'}
-        class:dark:bg-white={selected === 'timeline'}
+        class:bg-brand={selected === 'timeline'}
         class:bg-transparent={selected !== 'timeline'}
       ></span>
     </button>

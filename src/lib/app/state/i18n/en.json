@@ -761,7 +761,9 @@
             "category": {
                 "slate": "Light mode",
                 "zinc": "Dark mode",
-                "other": "Black and white"
+                "other": "Black and white",
+                "light": "Light mode accents",
+                "dark": "Dark mode accents"
             },
             "role": {
                 "slate": {
@@ -795,6 +797,34 @@
                 "other": {
                     "black": "Pure black",
                     "white": "Pure white"
+                },
+                "light": {
+                    "community": "Community names",
+                    "inset": "Inset surfaces",
+                    "border": "Feed dividers",
+                    "meta": "Metadata",
+                    "muted": "Secondary copy",
+                    "brand": "Brand accent",
+                    "heart": "Liked hearts",
+                    "count": "Selected vote count",
+                    "inputborder": "Input borders",
+                    "nav": "Selected navigation",
+                    "link": "Text links",
+                    "button": "Primary buttons"
+                },
+                "dark": {
+                    "community": "Community names",
+                    "inset": "Inset surfaces",
+                    "border": "Feed dividers",
+                    "meta": "Metadata",
+                    "muted": "Secondary copy",
+                    "brand": "Brand accent",
+                    "heart": "Liked hearts",
+                    "count": "Selected vote count",
+                    "inputborder": "Input borders",
+                    "nav": "Selected navigation",
+                    "link": "Text links",
+                    "button": "Primary buttons"
                 }
             }
         },

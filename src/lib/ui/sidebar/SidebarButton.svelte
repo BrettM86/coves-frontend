@@ -43,7 +43,7 @@
   class={[
     'hover:text-slate-900 hover:dark:text-zinc-50',
     selected
-      ? 'text-primary-900 dark:text-primary-100 cursor-default!'
+      ? 'text-primary-900 dark:text-primary-100 bg-nav-selected! cursor-default!'
       : 'text-slate-600 dark:text-zinc-400',
     clazz,
   ]}

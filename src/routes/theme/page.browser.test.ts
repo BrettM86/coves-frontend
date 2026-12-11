@@ -84,8 +84,7 @@ function openImportDialog(): HTMLElement {
 }
 
 /** Mounts the page on custom theme 1 with a red primary-900. */
-async function mountRedAccentTheme() {
-  const colors = covesColors()
+async function mountRedAccentTheme(colors: ThemeColors = covesColors()) {
   colors.primary['900'] = '220 38 38'
   harness.themeState.data.themes = [
     ...harness.themeState.data.themes.filter((theme) => theme.id !== 1),
@@ -394,7 +393,8 @@ describe('theme page', () => {
 
     click(buttonNamed('routes.theme.tint.reset', section))
 
-    const defaults = covesColors()
+    const { getDefaultColors } = await import('$lib/app/state/theme/presets')
+    const defaults = getDefaultColors()
     expect(harness.themeState.current.colors.slate).toEqual(defaults.slate)
     expect(harness.themeState.current.colors.zinc).toEqual(defaults.zinc)
     expect(harness.themeState.current.colors.primary).toEqual({
@@ -409,7 +409,13 @@ describe('theme page', () => {
   })
 
   it('Reset is disabled while the neutrals are the defaults and enabled after a tint', async () => {
-    await mountRedAccentTheme()
+    const { getDefaultColors } = await import('$lib/app/state/theme/presets')
+    const defaults = getDefaultColors()
+    await mountRedAccentTheme({
+      ...covesColors(),
+      slate: defaults.slate,
+      zinc: defaults.zinc,
+    })
     const section = accentSection()
 
     expect(buttonNamed('routes.theme.tint.reset', section).disabled).toBe(true)

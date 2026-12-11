@@ -222,6 +222,19 @@ describe('themeContrastWarnings', () => {
     expect(themeContrastWarnings(kelpColors())).toEqual([])
   })
 
+  it.each([
+    { scheme: 'light', button: '248 250 252', warning: 'light-primary-button' },
+    { scheme: 'dark', button: '34 34 39', warning: 'dark-primary-button' },
+  ])(
+    'checks the actual flat $scheme button background',
+    ({ scheme, button, warning }) => {
+      const colors = kelpColors()
+      colors[scheme] = { button }
+
+      expect(themeContrastWarnings(colors)).toEqual([{ id: warning, ratio: 1 }])
+    },
+  )
+
   // Rows whose failing colour appears only in the intended pair.
   it.each<[string, ColorChange[]]>([
     ['light-body', [['slate', '900', '248 250 252']]],

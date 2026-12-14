@@ -19,9 +19,11 @@ services:
       context: .
       dockerfile: Dockerfile
       target: node
-    # VERSION defaults to the git short SHA in scripts/deploy.sh so the image
-    # tag on the box says exactly which commit is running.
-    image: coves/frontend:${VERSION:-latest}
+    # VERSION is the commit the image was built from. scripts/deploy.sh records
+    # it in .env (next to this file) on every deploy, so any Compose command
+    # resolves to the deployed image. There is no default on purpose: a floating
+    # fallback tag would let a bare `up` start a months-old image.
+    image: coves/frontend:${VERSION:?VERSION is not set. It must name the deployed frontend image tag - run scripts/deploy.sh}
     # Caddy (in the backend stack) proxies to this exact name. A bare
     # `frontend` service alias is not unique across compose projects sharing
     # the network; the container name is.

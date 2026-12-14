@@ -61,8 +61,12 @@ if [ "$PULL_GIT" = true ]; then
 fi
 
 # Tag the image with the commit being deployed so `docker image ls` on the box
-# says exactly what is running (compose defaults to :latest).
-export VERSION="${VERSION:-$(git -C "$PROJECT_DIR" rev-parse --short HEAD 2>/dev/null || echo latest)}"
+# says exactly what is running. The compose file has no default tag. Always
+# this checkout's commit: a VERSION inherited from the shell is ignored, because
+# the tag is recorded in .env and must not name another repository's commit.
+VERSION="$(git -C "$PROJECT_DIR" rev-parse --short HEAD)" || error "Cannot read the git commit to tag the image with"
+export VERSION
+previous_image="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || echo none)"
 log "Frontend image tag: coves/frontend:$VERSION"
 
 # ── Build + recreate ────────────────────────────────────────────────────────
@@ -75,6 +79,18 @@ log "Recreating $SERVICE..."
 # the named container.
 docker compose -f "$COMPOSE_FILE" up -d --no-deps "$SERVICE"
 
+# Record the deployed tag where Compose looks for it (.env beside the compose
+# file; it holds nothing else, the app's settings are in .env.prod), so a later
+# bare `docker compose up` resolves to this image. Written only after `up`
+# succeeded, so a failed `up` leaves .env naming the image still running.
+if [ -f .env ] && grep -q '^VERSION=' .env; then
+    sed -i "s/^VERSION=.*/VERSION=$VERSION/" .env
+else
+    printf '\nVERSION=%s\n' "$VERSION" >> .env
+fi
+[ "$(grep -c "^VERSION=$VERSION\$" .env)" = "1" ] || error "Could not record VERSION=$VERSION in .env"
+log "Recorded VERSION=$VERSION in .env"
+
 # ── Verify ──────────────────────────────────────────────────────────────────
 # The image HEALTHCHECK probes /healthz every 30s with a 15s start period, so
 # "healthy" can take ~45s. Poll docker's own verdict rather than a fixed sleep.
@@ -86,10 +102,12 @@ for i in $(seq 1 60); do
     if [ "$status" = "missing" ]; then error "Container $CONTAINER not found after up -d"; fi
     sleep 2
 done
-if [ "$healthy" = true ]; then
-    log "✅ $CONTAINER is healthy (/healthz)"
+running_image="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || echo none)"
+if [ "$healthy" = true ] && [ "$running_image" = "coves/frontend:$VERSION" ]; then
+    log "✅ $CONTAINER is healthy (/healthz) on $running_image"
 else
-    warn "⚠️  $CONTAINER did not become healthy in 120s — check: docker logs $CONTAINER"
+    # .env already records the new tag, so this must not read as a success.
+    error "$CONTAINER is not healthy on coves/frontend:$VERSION after 120s (running: $running_image, before this deploy: $previous_image). .env records VERSION=$VERSION. Check: docker logs $CONTAINER"
 fi
 
 # Confirm exactly one frontend container exists — a compose project started

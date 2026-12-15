@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { page } from '$app/state'
   import { profile } from '$lib/app/state/auth.svelte'
   import { t } from '$lib/app/state/i18n'
   import { Menu, Spinner } from '$lib/ui/kit'
@@ -11,6 +12,7 @@
   } from '$lib/ui/kit/icon'
   import type { ClassValue } from 'svelte/elements'
   import Avatar from '$lib/ui/generic/Avatar.svelte'
+  import GlobalSearch from './GlobalSearch.svelte'
   import CommandsWrapper from './commands/CommandsHost.svelte'
   import NavButton from '$lib/ui/navbar/NavButton.svelte'
   import NotificationBell from '$lib/feature/notification/NotificationBell.svelte'
@@ -26,35 +28,50 @@
 
 <CommandsWrapper />
 <nav class={['navbar @container', clazz]} {style} data-sveltekit-preload-data>
-  <div class="hidden md:block md:flex-1"></div>
   <NavButton
     href="/"
     label={$t('nav.home')}
     icon={House}
     class="order-0 md:hidden!"
   />
+  <a
+    href="/"
+    title={$t('nav.home')}
+    aria-current={page.url.pathname === '/' ? 'page' : undefined}
+    class="wordmark hidden md:block ml-4 mr-auto text-2xl"
+  >
+    Coves
+  </a>
+  <div
+    class="hidden md:block min-w-0 flex-1 max-w-md mx-3 xl:absolute xl:left-1/2 xl:-translate-x-1/2 xl:w-full xl:mx-0"
+  >
+    <GlobalSearch />
+  </div>
   <NavButton
     href="/explore/communities"
     label={$t('routes.explore.title')}
     icon={Compass}
     isSelectedFilter={(path) => path.startsWith('/explore')}
-    class="order-1"
+    class="order-1 md:before:hidden md:font-normal md:not-hover:bg-transparent md:not-hover:text-muted"
   />
   <NavButton
     label={$t('nav.create.label')}
     href="/create"
     isSelectedFilter={(path) => path.startsWith('/create')}
     icon={SquarePen}
-    class="order-2 nav-btn-sm-primary"
+    class="order-2 nav-btn-primary"
   />
-  <NotificationBell count={unreadNotifications.count} class="order-3 md:-mr-1" />
+  <NotificationBell
+    count={unreadNotifications.count}
+    class="order-3 md:-mr-1"
+  />
   <Menu placement="bottom">
     {#snippet target(attachment)}
       <button
         {@attach attachment}
         class={[
           'w-10 h-10 rounded-full',
-          'transition-all relative grid place-items-center',
+          'text-muted hover:bg-recessed transition-colors relative grid place-items-center',
           ' group cursor-pointer order-4',
         ]}
         title={$t('profile.profile')}
@@ -63,7 +80,7 @@
           <div
             class={[
               'h-full aspect-square object-cover rounded-full grid place-items-center',
-              'border-slate-200 dark:border-zinc-700 hover:bg-slate-200 dark:hover:bg-zinc-700 bg-slate-50 dark:bg-zinc-900',
+              'bg-recessed',
             ]}
           >
             <Avatar
@@ -71,7 +88,7 @@
               did={profile.current.did}
               width={36}
               alt={profile.current.handle}
-              class="group-hover:scale-90 transition-transform group-active:scale-85"
+              class="motion-safe:group-hover:scale-95 motion-safe:transition-transform"
             />
           </div>
         {:else}

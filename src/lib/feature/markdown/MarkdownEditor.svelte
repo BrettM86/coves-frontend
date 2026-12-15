@@ -6,13 +6,14 @@
   import {
     Icon,
     Bold,
+    TextQuote,
     Code,
-    Heading1,
+    Heading,
     Italic,
     Link,
     Strikethrough,
-    Terminal,
-    TriangleAlert,
+    SquareCode,
+    EyeOff,
   } from '$lib/ui/kit/icon'
   import type { ClassValue } from 'svelte/elements'
   import { t } from '$lib/app/state/i18n'
@@ -153,18 +154,14 @@
   {/if}
   <div
     class={[
-      'flex flex-col border border-slate-200 border-b-slate-300 dark:border-zinc-800',
-      'focus-within:border-primary-900 dark:focus-within:border-primary-100 focus-within:ring-3 ring-slate-300 dark:ring-zinc-700',
-      'bg-white dark:bg-zinc-950',
+      'form-field flex flex-col',
       'rounded-2xl overflow-hidden transition-colors shadow-xs',
       label && 'mt-1',
       clazz,
     ]}
   >
     {#if previewing}
-      <div
-        class="p-5 overflow-auto text-sm resize-y bg-white dark:bg-zinc-950 min-h-48"
-      >
+      <div class="p-5 overflow-auto text-sm resize-y min-h-48">
         {#if preview}
           {@render preview(value ?? '')}
         {:else}
@@ -187,7 +184,7 @@
             class="w-8 h-8"
             rounding="lg"
           >
-            <Icon src={Bold} size="15" />
+            <Icon src={Bold} size="16" />
           </Button>
           <Button
             onclick={() => apply('italic')}
@@ -196,7 +193,7 @@
             class="w-8 h-8"
             rounding="lg"
           >
-            <Icon src={Italic} size="15" />
+            <Icon src={Italic} size="16" />
           </Button>
           <Button
             onclick={() => apply('link')}
@@ -205,7 +202,7 @@
             class="w-8 h-8"
             rounding="lg"
           >
-            <Icon src={Link} size="15" />
+            <Icon src={Link} size="16" />
           </Button>
           <Button
             onclick={() => apply('heading')}
@@ -214,7 +211,7 @@
             class="w-8 h-8"
             rounding="lg"
           >
-            <Icon src={Heading1} size="15" />
+            <Icon src={Heading} size="16" />
           </Button>
           <Button
             onclick={() => apply('strikethrough')}
@@ -223,7 +220,7 @@
             class="w-8 h-8"
             rounding="lg"
           >
-            <Icon src={Strikethrough} size="15" />
+            <Icon src={Strikethrough} size="16" />
           </Button>
           <Button
             onclick={() => apply('quote')}
@@ -232,7 +229,7 @@
             class="w-8 h-8"
             rounding="lg"
           >
-            <span class="font-bold font-serif text-lg">"</span>
+            <Icon src={TextQuote} size="16" />
           </Button>
           <Button
             onclick={() => apply('code')}
@@ -241,7 +238,7 @@
             class="w-8 h-8"
             rounding="lg"
           >
-            <Icon src={Code} size="15" />
+            <Icon src={Code} size="16" />
           </Button>
           <Button
             onclick={() => apply('codeBlock')}
@@ -250,7 +247,7 @@
             class="w-8 h-8"
             rounding="lg"
           >
-            <Icon src={Terminal} size="15" />
+            <Icon src={SquareCode} size="16" />
           </Button>
           <Button
             onclick={() => apply('spoiler')}
@@ -259,13 +256,13 @@
             class="w-8 h-8"
             rounding="lg"
           >
-            <Icon src={TriangleAlert} size="15" />
+            <Icon src={EyeOff} size="16" />
           </Button>
         </div>
       {/if}
       <!--Actual text area-->
       <TextArea
-        class="bg-inherit z-0 border-0 rounded-none ring-0! focus:ring-transparent! transition-none! resize-none"
+        class="z-0 border-0 rounded-none ring-0! resize-none"
         bind:value
         bind:element={textArea}
         onkeydown={(e) => {
@@ -289,7 +286,7 @@
 
     {#if previewButton}
       <div
-        class="p-2 flex flex-row items-center w-full bg-slate-50 border-t border-slate-200 dark:border-zinc-900 dark:bg-zinc-925 gap-1"
+        class="p-2 flex flex-wrap items-center w-full bg-recessed border-t border-card-border gap-1"
       >
         {#if previewButton}
           <SegmentedControl

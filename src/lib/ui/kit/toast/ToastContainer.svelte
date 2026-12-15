@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { motionDuration } from '$lib/ui/kit/util/motion'
   import type { Snippet } from 'svelte'
   import { flip } from 'svelte/animate'
   import { expoOut } from 'svelte/easing'
@@ -25,9 +26,11 @@
 >
   {#each $toasts as toast (toast.id)}
     <div
-      animate:flip={{ duration: 300, easing: expoOut }}
-      class="pointer-events-auto transition-all
-      duration-300"
+      animate:flip={{
+        duration: motionDuration(180),
+        easing: expoOut,
+      }}
+      class="pointer-events-auto motion-safe:transition-colors"
     >
       <Toast {toast} {content} />
     </div>

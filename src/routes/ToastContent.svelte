@@ -7,9 +7,9 @@
 
 <!-- Error toasts carry server-supplied text, so render them as plain text, never Markdown. -->
 {#if toast.type === 'error'}
-  <p dir="auto" class="leading-snug break-words max-w-[70ch]">
+  <p dir="auto" class="toast-body">
     {toast.content}
   </p>
 {:else}
-  <Markdown source={toast.content} class="leading-snug [&_p]:leading-snug" />
+  <Markdown source={toast.content} class="toast-body" />
 {/if}

@@ -154,18 +154,18 @@ const anchorOf = (html: string): string => {
 describe('Markdown - inline image in inline mode', () => {
   it('degrades to the alt text with inline renderers', () => {
     const body = renderBody({ source: SOURCE, inline: true })
-    const paragraph = paragraphOf(body)
 
-    expect(visibleTextOf(paragraph)).toBe('Look a cat here')
+    expect(elementsOf(body, 'p')).toHaveLength(0)
+    expect(visibleTextOf(body)).toBe('Look a cat here')
     expectNoMediaOrUrl(body)
     expect(body).not.toContain(IMAGE_HOST)
   })
 
   it('degrades to the alt text with linkless inline renderers', () => {
     const body = renderBody({ source: SOURCE, inline: true, noLinks: true })
-    const paragraph = paragraphOf(body)
 
-    expect(visibleTextOf(paragraph)).toBe('Look a cat here')
+    expect(elementsOf(body, 'p')).toHaveLength(0)
+    expect(visibleTextOf(body)).toBe('Look a cat here')
     expectNoMediaOrUrl(body)
     expect(body).not.toContain(IMAGE_HOST)
   })
@@ -298,7 +298,7 @@ describe('Markdown - image nested in a link', () => {
   it('renders the alt text alone with linkless inline renderers', () => {
     const body = renderBody({ source, inline: true, noLinks: true })
 
-    expect(visibleTextOf(paragraphOf(body)), body).toBe('alt')
+    expect(visibleTextOf(body), body).toBe('alt')
     expect(body, `<a> in:\n${body}`).not.toContain('<a')
     expectNoMediaOrUrl(body)
     expect(body).not.toContain('img.test')

@@ -552,7 +552,7 @@ describe('moderation log entry', () => {
       const link = actorNameElement(name)?.closest('a')
 
       expect(link?.getAttribute('href')).toBe(href)
-      expect(link?.classList.contains('text-blue-600')).toBe(true)
+      expect(link?.classList.contains('text-link')).toBe(true)
       expect(link?.classList.contains('hover:underline')).toBe(true)
     },
   )

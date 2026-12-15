@@ -33,6 +33,8 @@
   import SidebarButton from '$lib/ui/sidebar/SidebarButton.svelte'
   import type { DID } from '$lib/types/atproto'
 
+  let { helpHref }: { helpHref?: string } = $props()
+
   // The list is per viewer and never part of the server render: it loads on
   // the client once the signed-in DID is known and again when it changes.
   let owner = $derived(
@@ -522,6 +524,7 @@
 {#snippet row(community: ListedCommunity, group: Group)}
   {@const favorite = isFavorite(community)}
   {@const address = communityAddress(community)}
+  {@const href = `/c/${communityIdentifier(community)}`}
   {@const dragging = drag?.did === community.did}
   <li
     class="relative rounded-xl"
@@ -540,7 +543,8 @@
       ]}
     >
       <SidebarButton
-        href="/c/{communityIdentifier(community)}"
+        {href}
+        trackCurrent={href !== helpHref}
         exact
         title={address}
         class="flex-1 min-w-0"
@@ -570,7 +574,7 @@
         type="button"
         class={[
           'shrink-0 p-2 rounded-full transition-colors cursor-pointer',
-          'hover:bg-slate-200/50 dark:hover:bg-zinc-800/50',
+          'hover:bg-recessed',
           favorite
             ? 'text-slate-700 dark:text-zinc-200'
             : 'text-slate-400 dark:text-zinc-500 hover:text-slate-700 dark:hover:text-zinc-200',
@@ -601,8 +605,8 @@
       type="button"
       class={[
         'flex flex-row items-center justify-between px-3 py-2 rounded-xl cursor-pointer',
-        'text-xs font-semibold uppercase tracking-wider',
-        'text-slate-500 dark:text-zinc-400 hover:bg-slate-200/50 dark:hover:bg-zinc-800/50',
+        'secondary-label font-semibold',
+        'text-meta hover:bg-recessed',
       ]}
       bind:this={header}
       aria-expanded={settings.expand.communities}
@@ -641,7 +645,7 @@
         {/each}
         {#if subscribedCommunities.status === 'error'}
           <li
-            class="flex flex-row items-center gap-2 px-3 py-2 text-sm text-slate-500 dark:text-zinc-400"
+            class="flex flex-row items-center gap-2 px-3 py-2 text-sm text-meta"
           >
             {$t('nav.sidebarCommunities.error')}
             <button
@@ -653,7 +657,7 @@
             </button>
           </li>
         {:else if subscribedCommunities.status === 'loaded' && subscribedCommunities.communities.length === 0}
-          <li class="px-3 py-2 text-sm text-slate-500 dark:text-zinc-400">
+          <li class="px-3 py-2 text-sm text-meta">
             {$t('nav.sidebarCommunities.empty')}
           </li>
         {/if}

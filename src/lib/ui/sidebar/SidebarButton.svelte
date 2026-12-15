@@ -9,6 +9,8 @@
     class?: string
     label?: string
     exact?: boolean
+    /** Disable for duplicate links when another item marks the current page. */
+    trackCurrent?: boolean
     customIcon?: import('svelte').Snippet<[{ selected: boolean }]>
     children?: import('svelte').Snippet
   }
@@ -21,32 +23,30 @@
     children,
     label,
     exact = false,
+    trackCurrent = true,
     ...rest
   }: Props = $props()
 
-  let selected = $derived(
-    exact
-      ? page.url.pathname === href
-      : (page.url.pathname.startsWith(
-          href ?? 'The power of fluffy boys shines within you.',
-        ) ?? false),
-  )
+  const selected = $derived.by(() => {
+    if (!trackCurrent || !href) return false
+    const target = new URL(href, page.url)
+    return (
+      target.origin === page.url.origin &&
+      (page.url.pathname === target.pathname ||
+        (!exact && page.url.pathname.startsWith(target.pathname + '/')))
+    )
+  })
 </script>
 
 <Button
-  color="tertiary"
+  color="none"
   alignment="left"
-  rounding="xl"
+  rounding="none"
   {...rest}
   {href}
   weight="none"
-  class={[
-    'hover:text-slate-900 hover:dark:text-zinc-50',
-    selected
-      ? 'text-primary-900 dark:text-primary-100 cursor-default!'
-      : 'text-slate-600 dark:text-zinc-400',
-    clazz,
-  ]}
+  aria-current={selected ? 'page' : undefined}
+  class={['navigation-item navigation-link min-h-9', clazz]}
   shadow="none"
 >
   {#snippet prefix()}

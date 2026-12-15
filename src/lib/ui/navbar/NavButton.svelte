@@ -37,11 +37,11 @@
   color="none"
   rounding="none"
   class={[
-    'nav-btn',
-    adaptive && 'nav-btn-dynamic',
-    isSelected && 'nav-btn-selected',
+    'navigation-item navigation-link size-10 md:h-9',
+    adaptive && 'md:w-auto md:px-3',
     clazz,
   ]}
+  weight="none"
   shadow="none"
   size="custom"
   {href}
@@ -49,7 +49,7 @@
   aria-current={isSelected ? 'page' : undefined}
 >
   {#snippet prefix()}
-    <div class="prefix">
+    <div class="nav-icon grid place-items-center size-9 md:size-auto">
       {#if customIcon}
         {@render customIcon?.({ size: 16, isSelected })}
       {:else if icon}
@@ -62,7 +62,9 @@
       {/if}
     </div>
   {/snippet}
-  <span class="hidden {adaptive ? 'md:block' : ''}">{label}</span>
+  <span class="hidden {adaptive ? 'md:block' : ''}">
+    {label}
+  </span>
   {@render children?.()}
 </Button>
 
@@ -70,107 +72,30 @@
   @reference '../../../app.css';
 
   :global {
-    .prefix {
-      @variant max-md {
-        height: 90%;
-        display: grid;
-        place-items: center;
-        aspect-ratio: 1 / 1;
-        border-radius: var(--radius-xl);
-      }
-    }
-
-    .nav-btn {
-      border-radius: var(--radius-xl);
-      width: calc(var(--spacing) * 10);
-      height: calc(var(--spacing) * 10);
+    .nav-btn-primary {
       @variant md {
-        height: calc(var(--spacing) * 8);
-      }
-      transition: 125ms cubic-bezier(0.075, 0.82, 0.165, 1);
+        @apply h-8 rounded-md px-2.5 text-xs font-bold whitespace-nowrap bg-primary-100 hover:brightness-90 dark:hover:brightness-110;
+        color: var(--color-create-ink, var(--color-primary-900));
 
-      color: var(--color-slate-500);
+        .nav-icon svg {
+          @apply size-3.5;
+        }
 
-      @variant dark {
-        color: var(--color-zinc-400);
-      }
-
-      @variant hover {
-        color: var(--color-slate-900);
-        @variant dark {
-          color: var(--color-zinc-50);
+        &::before {
+          display: none;
         }
       }
-
-      transition-property: color;
     }
 
-    .nav-btn .prefix {
+    .nav-btn-primary .nav-icon {
       @variant max-md {
-        @variant hover {
-          background-color: --alpha(var(--color-slate-200) / 50%);
-          @variant dark {
-            background-color: --alpha(var(--color-zinc-700) / 30%);
-          }
-        }
-
-        @variant active {
-          background-color: --alpha(var(--color-slate-300) / 50%);
-          @variant dark {
-            background-color: --alpha(var(--color-zinc-800) / 30%);
-          }
-        }
-      }
-    }
-
-    .nav-btn-dynamic {
-      @variant md {
-        width: max-content;
-        height: max-content;
-        padding: calc(var(--spacing) * 1.25) calc(var(--spacing) * 3);
-
-        @variant hover {
-          background-color: --alpha(var(--color-slate-200) / 50%);
-          @variant dark {
-            background-color: --alpha(var(--color-zinc-700) / 30%);
-          }
-        }
-
-        @variant active {
-          background-color: --alpha(var(--color-slate-300) / 50%);
-          @variant dark {
-            background-color: --alpha(var(--color-zinc-800) / 30%);
-          }
-        }
-      }
-    }
-
-    .nav-btn-selected {
-      color: var(--color-primary-900);
-      @variant dark {
-        color: var(--color-primary-100);
-      }
-
-      @variant max-md {
-        .prefix {
-          background-color: var(--color-slate-200);
-          @variant dark {
-            background-color: var(--color-zinc-800);
-          }
-        }
-      }
-
-      @variant hover {
-        cursor: default;
-      }
-    }
-
-    .nav-btn-sm-primary .prefix {
-      @variant max-md {
-        background: radial-gradient(
-          circle at 20% 0%,
-          var(--color-primary-800),
-          var(--color-primary-900)
+        background: var(
+          --color-button,
+          radial-gradient(
+            circle at 20% 0%,
+            var(--color-primary-800),
+            var(--color-primary-900)
+          )
         );
         color: var(--color-slate-50);
         border-radius: var(--radius-xl);
@@ -184,10 +109,13 @@
         }
 
         @variant dark {
-          background: radial-gradient(
-            circle at bottom right,
-            var(--color-primary-200),
-            var(--color-primary-100)
+          background: var(
+            --color-button,
+            radial-gradient(
+              circle at bottom right,
+              var(--color-primary-200),
+              var(--color-primary-100)
+            )
           );
           color: var(--color-zinc-900);
         }

@@ -38,9 +38,9 @@
   {/if}
   {@render children?.()}
   <div class="inline-flex flex-col">
-    <Markdown inline source={action.name} />
+    <Markdown inline noLinks source={action.name} />
     {#if action.detail}
-      <span class="font-normal text-xs">{action.detail}</span>
+      <span class="secondary-label font-normal">{action.detail}</span>
     {/if}
   </div>
   <div class="flex-1"></div>

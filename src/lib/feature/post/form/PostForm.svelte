@@ -199,7 +199,12 @@
           imageCount: embed?.images.length ?? 0,
         })}
         {@const layout = imageLayout(embed, parsed.content, parsed.facets)}
-        <RichText content={parsed.content} facets={parsed.facets} {embed} />
+        <RichText
+          class="post-body"
+          content={parsed.content}
+          facets={parsed.facets}
+          {embed}
+        />
         {#if layout.gallery.length > 0}
           <PostGallery
             images={layout.gallery}

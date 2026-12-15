@@ -28,9 +28,7 @@
 <article class="py-3 space-y-1.5">
   <!-- Every comment here is the profile owner's, so the context line names
        where it was written instead of who wrote it. -->
-  <p
-    class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400 min-w-0"
-  >
+  <p class="flex items-center gap-1.5 secondary-label text-meta min-w-0">
     {#if parent}
       <a
         href={communityLink(parent.community)}
@@ -59,15 +57,10 @@
           content={record.content}
           facets={record.facets}
           embed={comment.embed}
-          noStyle
-          class="text-[15px] text-slate-700 dark:text-zinc-300 break-words whitespace-pre-wrap"
+          class="comment-body"
         />
       {:else}
-        <Markdown
-          source={record.content}
-          noStyle
-          class="text-[15px] text-slate-700 dark:text-zinc-300 break-words"
-        />
+        <Markdown source={record.content} class="comment-body" />
       {/if}
     </SensitiveCommentContent>
   {:else}
@@ -81,7 +74,7 @@
   <svelte:element
     this={href ? 'a' : 'div'}
     {href}
-    class="inline-flex items-center gap-3 text-xs text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100"
+    class="inline-flex items-center gap-3 secondary-label text-meta hover:text-slate-900 dark:hover:text-zinc-100"
   >
     <span class="inline-flex items-center gap-1">
       <Icon src={Heart} size="14" />

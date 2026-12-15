@@ -146,7 +146,7 @@
 {#if prompting}
   <div
     role="alert"
-    class="sticky top-3 md:top-16 z-40 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-4 text-slate-900 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100"
+    class="sticky top-3 md:top-16 z-40 mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg raised-surface p-4 text-slate-900 dark:text-zinc-100"
   >
     <p>{$t('toast.sessionExpired')}</p>
     <div class="flex shrink-0 items-center gap-4">

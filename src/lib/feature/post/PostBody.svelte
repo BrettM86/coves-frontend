@@ -63,12 +63,11 @@
   this={htmlElement}
   {style}
   class={[
-    fullyExpanded
-      ? 'text-slate-600 dark:text-zinc-400 max-h-full'
-      : [
-          'overflow-hidden bg-linear-to-b text-transparent from-slate-600 via-slate-600',
-          'dark:from-zinc-400 dark:via-zinc-400 bg-clip-text z-0 max-h-36',
-        ],
+    collapsible && fullyExpanded && 'text-muted',
+    !fullyExpanded && [
+      'overflow-hidden bg-linear-to-b text-transparent from-slate-600 via-slate-600',
+      'dark:from-zinc-400 dark:via-zinc-400 bg-clip-text z-0 max-h-36',
+    ],
     clickThrough && 'pointer-events-none',
     clazz,
   ]}

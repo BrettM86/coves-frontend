@@ -220,7 +220,7 @@
     view == 'compact' && 'py-3 list-type compact',
     view == 'cozy' && 'py-5 flex flex-col',
     // The link card tightens its padding against the card's width.
-    view == 'cozy' && ['@container', feedCard ? 'gap-2.5' : 'gap-2'],
+    view == 'cozy' && '@container gap-3',
     clazz,
   ]}
   id={post.uri}
@@ -323,7 +323,7 @@
           rounding="2xl"
           style="grid-area: {view === 'compact' ? 'media' : 'embed'};"
           class={[
-            'relative isolate overflow-hidden border border-slate-200 dark:border-zinc-700 bg-slate-200 dark:bg-zinc-900',
+            'relative isolate overflow-hidden border border-inset-border bg-slate-200 dark:bg-zinc-900',
             view === 'compact'
               ? [COMPACT_THUMBNAIL_SIZE, settings.leftAlign ? 'me-3' : 'ms-3']
               : 'w-full',
@@ -413,19 +413,15 @@
           {/if}
         {/key}
         {#if post.record?.content && feedCard}
-          <div
-            class="px-3 py-2.5 rounded-[12px] bg-inset-surface border-[0.5px] border-inset-border"
-          >
-            <PostBody
-              element="section"
-              collapsible={false}
-              body={post.record.content}
-              facets={post.record.facets}
-              embed={post.embed}
-              inlineImages={false}
-              class="feed-body-preview line-clamp-5 max-h-[5lh]! text-[15px] leading-[1.45] text-slate-900! dark:text-zinc-100! [&_p]:whitespace-pre-line"
-            />
-          </div>
+          <PostBody
+            element="section"
+            collapsible={false}
+            body={post.record.content}
+            facets={post.record.facets}
+            embed={post.embed}
+            inlineImages={false}
+            class="feed-body-preview min-w-0 line-clamp-5 max-h-[5lh]"
+          />
         {:else if post.record?.content && view != 'compact'}
           <PostBody
             element="section"
@@ -435,11 +431,7 @@
             embed={post.embed}
             inlineImages={expandBody}
             style="grid-area: body"
-            class={[
-              'relative',
-              // The post page's body reads in the feed preview's ink.
-              expandBody && 'text-slate-900! dark:text-zinc-100!',
-            ]}
+            class="relative post-body"
           />
         {/if}
         {#if view === 'cozy' && externalUri}
@@ -466,33 +458,6 @@
 </article>
 
 <style>
-  /* Feed-card body preview. Markdown's paragraph leading and block gaps are
-     sized for reading a full post; the preview reads like plain text, where
-     the blank line between paragraphs takes one line. line-clamp-5 counts
-     line boxes, not those margins, so max-h-[5lh] caps the box at five
-     lines; it is important to beat PostBody's max-h-full. The ink colour is
-     important to beat PostBody's muted text colour. */
-  /* Every block keeps the same line height and no vertical padding (a quote's
-     own 4px padding pushed later lines off the grid and the cap cut one in
-     half), and blocks inside a quote are spaced like top-level ones: the
-     quote's own gap-2 would add 8px on top of the 1lh margin. */
-  :global(.feed-body-preview *) {
-    line-height: 1.45;
-  }
-
-  :global(.feed-body-preview :is(blockquote, pre)) {
-    padding-block: 0;
-  }
-
-  :global(.feed-body-preview blockquote) {
-    gap: 0;
-  }
-
-  :global(.feed-body-preview > * > :not(:last-child)),
-  :global(.feed-body-preview blockquote > :not(:last-child)) {
-    margin-block-end: 1lh;
-  }
-
   .list-type {
     display: grid;
     grid-template-areas: 'meta media' 'title media' 'sensitive media' 'removal media' 'body media' 'embed embed' 'actions actions';

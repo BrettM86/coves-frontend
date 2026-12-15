@@ -75,9 +75,7 @@
         (field === 'avatar'
           ? 'focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400'
           : 'focus-visible:-outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-400'),
-      !!onpick &&
-        field !== 'avatar' &&
-        'hover:bg-slate-100 dark:hover:bg-zinc-900',
+      !!onpick && field !== 'avatar' && 'hover:bg-inset-hover',
     ]
   }
 
@@ -110,9 +108,7 @@
     ></span>
     <span class="truncate">{label}</span>
     {#if labelAside}
-      <span
-        class="ml-auto shrink-0 font-medium text-slate-500 dark:text-zinc-400"
-      >
+      <span class="ml-auto shrink-0 font-medium text-meta">
         {labelAside}
       </span>
     {/if}
@@ -130,7 +126,7 @@
     {#if banner}
       <img src={banner} alt="" class="size-full object-cover" style:animation />
     {:else if placeholders}
-      <span class="block size-full bg-slate-200 dark:bg-zinc-800"></span>
+      <span class="block size-full bg-recessed"></span>
     {:else}
       <span class="block size-full scale-150">
         <Blobs seed={handle ?? did ?? 'coves'} />
@@ -195,7 +191,7 @@
       // keeps it readable on a phone instead of cutting it off.
       !displayName && !onpick && !placeholders && handle
         ? 'text-base font-semibold'
-        : 'text-xl font-bold',
+        : 'surface-title identity-name',
     ]}
     data-active={active === 'displayName' ? '' : undefined}
     style:animation={displayName ? animation : undefined}
@@ -218,16 +214,14 @@
   </svelte:element>
   {#if handle && (displayName || placeholders || onpick)}
     <span
-      class="min-w-0 truncate pr-4 pl-3 text-sm leading-5 text-slate-600 [grid-area:handle] md:pt-0.5 dark:text-zinc-400"
+      class="min-w-0 truncate pr-4 pl-3 text-sm leading-5 text-muted [grid-area:handle] md:pt-0.5"
       style:animation={displayName ? animation : undefined}
     >
       @{handle}
     </span>
   {:else if placeholders}
     <span class="pt-1.5 pr-4 pl-3 [grid-area:handle]">
-      <span
-        class="block h-3 w-20 max-w-full rounded bg-slate-200 dark:bg-zinc-800"
-      ></span>
+      <span class="block h-3 w-20 max-w-full rounded bg-recessed"></span>
     </span>
   {/if}
 
@@ -251,12 +245,8 @@
       {@render addText($t('profileCard.addBio'))}
     {:else if placeholders}
       <span class="flex flex-col gap-2 pt-0.5 md:pt-1">
-        <span
-          class="block h-3 w-full rounded bg-slate-200 dark:bg-zinc-800"
-        ></span>
-        <span
-          class="block h-3 w-2/3 rounded bg-slate-200 dark:bg-zinc-800"
-        ></span>
+        <span class="block h-3 w-full rounded bg-recessed"></span>
+        <span class="block h-3 w-2/3 rounded bg-recessed"></span>
       </span>
     {:else if showEmptyBio}
       <span class="text-sm leading-5 text-slate-500 dark:text-zinc-500">
@@ -288,7 +278,7 @@
 
 {#snippet addText(text: string)}
   <span
-    class="inline-flex items-center gap-1 py-1 text-sm leading-5 font-semibold tracking-normal text-slate-500 dark:text-zinc-400"
+    class="inline-flex items-center gap-1 py-1 text-sm leading-5 font-semibold tracking-normal text-meta"
   >
     <Icon src={Plus} size="16" />
     {text}

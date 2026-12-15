@@ -268,7 +268,7 @@ describe('UpvoteRow link', () => {
       '/c/cats@coves.social/post/did:plc:viewer7f3kq2/3kpostcats1',
     )
     expect(links[0]?.getAttribute('aria-label')).toBe(
-      'Alice and 3 others liked your post: Look at this cat. 3h ago',
+      'Alice and 3 others liked your post: Look at this cat. 3h',
     )
   })
 })
@@ -296,7 +296,9 @@ describe('UpvoteRow heart', () => {
     expect(heart.closest('[data-part="title"]')).not.toBeNull()
 
     expect(heart.querySelector('path[d^="M12.489,21.372"]')).not.toBeNull()
-    expect(heart.style.getPropertyValue('--heart-color').trim()).toBe('#FF0033')
+    expect(heart.style.getPropertyValue('--heart-color').trim()).toBe(
+      'var(--color-liked)',
+    )
     expect(target.querySelector('.animating')).toBeNull()
     expect(target.querySelector('.circle-burst')).toBeNull()
     expect(target.querySelector('.particle')).toBeNull()
@@ -343,7 +345,7 @@ describe('UpvoteRow heading and time', () => {
     expect(namesText()).toBe('Alice and 3 others')
     expect(titleText()).toBe('Liked your post')
     expect(outsidePostCard('time')).toHaveLength(1)
-    expect(rowTimeText()).toBe('3h ago')
+    expect(rowTimeText()).toBe('3h')
   })
 
   it('drops the time from the row and the link name when the sort time is not a date', () => {
@@ -359,7 +361,7 @@ describe('UpvoteRow heading and time', () => {
 
   it('switches the time and the link name to an absolute date when the setting turns on', () => {
     mountRow(upvoteRow())
-    expect(rowTimeText()).toBe('3h ago')
+    expect(rowTimeText()).toBe('3h')
 
     settings.absoluteDates = true
     client.flushSync()
@@ -377,19 +379,21 @@ describe('UpvoteRow heading and time', () => {
   })
 
   it('reformats the count and the time when the locale changes', async () => {
-    mountRow(upvoteRow({ recentUpvoters: [], upvoteCount: 1000 }))
+    mountRow(
+      upvoteRow({ recentUpvoters: [], upvoteCount: 1000, sortAt: fiveDaysAgo }),
+    )
     expect(namesText()).toBe('1,000 people')
     expect(titleText()).toBe('Liked your post')
-    expect(rowTimeText()).toBe('3h ago')
+    expect(rowTimeText()).toBe('5d')
 
     await loadTranslations('de')
     client.flushSync()
 
     expect(namesText()).toBe('1.000 people')
     expect(titleText()).toBe('Liked your post')
-    expect(rowTimeText()).toBe('vor 3 Std.')
+    expect(rowTimeText()).toBe('5 T')
     expect(linkName()).toBe(
-      '1.000 people liked your post: Look at this cat. vor 3 Std.',
+      '1.000 people liked your post: Look at this cat. 5 T',
     )
   })
 })
@@ -406,7 +410,7 @@ describe('UpvoteRow without recent upvoters or a count', () => {
 
     expect(namesText()).toBe('4 people')
     expect(titleText()).toBe('Liked your post')
-    expect(rowTimeText()).toBe('3h ago')
+    expect(rowTimeText()).toBe('3h')
     expect(target.querySelector('[data-part="avatars"]')).toBeNull()
     expect(outsidePostCard('[data-avatar]')).toHaveLength(0)
   })
@@ -426,7 +430,7 @@ describe('UpvoteRow without recent upvoters or a count', () => {
 
     expect(namesText()).toBe('Alice and Bob')
     expect(titleText()).toBe('Liked your comment')
-    expect(rowTimeText()).toBe('3h ago')
+    expect(rowTimeText()).toBe('3h')
     expect(outsidePostCard('[data-avatar]')).toHaveLength(2)
   })
 })
@@ -531,8 +535,8 @@ function plainCommentRow(): UpvoteNotificationRow {
 }
 
 const fullLinkName =
-  'Alice and 3 others liked your comment: So fluffy, look at those paws. 3h ago'
-const concealedLinkName = 'Alice and 3 others liked your comment. 3h ago'
+  'Alice and 3 others liked your comment: So fluffy, look at those paws. 3h'
+const concealedLinkName = 'Alice and 3 others liked your comment. 3h'
 
 function previewPart(): Element | null {
   return target.querySelector('[data-part="preview"]')
@@ -581,7 +585,7 @@ describe('UpvoteRow preview', () => {
     }
     expect(target.textContent).not.toContain('Look at this cat')
     expect(link.getAttribute('aria-label')).toBe(
-      'Alice and 3 others liked your comment: So fluffy, look at those paws. 3h ago',
+      'Alice and 3 others liked your comment: So fluffy, look at those paws. 3h',
     )
   })
 })
@@ -697,10 +701,10 @@ describe('UpvoteRow sensitive concealment', () => {
       expect(avatarStack()).not.toBeNull()
       expect(namesText()).toBe('Alice and 3 others')
       expect(titleText()).toBe('Liked your comment')
-      expect(rowTimeText()).toBe('3h ago')
+      expect(rowTimeText()).toBe('3h')
       expect(target.querySelector('[data-unread="true"]')).not.toBeNull()
       expect(onlyLink().getAttribute('aria-label')).toBe(
-        'Alice and 3 others liked your comment. 3h ago',
+        'Alice and 3 others liked your comment. 3h',
       )
     },
   )
@@ -819,7 +823,7 @@ describe('UpvoteRow Show', () => {
     expect(previewPart()).toBeNull()
     expect(thumbnailPart()).toBeNull()
     expect(onlyLink().getAttribute('aria-label')).toBe(
-      'Alice and 3 others liked your comment. 3h ago',
+      'Alice and 3 others liked your comment. 3h',
     )
   })
 })
@@ -874,7 +878,7 @@ describe('UpvoteRow revealed by the list', () => {
     expect(link.contains(region)).toBe(true)
     expect(region?.contains(sentence())).toBe(false)
     expect(link.getAttribute('aria-label')).toBe(
-      'Alice and 3 others liked your comment: So fluffy, look at those paws. 3h ago',
+      'Alice and 3 others liked your comment: So fluffy, look at those paws. 3h',
     )
   })
 
@@ -1056,7 +1060,7 @@ describe('UpvoteRow row time placement', () => {
 
       const time = rowTime()
       expect(time?.tagName).toBe('TIME')
-      expect(time?.textContent?.trim()).toBe('3h ago')
+      expect(time?.textContent?.trim()).toBe('3h')
       expect(time?.getAttribute('datetime')).toBe('2026-10-12T09:00:00.000Z')
       const line = sentence()
       if (!line || !time) throw new Error('No sentence or row time')
@@ -1064,16 +1068,16 @@ describe('UpvoteRow row time placement', () => {
       expect(inPostCard(time)).toBe(false)
       expect(line.querySelector('time')).toBeNull()
       expect(line.textContent).not.toContain(' · ')
-      expect(onlyLink().getAttribute('aria-label')).toMatch(/\. 3h ago$/)
+      expect(onlyLink().getAttribute('aria-label')).toMatch(/\. 3h$/)
     },
   )
 
   it('keeps the row time apart from the root post card time', () => {
     mountRow(postCardRow())
 
-    expect(rowTime()?.textContent?.trim()).toBe('3h ago')
+    expect(rowTime()?.textContent?.trim()).toBe('3h')
     const cardTime = postCard()?.querySelector('time')
-    expect(cardTime?.textContent?.trim()).toBe('5d ago')
+    expect(cardTime?.textContent?.trim()).toBe('5d')
     expect(cardTime?.getAttribute('datetime')).toBe('2026-10-07T12:00:00.000Z')
   })
 
@@ -1098,7 +1102,7 @@ describe('UpvoteRow row time placement', () => {
 
       expect(namesText()).toBe('Alice and 3 others')
       expect(titleText()).toBe(expected)
-      expect(rowTimeText()).toBe('3h ago')
+      expect(rowTimeText()).toBe('3h')
       expect(sentence()?.querySelector('time')).toBeNull()
       expect(target.querySelector('[data-part="post-card"]')).toBeNull()
       expect(previewQuote()).toBeNull()

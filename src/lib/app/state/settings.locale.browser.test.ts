@@ -13,7 +13,8 @@ vi.mock('$app/environment', () => ({
   dev: false,
   version: 'test',
 }))
-vi.mock('$env/dynamic/public', () => ({ env: {} }))
+const env = vi.hoisted(() => ({}) as { PUBLIC_VIEW?: string })
+vi.mock('$env/dynamic/public', () => ({ env }))
 
 const localeSet = vi.hoisted(() => vi.fn<(value: string) => void>())
 vi.mock('./i18n', () => ({
@@ -34,9 +35,11 @@ vi.mock('svelte', () => svelteClientEntry('src/index-client.js'))
 /** The module's effects run on Svelte's own scheduler; let it drain. */
 const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0))
 
-async function freshSettings() {
+async function freshSettings(savedView?: string) {
   vi.resetModules()
   localStorage.clear()
+  if (savedView)
+    localStorage.setItem('settings', JSON.stringify({ view: savedView }))
   const { settings } = await import('./settings.svelte')
   await settle()
   // Proof the effects are live, so the assertions below are not vacuous: the
@@ -46,7 +49,26 @@ async function freshSettings() {
 }
 
 beforeEach(() => {
+  delete env.PUBLIC_VIEW
   localeSet.mockReset()
+})
+
+describe('feed view at startup', () => {
+  it('defaults to Cozy for a fresh visitor', async () => {
+    const { settings } = await freshSettings()
+    expect(settings.view).toBe('cozy')
+  })
+
+  it('keeps a saved Compact preference', async () => {
+    const { settings } = await freshSettings('compact')
+    expect(settings.view).toBe('compact')
+  })
+
+  it('respects an explicit PUBLIC_VIEW default', async () => {
+    env.PUBLIC_VIEW = 'compact'
+    const { settings } = await freshSettings()
+    expect(settings.view).toBe('compact')
+  })
 })
 
 describe('settings → locale', () => {

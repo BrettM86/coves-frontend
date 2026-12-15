@@ -199,7 +199,7 @@ describe('tintNeutrals', () => {
 describe('deriveAccentGradient', () => {
   it('keeps the current hard-coded gradient for the Kelp accents', () => {
     // app.css hard-codes --color-primary-800: rgb(50 58 77) and
-    // --color-primary-200: rgb(175 175 185) for the default theme.
+    // --color-primary-200: rgb(175 175 185) for the Mono fallback.
     const gradient = deriveAccentGradient(kelpColors())
     expectChannelsNear(gradient['800'], '50 58 77', 6)
     expectChannelsNear(gradient['200'], '175 175 185', 6)
@@ -282,5 +282,39 @@ describe('deriveAccentGradient', () => {
     )
     expect(red).toBeGreaterThan(green)
     expect(red).toBeGreaterThan(blue)
+  })
+
+  it('tints neutral semantic roles alongside slate/zinc while keeping accent roles', () => {
+    const base = {
+      ...redBlueKelp(),
+      light: {
+        column: '251 244 227',
+        inset: '255 252 244',
+        border: '228 222 201',
+        rule: '193 196 174',
+        meta: '93 116 109',
+        brand: '196 62 18',
+        community: '29 111 106',
+      },
+      dark: {
+        column: '16 38 38',
+        inset: '25 51 51',
+        recessed: '11 27 27',
+        meta: '127 158 149',
+        brand: '240 106 53',
+        community: '235 193 99',
+      },
+    }
+    const tinted = tintNeutrals(base, 'strong')
+    expect(tinted.light?.meta).not.toBe(base.light.meta)
+    expect(tinted.light?.border).not.toBe(base.light.border)
+    expect(tinted.light?.rule).not.toBe(base.light.rule)
+    expect(tinted.dark?.meta).not.toBe(base.dark.meta)
+    expect(tinted.dark?.inset).not.toBe(base.dark.inset)
+    // Accent semantic roles stay untouched.
+    expect(tinted.light?.brand).toBe(base.light.brand)
+    expect(tinted.light?.community).toBe(base.light.community)
+    expect(tinted.dark?.brand).toBe(base.dark.brand)
+    expect(tinted.dark?.community).toBe(base.dark.community)
   })
 })

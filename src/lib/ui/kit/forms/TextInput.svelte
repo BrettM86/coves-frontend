@@ -38,8 +38,6 @@
 </script>
 
 <script lang="ts">
-  const borderClass = `border border-slate-200 border-b-slate-300 dark:border-zinc-800`
-
   let {
     label = undefined,
     value = $bindable(),
@@ -60,35 +58,27 @@
   }: Props = $props()
 </script>
 
-<div class="flex flex-col gap-1 {clazz}">
+<div class="flex min-w-0 flex-col gap-1.5 {clazz}">
   {#if passedCustomLabel || label}
     <Label
       for={id}
       text={label}
       class={[
-        'peer-invalid:text-red-500 relative',
-        required && "after:content-['*'] after:text-red-500 after:ml-1",
+        'relative',
+        required && "after:content-['*'] after:text-error after:ml-1",
       ]}
     >
       {@render passedCustomLabel?.()}
     </Label>
   {/if}
   <div
-    class={[
-      shadowClass[shadow],
-      borderClass,
-      `border focus-within:border-primary-900 dark:focus-within:border-primary-100 focus-within:ring-2
-  ring-slate-300 dark:ring-zinc-700
-  transition-colors
-  rounded-xl flex flex-row items-center text-sm`,
-      clazz,
-    ]}
+    class={[shadowClass[shadow], 'form-field flex items-center text-sm', clazz]}
   >
     {#if prefix}
       <div
         class={[
-          'rounded-xl rounded-r-none text-slate-600 dark:text-zinc-400',
-          inlineAffixes && 'bg-white dark:bg-zinc-900 pr-0 w-8',
+          'rounded-xl rounded-r-none text-muted',
+          inlineAffixes && 'pr-0 w-8',
           sizeClass[size],
         ]}
       >
@@ -106,10 +96,7 @@
       {...rest}
       class={[
         sizeClass[size],
-        `bg-white dark:bg-zinc-900
-		 focus:outline-hidden rounded-xl text-sm w-full disabled:bg-slate-100
-		disabled:cursor-not-allowed dark:disabled:bg-zinc-800 invalid:border-red-500!
-		peer invalid:text-red-500 z-10`,
+        'rounded-xl z-10',
         prefix && 'rounded-l-none',
         prefix && inlineAffixes && 'border-l-0',
         suffix && 'rounded-r-none',
@@ -120,8 +107,8 @@
     {#if suffix}
       <div
         class={[
-          'rounded-xl rounded-l-none text-slate-600 dark:text-zinc-400 h-full',
-          inlineAffixes && 'bg-white dark:bg-zinc-900 pl-0',
+          'rounded-xl rounded-l-none text-muted h-full',
+          inlineAffixes && 'pl-0',
         ]}
       >
         {@render suffix?.()}

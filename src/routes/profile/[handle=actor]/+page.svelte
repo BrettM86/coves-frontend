@@ -12,7 +12,7 @@
     Icon,
     LayoutGrid,
     MessageSquare,
-    SquarePen,
+    CircleAlert,
   } from '$lib/ui/kit/icon'
   import { type PageData } from './$types'
   import LikedFeed from './LikedFeed.svelte'
@@ -106,7 +106,7 @@
       <!-- Sticks under the navbar like the mobile tab bar under its app bar;
            from md the navbar is sticky at the top, so sit below it. -->
       <nav
-        class="page-band sticky top-0 md:top-14 z-20 -mx-3 sm:-mx-6 mb-2 flex border-b border-slate-200 dark:border-zinc-800 bg-slate-50 dark:bg-zinc-950"
+        class="page-band sticky top-0 md:top-14 z-20 -mx-3 sm:-mx-6 mb-2 flex border-b border-card-border bg-slate-50 dark:bg-zinc-950"
         aria-label={$t('aria.profileTabs')}
       >
         {#each tabs as item (item.tab)}
@@ -120,7 +120,7 @@
               'flex-1 flex flex-col items-center gap-2 pt-3 pb-1 text-[13px]',
               selected
                 ? 'font-bold text-slate-900 dark:text-zinc-100'
-                : 'text-slate-500 dark:text-zinc-400 hover:text-slate-900 dark:hover:text-zinc-100',
+                : 'text-meta hover:text-slate-900 dark:hover:text-zinc-100',
             ]}
           >
             <span class="flex items-center gap-1.5">
@@ -140,7 +140,7 @@
         <PostFeed posts={value.posts.feed} />
       {:else}
         <Placeholder
-          icon={SquarePen}
+          icon={LayoutGrid}
           title="No posts"
           description="This user has no posts."
         />
@@ -216,7 +216,7 @@
         </ul>
       {:else}
         <Placeholder
-          icon={SquarePen}
+          icon={MessageSquare}
           title="No comments"
           description="This user has no comments."
         />
@@ -234,7 +234,7 @@
     {/if}
   {:else}
     <Placeholder
-      icon={SquarePen}
+      icon={CircleAlert}
       title="Failed to load profile"
       description="This profile could not be loaded. It may not exist or there was an error."
     />

@@ -183,8 +183,7 @@
     transition: transform 0.5s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
-  /* Every link card holds a three-line body bubble's height, so a link-only
-     post's card is no taller than one under a body. */
+  /* Reserve the same height with or without a body preview. */
   a.link-card {
     align-items: stretch;
     height: calc(3 * 15px * 1.45 + 21px);

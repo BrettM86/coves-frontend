@@ -6,6 +6,7 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest'
 import {
@@ -35,9 +36,9 @@ vi.mock('$app/navigation', () => ({
   afterNavigate: vi.fn(),
   beforeNavigate: vi.fn(),
 }))
-vi.mock('$app/state', () => ({
+vi.mock('$app/state', async () => ({
   page: {
-    url: new URL('http://localhost/'),
+    url: new (await import('svelte/reactivity')).SvelteURL('http://localhost/'),
     data: {},
     params: {},
     route: { id: null },
@@ -58,6 +59,11 @@ vi.mock('svelte', () => svelteClientEntry('src/index-client.js'))
 vi.mock('svelte/reactivity', () =>
   svelteClientEntry('src/reactivity/index-client.js'),
 )
+// jsdom has no Web Animations API. Open the menu without its scale transition.
+vi.mock('svelte/transition', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('svelte/transition')>()),
+  scale: () => ({ duration: 0 }),
+}))
 // Observed, not exercised: log.test.ts owns what the helper writes.
 vi.mock('$lib/feature/notification/log', () => ({
   logNotificationFailure: vi.fn(),
@@ -145,6 +151,8 @@ describe('navbar notification bell', () => {
     const profileMenu = target.querySelector('button[title="Profile"]')
     if (!create || !profileMenu)
       throw new Error('Missing Create link or profile menu button')
+    expect(create.textContent?.trim()).toBe('Create')
+    expect(create.querySelector('svg.lucide-square-pen')).not.toBeNull()
     expect(create.classList.contains('order-2')).toBe(true)
     expect(profileMenu.classList.contains('order-4')).toBe(true)
     expect(
@@ -168,3 +176,103 @@ describe('navbar notification bell', () => {
     expect(notificationFetch.requests).toEqual([])
   })
 })
+
+it('lets readers choose which section to search from the navbar menu', async () => {
+  await mountNavbar()
+  await settle(svelte)
+  const form = target.querySelector<HTMLFormElement>('form[role="search"]')
+  if (!form) throw new Error('Missing search form')
+  expect(new FormData(form).get('type')).toBe('posts')
+  const trigger = form.querySelector<HTMLButtonElement>(
+    'button[aria-label="Search in: Posts"]',
+  )
+  if (!trigger) throw new Error('Missing search section menu button')
+  expect(trigger.type).toBe('button')
+  trigger.click()
+  await settle(svelte)
+  expect(trigger.getAttribute('aria-expanded')).toBe('true')
+  trigger.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+  )
+  await settle(svelte)
+  expect(trigger.getAttribute('aria-expanded')).toBe('false')
+  trigger.click()
+  await settle(svelte)
+  const items = Array.from(
+    document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]'),
+  )
+  expect(items.map((item) => item.textContent?.trim())).toEqual([
+    'Posts',
+    'Comments',
+    'Communities',
+    'People',
+  ])
+  items.find((item) => item.textContent?.trim() === 'Comments')?.click()
+  await settle(svelte)
+  expect(new FormData(form).get('type')).toBe('comments')
+})
+
+it('submits the current query when switching sections on the search page', async () => {
+  const { page } = await import('$app/state')
+  const original = page.url.href
+  onTestFinished(() => {
+    page.url.href = original
+  })
+  page.url.href = 'http://localhost/search?q=sea&type=comments'
+  await mountNavbar()
+  await settle(svelte)
+  const form = target.querySelector<HTMLFormElement>('form[role="search"]')
+  if (!form) throw new Error('Missing search form')
+  expect(form.getAttribute('action')).toBe('/search')
+  expect(form.method).toBe('get')
+  const submit = vi.spyOn(form, 'requestSubmit').mockImplementation(() => {
+    expect(Object.fromEntries(new FormData(form))).toEqual({
+      q: 'sea',
+      type: 'people',
+    })
+  })
+  form
+    .querySelector<HTMLButtonElement>(
+      'button[aria-label="Search in: Comments"]',
+    )
+    ?.click()
+  await settle(svelte)
+  Array.from(
+    document.querySelectorAll<HTMLElement>('[role="menu"] [role^="menuitem"]'),
+  )
+    .find((item) => item.textContent?.trim() === 'People')
+    ?.click()
+  await settle(svelte)
+  expect(submit).toHaveBeenCalledOnce()
+})
+
+it.each(['q=sea', 'q=sea&type=unknown', 'q=sea&type=posts'])(
+  'keeps the draft across sorting and pagination from /search?%s until the query changes',
+  async (params) => {
+    const { page } = await import('$app/state')
+    const original = page.url.href
+    onTestFinished(() => {
+      page.url.href = original
+    })
+    page.url.href = 'http://localhost/search?' + params
+    await mountNavbar()
+    await settle(svelte)
+    const searchInput = () => {
+      const input = target.querySelector<HTMLInputElement>(
+        'input[type="search"]',
+      )
+      if (!input) throw new Error('Missing search input')
+      return input
+    }
+    searchInput().value = 'sea glass'
+    page.url.search = '?q=sea&type=posts&sort=top'
+    await settle(svelte)
+    expect(searchInput().value).toBe('sea glass')
+    page.url.searchParams.set('cursor', 'next')
+    await settle(svelte)
+    expect(searchInput().value).toBe('sea glass')
+    page.url.searchParams.set('q', 'coast')
+    await settle(svelte)
+    expect(searchInput().value).toBe('coast')
+  },
+)

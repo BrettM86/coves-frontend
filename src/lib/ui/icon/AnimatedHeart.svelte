@@ -12,7 +12,7 @@
     liked,
     size = 20,
     color = 'currentColor',
-    likedColor = '#FF0033',
+    likedColor = 'var(--color-liked)',
   }: Props = $props()
 
   let animating = $state(false)

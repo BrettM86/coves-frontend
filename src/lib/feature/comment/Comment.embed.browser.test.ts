@@ -141,14 +141,43 @@ afterEach(async () => {
   target.remove()
 })
 
-function mountComment(comment: CommentView): void {
+function mountComment(comment: CommentView, postAuthorDid?: DID): void {
   mounted = client.mount(Harness, {
     target,
     intro: false,
-    props: { initialComment: comment, postRef },
+    props: { initialComment: comment, postRef, postAuthorDid },
   })
   client.flushSync()
 }
+
+describe('original poster label', () => {
+  it('shows OP in the author metadata when the DIDs match', () => {
+    mountComment(liveComment(), 'did:plc:commenter' as DID)
+    const metadata = target.querySelector('label[for^="comment-expand-"]')
+    expect(metadata?.querySelector('a')?.textContent).toContain(
+      'commenter.test',
+    )
+    expect(
+      metadata?.querySelector('[title="Original poster"]')?.textContent?.trim(),
+    ).toBe('OP')
+  })
+
+  it.each([
+    ['unrelated author', 'did:plc:another' as DID, false],
+    ['unknown post author', undefined, false],
+    [
+      'deleted comment retaining the author DID',
+      'did:plc:commenter' as DID,
+      true,
+    ],
+  ] as const)('omits OP for a %s', (_, postAuthorDid, isDeleted) => {
+    mountComment({ ...liveComment(), isDeleted }, postAuthorDid)
+    const metadata = target.querySelector('label[for^="comment-expand-"]')
+    expect(metadata).not.toBeNull()
+    expect(metadata?.querySelector('[title="Original poster"]')).toBeNull()
+    expect(metadata?.textContent).not.toContain('OP')
+  })
+})
 
 /** The innermost element holding the comment body text. */
 function bodyElement(): Element {
@@ -193,6 +222,29 @@ function expectUnblurredImagesAfterBody(): void {
       first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
 }
+
+describe('comment body', () => {
+  it.each(['markdown', 'rich text'])(
+    'uses comment typography for %s',
+    (format) => {
+      const comment = liveComment()
+      if (!comment.record) throw new Error('Missing comment record')
+      if (format === 'rich text') {
+        comment.record.facets = [
+          facetOver(BODY, 'text', {
+            $type: 'social.coves.richtext.facet#link',
+            uri: 'https://example.test/',
+          }),
+        ]
+      }
+      mountComment(comment)
+
+      const root = bodyElement().closest('p')?.parentElement
+      expect(root?.classList.contains('comment-body')).toBe(true)
+      expect(root?.classList.contains('content-prose')).toBe(true)
+    },
+  )
+})
 
 describe('comment image embeds', () => {
   it('renders an images#view embed as an unblurred gallery after the body', () => {

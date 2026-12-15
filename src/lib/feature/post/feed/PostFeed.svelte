@@ -66,11 +66,7 @@
       <li
         class={[
           'relative post-container',
-          // Each row draws the divider above it in its own view's style.
-          index > 0 &&
-            (rowView == 'cozy'
-              ? 'border-t-[0.5px] border-card-border'
-              : 'border-t border-slate-200 dark:border-zinc-800'),
+          index > 0 && 'border-t-[0.5px] border-card-border',
         ]}
         data-post-uri={feedPost.post.uri}
         {@attach reportSeen(seenFeed, feedPost)}

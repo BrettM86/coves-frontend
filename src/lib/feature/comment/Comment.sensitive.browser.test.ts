@@ -260,6 +260,21 @@ const flaggedRows: [Flag, Body][] = [
 ]
 
 describe('flagged comment with nsfwBlur on', () => {
+  it('lets metadata wrap around a shrinkable author and the NSFW badge', () => {
+    const { target } = mountComment(comment('c1', { flag: 'self-label' }))
+    const metadata = target.querySelector<HTMLLabelElement>(
+      'label[for^="comment-expand-"]',
+    )
+    if (!metadata) throw new Error('Missing comment metadata')
+    expect(hasNsfwBadge(metadata)).toBe(true)
+    const author = metadata.querySelector('a')
+    expect(author?.parentElement?.classList.contains('min-w-0')).toBe(true)
+    expect(
+      author?.querySelector('.handle-text.shrink.min-w-0')?.textContent,
+    ).toContain('commenter.test')
+    expect(metadata.classList.contains('flex-wrap')).toBe(true)
+  })
+
   it.each(flaggedRows)(
     '%s %s comment conceals body and images behind a reveal control',
     (flag, body) => {

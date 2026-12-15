@@ -1,6 +1,17 @@
 <script lang="ts" module>
-  import { relativeTimeFormat } from './intl'
-  const CLOCK_SKEW_TOLERANCE_MS = 60 * 1000
+  import { numberFormat, relativeTimeFormat } from './intl'
+  const minute = 60_000
+  const hour = 60 * minute
+  const day = 24 * hour
+  const thresholds = [
+    ['year', 365 * day, 'y'],
+    ['month', 30 * day, 'mo'],
+    ['week', 7 * day, null],
+    ['day', day, 'd'],
+    ['hour', hour, 'h'],
+    ['minute', minute, 'm'],
+    ['second', 1000, 's'],
+  ] as const
 
   export function formatRelativeDate(
     date: Date,
@@ -10,49 +21,47 @@
     absolute?: boolean,
   ): string {
     try {
-      // A NaN time compares false against every threshold and would fall
-      // through to "Now" — the one answer an invalid date must never give.
-      if (Number.isNaN(date.getTime())) return 'Invalid Date'
-
-      const now = relativeTo?.getTime() ?? Date.now()
-
-      const diffInMillis = now - date.getTime()
-
-      // Server timestamps routinely sit a few seconds ahead of the client
-      // clock; that skew must read as "now", not "in 3 seconds".
-      if (diffInMillis < 0 && -diffInMillis < CLOCK_SKEW_TOLERANCE_MS) {
-        return 'Now'
+      const elapsed = (relativeTo?.getTime() ?? Date.now()) - date.getTime()
+      if (!Number.isFinite(elapsed)) return 'Invalid Date'
+      const language = locale ?? 'en'
+      if (absolute) {
+        return new Intl.DateTimeFormat(language, {
+          timeStyle: 'short',
+          dateStyle: 'short',
+        }).format(date)
       }
 
-      const thresholds = [
-        { unit: 'second', threshold: 1000 },
-        { unit: 'minute', threshold: 60 * 1000 },
-        { unit: 'hour', threshold: 60 * 60 * 1000 },
-        { unit: 'day', threshold: 24 * 60 * 60 * 1000 },
-        { unit: 'week', threshold: 7 * 24 * 60 * 60 * 1000 },
-        { unit: 'month', threshold: 30 * 24 * 60 * 60 * 1000 },
-        { unit: 'year', threshold: 365 * 24 * 60 * 60 * 1000 },
-      ]
+      // Only compact past timestamps omit the direction. Allow a minute of
+      // clock skew without making a freshly published post look scheduled.
+      const compact = options.style === 'narrow' && elapsed > -minute
+      if (compact && elapsed < 5000) {
+        return relativeTimeFormat(language, { numeric: 'auto' }).format(
+          0,
+          'second',
+        )
+      }
+      if (elapsed < 0 && elapsed > -minute) return 'Now'
 
-      for (let i = thresholds.length - 1; i >= 0; i--) {
-        if (Math.abs(diffInMillis) >= thresholds[i].threshold) {
-          const value = Math.round(diffInMillis / thresholds[i].threshold)
-
-          const language = locale ?? 'en'
-
-          if (absolute) {
-            return new Intl.DateTimeFormat(language, {
-              ...options,
-              timeStyle: 'short',
-              dateStyle: 'short',
-            }).format(date)
-          } else {
-            return relativeTimeFormat(language, options).format(
-              -value,
-              thresholds[i].unit as 'second',
-            )
-          }
+      for (const [unit, duration, suffix] of thresholds) {
+        if (Math.abs(elapsed) < duration || (compact && suffix === null))
+          continue
+        if (!compact) {
+          return relativeTimeFormat(language, options).format(
+            Math.trunc(-elapsed / duration),
+            unit,
+          )
         }
+
+        // Days 360–364 still belong to the first year.
+        const count = Math.floor(elapsed / duration)
+        const value = unit === 'month' ? Math.min(count, 11) : count
+        if (/^en(-|$)/i.test(language)) return `${value}${suffix}`
+        return numberFormat(language, {
+          style: 'unit',
+          unit,
+          // Narrow months and minutes share the same label in e.g. ja and nl.
+          unitDisplay: unit === 'month' ? 'short' : 'narrow',
+        }).format(value)
       }
       return 'Now'
     } catch {
@@ -76,7 +85,7 @@
     options?: Intl.RelativeTimeFormatOptions
     /** BCP 47 tag used for formatting; defaults to English. */
     locale?: string
-    /** Render an absolute date/time instead of "3 hours ago". */
+    /** Render an absolute date/time instead of elapsed time. */
     absolute?: boolean
     style?: string
     class?: string

@@ -63,7 +63,9 @@
     z-index: 50;
     pointer-events: none;
     width: 100%;
-    transition: bottom 0.4s cubic-bezier(0.075, 0.82, 0.165, 1);
+    @media (prefers-reduced-motion: no-preference) {
+      transition: bottom 200ms var(--ease-cubic);
+    }
 
     @variant md {
       position: sticky;
@@ -73,30 +75,22 @@
     :global {
       .shell-navbar {
         pointer-events: auto;
-        backdrop-filter: blur(var(--blur-xl));
-        border-width: 1px;
-        border-color: var(--color-slate-100);
-        border-top: none;
+        border-top: 1px solid var(--color-card-border);
         background-color: var(--color-slate-50);
 
         @variant md {
-          border-left: none;
-          border-right: none;
-          background-color: --alpha(var(--color-slate-50) / 70%);
+          border-top: none;
+          border-bottom: 1px solid var(--color-card-border);
         }
 
         @variant dark {
           background-color: var(--color-zinc-950);
-          border-color: var(--color-zinc-900);
-          @variant md {
-            background-color: --alpha(var(--color-zinc-950) / 70%);
-          }
         }
       }
     }
   }
 
-  /* Under Coves the navbar is the page surface, opaque so content scrolls
+  /* Under Coves Classic the navbar is the page surface, opaque so content scrolls
      under it unseen.
      .page-band is in the selector only to outrank the dark rules above. */
   :global(html[data-grain]) .shell-navbar-holder {
@@ -147,16 +141,10 @@
       .shell-main {
         width: 100%;
         grid-area: main;
-        background-color: var(--color-slate-25);
-        border-left: 1px solid var(--color-slate-100);
-        border-right: 1px solid var(--color-slate-100);
+        background-color: var(--color-column);
+        border-left: 1px solid var(--color-card-border);
+        border-right: 1px solid var(--color-card-border);
         padding-bottom: calc(var(--spacing) * 22);
-
-        @variant dark {
-          background-color: var(--color-zinc-925);
-          border-left: 1px solid var(--color-zinc-900);
-          border-right: 1px solid var(--color-zinc-900);
-        }
 
         @variant md {
           padding-bottom: calc(var(--spacing) * 6);
@@ -199,7 +187,7 @@
     }
   }
 
-  /* Under Coves the side panels let the body's fixed grain through and keep
+  /* Under Coves Classic the side panels let the body's fixed grain through and keep
      their borders; the feed column carries its own grain, which scrolls with
      the posts. */
   :global(html[data-grain]) .shell-content :global(.shell-aside) {

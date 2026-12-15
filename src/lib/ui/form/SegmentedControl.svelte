@@ -44,14 +44,17 @@
   class="flex items-center gap-1 w-max max-w-full z-0 relative overflow-auto"
 >
   {#each options as option, index}
-    <label>
+    <label
+      class="rounded-xl has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-checked:outline-slate-50 dark:has-checked:outline-zinc-900"
+    >
       <input
         type="radio"
         bind:group={selectedIndex}
         value={index}
         name={id}
         id="{id}-{option?.toString()}"
-        class="hidden"
+        disabled={disabled[index]}
+        class="sr-only"
       />
       <TabButton
         selected={selectedIndex == index}

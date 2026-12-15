@@ -129,11 +129,30 @@ describe('GET /theme colour scheme', () => {
   })
 })
 
+describe('GET /theme first-paint palette', () => {
+  it('renders Coastal variables on the server without PUBLIC_THEME', async () => {
+    const tag = openingHtmlTag(await themePage())
+    const style = /\bstyle="([^"]*)"/i.exec(tag)?.[1] ?? ''
+    expect(style).toContain('--color-zinc-950:rgb(20 22 24);')
+    expect(style).toContain('--color-light-community:rgb(29 111 106);')
+    expect(style).toContain('--color-dark-community:rgb(235 193 99);')
+  })
+
+  it('renders the instance override without layering Coastal roles onto it', async () => {
+    const tag = openingHtmlTag(await themePage({}, instanceThemeBaseUrl))
+    const style = /\bstyle="([^"]*)"/i.exec(tag)?.[1] ?? ''
+    expect(style).toContain('--color-zinc-950:rgb(0 0 0);')
+    expect(style).not.toContain('--color-zinc-950:rgb(20 22 24);')
+    expect(style).not.toContain('--color-light-community:')
+    expect(style).not.toContain('--color-dark-community:')
+  })
+})
+
 describe('GET /theme grain marker', () => {
   // global-setup runs the main server with PUBLIC_THEME removed and a second
   // one with a valid PUBLIC_THEME, so the host env can't decide either case.
   it.each([
-    { server: 'no PUBLIC_THEME', origin: baseUrl, grain: true },
+    { server: 'no PUBLIC_THEME', origin: baseUrl, grain: false },
     {
       server: 'a valid PUBLIC_THEME',
       origin: instanceThemeBaseUrl,

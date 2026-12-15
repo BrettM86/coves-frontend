@@ -240,11 +240,7 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    border: 1px solid var(--color-slate-200);
-
-    @variant dark {
-      border-color: var(--color-zinc-900);
-    }
+    border: 1px solid var(--color-inset-border);
 
     & > * {
       width: 100%;

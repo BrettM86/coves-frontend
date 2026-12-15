@@ -141,6 +141,12 @@ describe('community loader', () => {
     )
   })
 
+  it('avoids repeating the community header in the sidebar', async () => {
+    const result = await load(makeArgs('news.coves.social'))
+
+    expect(result).toHaveProperty('slots.sidebar.props.showHeader', false)
+  })
+
   it('fetches the requested community and returns its feed', async () => {
     const result = await load(makeArgs('news.coves.social'))
 

@@ -7,8 +7,8 @@
   import {
     ChevronLeft,
     ChevronRight,
-    Image,
-    RefreshCw,
+    ImagePlus,
+    RotateCcw,
     TextCursorInput,
     X,
   } from '$lib/ui/kit/icon'
@@ -152,7 +152,7 @@
       <Label>{$t('form.post.images')}</Label>
       <Button
         size="sm"
-        icon={Image}
+        icon={ImagePlus}
         disabled={busy || strip.items.length >= MAXIMUM_ATTACHMENTS}
         onclick={() => input?.click()}
       >
@@ -243,7 +243,7 @@
                 </p>
                 <Button
                   size="sm"
-                  icon={RefreshCw}
+                  icon={RotateCcw}
                   disabled={busy}
                   onclick={() => onretry?.()}
                 >

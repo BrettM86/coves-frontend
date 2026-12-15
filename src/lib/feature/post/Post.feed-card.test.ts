@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
 import type { PostView } from '$lib/api/coves/types'
 import { actionNames, leafWithText, renderPost } from './Post.feed-card.render'
 import {
@@ -17,7 +18,7 @@ const feedCard = (post = linkPost()) => renderPost(post, { view: 'cozy' })
 const linkCard = (article: Element) =>
   article.querySelector('[data-testid="link-card"]')
 
-const bodyInset = (article: Element) => article.querySelector('.line-clamp-5')
+const bodyPreview = (article: Element) => article.querySelector('.line-clamp-5')
 
 const thumbnails = (root: Element) =>
   [...root.querySelectorAll('img')].filter((image) =>
@@ -90,22 +91,32 @@ describe('Post feed card link card', () => {
     ).toHaveLength(0)
   })
 
-  it('shows the body in an inset preview that keeps markdown links', () => {
+  it('shows the body in a borderless preview that keeps markdown links', () => {
     const article = feedCard()
-    const body = bodyInset(article)
+    const body = bodyPreview(article)
 
     expect(body).not.toBeNull()
     if (!body) return
+    expect(
+      body.closest('.bg-inset-surface, .border-inset-border')?.className,
+    ).toBeUndefined()
     expect(body.textContent).toContain('Sweeney spoke at length.')
     const link = body.querySelector('a')
     expect(link?.getAttribute('href')).toBe('https://example.com/interview')
     expect(link?.textContent?.trim()).toBe('the interview')
   })
 
-  // The preview keeps a plain body's single line breaks: the paragraph text
-  // still holds the '\n' characters, and the preview element declares
-  // pre-line whitespace on its paragraphs with the `[&_p]:whitespace-pre-line`
-  // class token so they render as line breaks.
+  it('preserves line breaks in feed preview paragraph styles', () => {
+    // Newlines survive in textContent even when the browser collapses them.
+    const appStyles = readFileSync(
+      new URL('../../../app.css', import.meta.url),
+      'utf8',
+    )
+    expect(appStyles).toMatch(
+      /\.feed-body-preview\s+\.content-prose\s+p\s*\{[^}]*white-space:\s*pre-line\s*;/,
+    )
+  })
+
   it.each([
     {
       name: 'three lines',
@@ -114,15 +125,13 @@ describe('Post feed card link card', () => {
     },
     { name: 'two lines', body: 'alpha\nbeta', text: 'alpha\nbeta' },
   ])('keeps the single line breaks of a $name plain body', ({ body, text }) => {
-    const preview = feedCard(linkPost({ body })).querySelector(
-      '.feed-body-preview',
+    const article = feedCard(linkPost({ body }))
+    const paragraphs = article.querySelectorAll(
+      '.feed-body-preview .content-prose p',
     )
-
-    expect(preview).not.toBeNull()
-    if (!preview) return
-    const paragraphs = [...preview.querySelectorAll('p')]
-    expect(paragraphs.map((paragraph) => paragraph.textContent)).toEqual([text])
-    expect(preview.classList.contains('[&_p]:whitespace-pre-line')).toBe(true)
+    expect([...paragraphs].map((paragraph) => paragraph.textContent)).toEqual([
+      text,
+    ])
   })
 
   // line-clamp-5 counts line boxes, not the blank-line margins between
@@ -135,30 +144,30 @@ describe('Post feed card link card', () => {
     expect(preview).not.toBeNull()
     if (!preview) return
     expect(preview.classList.contains('line-clamp-5')).toBe(true)
-    expect(preview.classList.contains('max-h-[5lh]!')).toBe(true)
+    expect(preview.classList.contains('max-h-[5lh]')).toBe(true)
   })
 
-  // PostBody sets a muted text colour; the feed preview uses the main ink
-  // and marks it important so it wins over PostBody's own colour classes.
-  it('renders the body preview in the main ink colour', () => {
-    const preview = feedCard().querySelector('.feed-body-preview')
+  it('uses the title and body typography for each post layout', () => {
+    const cozy = feedCard()
+    const compact = renderPost(linkPost(), { view: 'compact' })
+    const detail = renderPost(linkPost(), { view: 'cozy', expandBody: true })
 
-    expect(preview).not.toBeNull()
-    if (!preview) return
-    expect(preview.classList.contains('text-slate-900!')).toBe(true)
-    expect(preview.classList.contains('dark:text-zinc-100!')).toBe(true)
-  })
-
-  it('gives the detail page body the feed preview ink', () => {
-    const article = renderPost(linkPost(), { view: 'cozy', expandBody: true })
-    const body = [...article.querySelectorAll('section')].find((section) =>
-      section.textContent?.includes('Sweeney spoke at length.'),
+    for (const [article, selector] of [
+      [cozy, 'h2.feed-title'],
+      [compact, 'h2.compact-title'],
+      [detail, 'h1.post-title'],
+    ] as const) {
+      const title = article.querySelector(selector)
+      expect(title?.textContent?.trim()).toBe('nap time')
+      expect(title?.querySelectorAll('a')).toHaveLength(1)
+      expect(title?.querySelectorAll('p')).toHaveLength(0)
+    }
+    expect(cozy.querySelector('.feed-body-preview')?.textContent).toContain(
+      'Sweeney spoke at length.',
     )
-
-    expect(body).toBeDefined()
-    if (!body) return
-    expect(body.classList.contains('text-slate-900!')).toBe(true)
-    expect(body.classList.contains('dark:text-zinc-100!')).toBe(true)
+    expect(detail.querySelector('section.post-body')?.textContent).toContain(
+      'Sweeney spoke at length.',
+    )
   })
 
   it('shows a YouTube link as the player plus one link card without a thumbnail', () => {
@@ -178,7 +187,7 @@ describe('Post feed card link card', () => {
 
   it('renders a body longer than 1000 characters through to its end', () => {
     const body = 'Long paragraph. '.repeat(100) + 'END_OF_FULL_BODY'
-    const preview = bodyInset(feedCard(linkPost({ body })))
+    const preview = bodyPreview(feedCard(linkPost({ body })))
 
     expect(preview).not.toBeNull()
     expect(preview?.textContent).toContain('END_OF_FULL_BODY')
@@ -342,11 +351,21 @@ describe('Post feed card hostile native image', () => {
 })
 
 describe('Post feed card acceptance', () => {
-  it('orders header, title, body bubble, one link card, then the action footer', () => {
+  it.each(['cozy', 'compact'] as const)(
+    'groups both %s post votes on one recessed surface',
+    (view) => {
+      const article = renderPost(linkPost(), { view })
+      const votes = article.querySelector('footer [role="group"]')
+      expect(votes?.querySelectorAll('button')).toHaveLength(2)
+      expect(votes?.classList.contains('bg-recessed')).toBe(true)
+    },
+  )
+
+  it('orders header, title, body preview, one link card, then the action footer', () => {
     const article = feedCard()
     const header = article.querySelector('header')
     const title = article.querySelector('h2')
-    const body = bodyInset(article)
+    const body = bodyPreview(article)
     const card = linkCard(article)
     const footer = article.querySelector('footer')
 
@@ -381,7 +400,7 @@ describe('Post feed card acceptance', () => {
     ).toBeNull()
   })
 
-  it('renders feed header, inset body, link card and feed action bar together', () => {
+  it('renders feed header, body preview, link card and feed action bar together', () => {
     const article = feedCard()
 
     const communityLink = article.querySelector('header a[href^="/c/"]')
@@ -389,7 +408,7 @@ describe('Post feed card acceptance', () => {
     if (!communityLink) return
     expect(leafWithText(communityLink, '!cats')).toHaveLength(1)
 
-    expect(bodyInset(article)).not.toBeNull()
+    expect(bodyPreview(article)).not.toBeNull()
     expect(linkCard(article)).not.toBeNull()
     expect(actionNames(article)).toEqual([
       'Upvote',

@@ -44,9 +44,7 @@
 >
   {#if !children}
     {#if community.visibility === 'private'}
-      <span
-        class="text-xs px-1.5 py-0.5 rounded bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-zinc-400"
-      >
+      <span class="text-xs px-1.5 py-0.5 rounded bg-recessed text-muted">
         {$t('routes.admin.config.listingType.local')}
       </span>
     {/if}

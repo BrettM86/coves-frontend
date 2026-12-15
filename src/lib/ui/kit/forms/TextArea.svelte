@@ -31,10 +31,6 @@
 </script>
 
 <script lang="ts">
-  const borderClass = `
-	border border-slate-200 dark:border-zinc-800
-	`
-
   let {
     label = undefined,
     value = $bindable(),
@@ -53,21 +49,17 @@
   }: Props = $props()
 </script>
 
-<div class="flex flex-col gap-1 {clazz}">
+<div class="flex min-w-0 flex-col gap-1.5 {clazz}">
   {#if customLabel || label}
     <Label
       for={id}
       text={label}
-      class="peer-invalid:text-red-500 {required
-        ? "after:content-['*'] after:text-red-500 after:ml-1"
-        : ''}"
+      class={required ? "after:content-['*'] after:text-error after:ml-1" : ''}
     >
       {@render customLabel?.()}
     </Label>
   {/if}
-  <div
-    class="rounded-xl flex flex-col items-center text-sm bg-white dark:bg-zinc-950 {clazz}"
-  >
+  <div class="form-field flex flex-col items-center text-sm {clazz}">
     <textarea
       {id}
       {placeholder}
@@ -79,21 +71,14 @@
       {...rest}
       class={[
         sizeClass[size],
-        borderClass,
-        `focus:border-slate-800 dark:focus:border-zinc-200 bg-white dark:bg-zinc-950
-      focus:outline-hidden focus:ring-2 ring-slate-800/50 rounded-xl dark:ring-zinc-200/50
-      transition-all text-sm w-full disabled:bg-slate-100
-		disabled:cursor-not-allowed dark:disabled:bg-zinc-900 invalid:border-red-500!
-		peer invalid:text-red-500 z-10`,
-        suffix && 'rounded-b-none border-b-0',
+        'rounded-xl z-10',
+        suffix && 'rounded-b-none',
         clazz,
       ]}
     ></textarea>
     {#if suffix}
       <div
-        class="{borderClass} {sizeClass[
-          size
-        ]} w-full border-t-0 rounded-xl rounded-t-none
+        class="{sizeClass[size]} w-full text-muted
       flex items-center"
       >
         {@render suffix?.()}

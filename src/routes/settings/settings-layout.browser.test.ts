@@ -191,3 +191,35 @@ describe('settings layout notifications tab', () => {
     },
   )
 })
+
+it('switches languages and restores null when Auto is selected', async () => {
+  const { settings } = await import('$lib/app/state/settings.svelte')
+  const AppSettings = (await import('./app/+page.svelte')).default
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  )
+  settings.language = null
+  mounted = svelte.mount(AppSettings, { target, intro: false })
+  svelte.flushSync()
+
+  const language = target.querySelector<HTMLSelectElement>(
+    'select[aria-label="Language"]',
+  )
+  expect(language?.options[0]?.textContent?.trim()).toBe('Auto')
+  expect(language?.selectedOptions[0]?.textContent?.trim()).toBe('Auto')
+  expect(settings.language).toBeNull()
+
+  if (!language) throw new Error('No language selector')
+  for (const value of ['fr', '']) {
+    language.value = value
+    language.dispatchEvent(new Event('change', { bubbles: true }))
+    svelte.flushSync()
+    expect(settings.language).toBe(value || null)
+    expect(language.value).toBe(value)
+  }
+})

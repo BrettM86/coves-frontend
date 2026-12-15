@@ -21,7 +21,7 @@
     Icon,
     Bug,
     Ban,
-    CircleUser,
+    UserRound,
     LogIn,
     LogOut,
     Monitor,
@@ -44,7 +44,7 @@
 {#if profile.current.type === 'authenticated'}
   <MenuButton
     href={`/profile/${encodeURIComponent(profile.current.handle)}`}
-    icon={CircleUser}
+    icon={UserRound}
   >
     {$t('profile.profile')}
   </MenuButton>

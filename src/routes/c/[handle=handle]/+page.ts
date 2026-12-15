@@ -159,6 +159,7 @@ export async function load({ params, fetch, url, route }) {
         component: CommunityCard,
         props: {
           community: feedData?.community,
+          showHeader: false,
           moderators,
         },
       },

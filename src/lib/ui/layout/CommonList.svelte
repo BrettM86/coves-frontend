@@ -40,7 +40,7 @@
           selected?.(item) && 'selected',
           clazz,
         ]}
-        style="--i: {index < 10 ? index * sizeDelay[size] : 0}ms;"
+        style="--i: {Math.min(index * sizeDelay[size], 120)}ms;"
       >
         {@render itemSnippet?.(item, index)}
       </li>
@@ -61,10 +61,9 @@
   }
   ul > :global(li) {
     transition: background-color 0.1s;
-    background-color: var(--color-white);
+    background-color: var(--color-inset-surface);
     container-type: inline-size;
-    border: 1px solid
-      color-mix(in oklab, var(--color-slate-50), var(--color-slate-100));
+    border: 1px solid var(--color-inset-border);
 
     border-radius: var(--radius-lg) var(--radius-lg);
 
@@ -78,7 +77,7 @@
     }
 
     &:hover {
-      background-color: var(--color-slate-25);
+      background-color: var(--color-inset-hover);
     }
   }
 
@@ -98,45 +97,12 @@
   }
 
   ul > :global(li.selected) {
-    background-color: color-mix(
-      in oklab,
-      var(--color-white),
-      var(--color-slate-50)
-    );
-  }
-
-  :global(.dark) ul > :global(li.selected) {
-    background-color: color-mix(
-      in oklab,
-      var(--color-zinc-900) 90%,
-      var(--color-zinc-800)
-    );
-  }
-
-  :global(.dark) ul > :global(li) {
-    border: 1px solid var(--color-zinc-900);
-    background-color: color-mix(
-      in oklab,
-      var(--color-zinc-925),
-      var(--color-zinc-900)
-    );
-
-    &:hover {
-      background-color: var(--color-zinc-900);
-    }
-
-    &:active {
-      background-color: color-mix(
-        in oklab,
-        var(--color-zinc-900) 80%,
-        var(--color-zinc-925)
-      );
-    }
+    background-color: var(--color-nav-selected);
   }
 
   @keyframes pop-in {
     from {
-      transform: translateY(16px);
+      transform: translateY(4px);
       opacity: 0;
     }
     to {
@@ -149,26 +115,10 @@
     --delay: var(--i, 0ms);
   }
 
-  :global(.animate > *:only-child) {
-    animation: pop-in 1s forwards cubic-bezier(0.16, 1, 0.3, 1);
-    animation-delay: var(--delay, 0ms);
-    opacity: 0;
-  }
-
-  :global(.animate:not(:has(> * + *))) {
-    animation: pop-in 1s forwards cubic-bezier(0.16, 1, 0.3, 1);
-    animation-delay: var(--delay, 0ms);
-    opacity: 0;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    :global(.animate > *:only-child) {
-      animation: none;
-      opacity: 1;
-    }
-    :global(.animate:not(:has(> * + *))) {
-      animation: none;
-      opacity: 1;
+  @media (prefers-reduced-motion: no-preference) {
+    .animate {
+      animation: pop-in 180ms var(--ease-cubic) backwards;
+      animation-delay: var(--delay, 0ms);
     }
   }
 </style>

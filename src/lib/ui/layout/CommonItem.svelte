@@ -26,19 +26,19 @@
     'flex gap-2 p-5',
     orientation == 'horizontal'
       ? 'flex-row items-center'
-      : 'flex-col items-staRT',
+      : 'flex-col items-start',
   ]}
 >
   <Avatar url={icon} alt={title} width={detail ? 32 : 24} circle={false} />
-  <a class="flex-1 flex flex-col group" {href}>
-    <h3 class="font-medium text-base overflow-hidden text-ellipsis leading-5">
+  <a class="min-w-0 flex-1 flex flex-col group" {href}>
+    <h3 class="font-semibold text-base wrap-anywhere leading-5">
       {title}
     </h3>
-    <p class="text-sm text-slate-600 dark:text-zinc-400">
+    <p class="content-metadata text-muted wrap-anywhere">
       {detail}
     </p>
   </a>
-  <div class="flex flex-row gap-2 items-center">
+  <div class="flex shrink-0 flex-row gap-2 items-center">
     {@render children?.()}
   </div>
 </div>

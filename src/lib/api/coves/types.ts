@@ -1245,7 +1245,33 @@ export interface SearchCommunitiesResponse {
   total?: number
 }
 
+export interface SearchParams {
+  q: string
+  cursor?: string
+  limit?: number
+}
+
+export interface ContentSearchParams extends SearchParams {
+  sort: 'relevance' | 'new' | 'top'
+}
+
+export interface SearchCommentsResponse {
+  comments: { comment: CommentView; post: PostView }[]
+  cursor?: string
+}
+
+export type SearchActor = Pick<
+  ProfileViewDetailed,
+  'did' | 'handle' | 'displayName' | 'avatar' | 'aggregator'
+>
+
+export interface SearchActorsResponse {
+  actors: SearchActor[]
+  cursor?: string
+}
+
 export interface SearchCommunitiesParams {
+  sort?: 'relevance' | 'popular'
   q: string
   visibility?: CommunityVisibility
   limit?: number

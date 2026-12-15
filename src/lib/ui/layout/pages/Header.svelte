@@ -4,7 +4,7 @@
   const sizes = {
     sm: 'text-2xl',
     md: 'text-3xl',
-    lg: 'text-4xl',
+    lg: 'text-2xl sm:text-3xl',
     xl: 'text-6xl',
   }
 
@@ -35,7 +35,7 @@
     pageHeader &&
       `page-band w-[calc(100%+1.5rem)] sm:w-[calc(100%+3rem)]
   bg-slate-50 dark:bg-zinc-950 -mx-3 sm:-mx-6 sm:px-6 sm:pb-6 px-4 pb-4 -mt-64 pt-64
-   border-b border-slate-100 dark:border-zinc-900 font-display margin z-0 mb-3 sm:mb-6`,
+   border-b border-card-border font-display margin z-0 mb-3 sm:mb-6`,
   ]}
   {style}
   aria-label={$t('aria.element.pageHeader')}
@@ -44,7 +44,7 @@
     <h1
       class={[
         sizes[size],
-        'flex gap-2 w-full tracking-tight font-medium',
+        'flex gap-2 w-full tracking-tight font-semibold leading-snug wrap-anywhere',
         clazz,
       ]}
     >

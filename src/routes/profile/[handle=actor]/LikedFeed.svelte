@@ -39,10 +39,7 @@
       <li
         class={[
           'relative post-container',
-          index > 0 &&
-            (settings.view == 'cozy'
-              ? 'border-t-[0.5px] border-card-border'
-              : 'border-t border-slate-200 dark:border-zinc-800'),
+          index > 0 && 'border-t-[0.5px] border-card-border',
         ]}
         data-post-uri={item.post.uri}
       >

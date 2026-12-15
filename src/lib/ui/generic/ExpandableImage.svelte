@@ -4,7 +4,7 @@
   import { isImageSourceUrl } from '$lib/api/coves/image-proxy'
   import { t } from '$lib/app/state/i18n'
   import { Button, Material, toast } from '$lib/ui/kit'
-  import { ChevronLeft, ChevronRight, Forward, X } from '$lib/ui/kit/icon'
+  import { ChevronLeft, ChevronRight, Share, X } from '$lib/ui/kit/icon'
   import { backOut } from 'svelte/easing'
   import { SvelteSet } from 'svelte/reactivity'
   import { fade, scale } from 'svelte/transition'
@@ -290,7 +290,7 @@
             size="square-lg"
             rounding="pill"
             aria-label={$t('post.actions.more.share')}
-            icon={Forward}
+            icon={Share}
           ></Button>
         {/if}
         <Button

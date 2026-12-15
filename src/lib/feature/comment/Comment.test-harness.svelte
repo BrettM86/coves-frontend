@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { CommentView, StrongRef } from '$lib/api/coves/types'
+  import type { DID } from '$lib/types/atproto'
   import { untrack } from 'svelte'
   import Comment from './Comment.svelte'
   import {
@@ -10,10 +11,12 @@
   let {
     initialComment,
     postRef,
+    postAuthorDid,
     initiallyReplying = false,
   }: {
     initialComment: CommentView
     postRef: StrongRef
+    postAuthorDid?: DID
     initiallyReplying?: boolean
   } = $props()
 
@@ -42,4 +45,4 @@
   }
 </script>
 
-<Comment bind:node {postRef} bind:replying />
+<Comment bind:node {postRef} {postAuthorDid} bind:replying />

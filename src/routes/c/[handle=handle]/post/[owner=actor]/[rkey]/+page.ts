@@ -273,7 +273,7 @@ export async function load({ params, url, fetch, route }) {
       ? {
           sidebar: {
             component: CommunityCard,
-            props: { community },
+            props: { community, hydrate: !!hydrated },
           },
         }
       : undefined,

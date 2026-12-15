@@ -179,6 +179,25 @@ function count() {
   return target.querySelector('output[aria-label="Comment count"]')?.textContent
 }
 
+it('separates top-level comments and nested replies with the card hairline', async () => {
+  const provider = await mountProvider()
+  const parent = commentFixture('parent', 'Existing comment')
+  const reply = commentFixture('reply', 'Nested reply', parent.comment)
+  provider.refresh([
+    { ...parent, replies: [reply] },
+    commentFixture('second', 'Second comment'),
+  ])
+  client.flushSync()
+  for (const selector of [
+    'li#comment-second',
+    'li#comment-parent li#comment-reply',
+  ]) {
+    const row = target.querySelector(selector)
+    expect(row?.classList.contains('border-card-border')).toBe(true)
+    expect(row?.classList.contains('border-t-[0.5px]')).toBe(true)
+  }
+})
+
 describe('created comment feedback', () => {
   it('keeps a successful in-flight reply when refreshed comments omit its parent', async () => {
     const provider = await mountProvider()

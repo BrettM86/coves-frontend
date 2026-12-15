@@ -82,6 +82,10 @@ import type {
   GetTimelineParams,
   ListCommunitiesParams,
   ListCommunitiesResponse,
+  SearchParams,
+  ContentSearchParams,
+  SearchCommentsResponse,
+  SearchActorsResponse,
   SearchCommunitiesResponse,
   PostViewUnion,
   ProfileViewDetailed,
@@ -152,6 +156,9 @@ export const NSID = {
   getModerators: 'social.coves.community.getModerators',
   resolveHandle: 'com.atproto.identity.resolveHandle',
   listCommunities: 'social.coves.community.list',
+  searchPosts: 'social.coves.feed.searchPosts',
+  searchComments: 'social.coves.feed.searchComments',
+  searchActors: 'social.coves.actor.searchActors',
   searchCommunities: 'social.coves.community.search',
   createCommunity: 'social.coves.community.create',
   getCreationAllowance: 'social.coves.community.getCreationAllowance',
@@ -360,6 +367,18 @@ export class CovesClient {
     params?: ListCommunitiesParams,
   ): Promise<ListCommunitiesResponse> {
     return this.xrpc.query(NSID.listCommunities, params)
+  }
+
+  searchPosts(params: ContentSearchParams): Promise<FeedResponse> {
+    return this.xrpc.query(NSID.searchPosts, params)
+  }
+
+  searchComments(params: ContentSearchParams): Promise<SearchCommentsResponse> {
+    return this.xrpc.query(NSID.searchComments, params)
+  }
+
+  searchActors(params: SearchParams): Promise<SearchActorsResponse> {
+    return this.xrpc.query(NSID.searchActors, params)
   }
 
   searchCommunities(

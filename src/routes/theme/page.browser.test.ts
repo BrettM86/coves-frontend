@@ -84,8 +84,7 @@ function openImportDialog(): HTMLElement {
 }
 
 /** Mounts the page on custom theme 1 with a red primary-900. */
-async function mountRedAccentTheme() {
-  const colors = covesColors()
+async function mountRedAccentTheme(colors: ThemeColors = covesColors()) {
   colors.primary['900'] = '220 38 38'
   harness.themeState.data.themes = [
     ...harness.themeState.data.themes.filter((theme) => theme.id !== 1),
@@ -394,7 +393,8 @@ describe('theme page', () => {
 
     click(buttonNamed('routes.theme.tint.reset', section))
 
-    const defaults = covesColors()
+    const { getDefaultColors } = await import('$lib/app/state/theme/presets')
+    const defaults = getDefaultColors()
     expect(harness.themeState.current.colors.slate).toEqual(defaults.slate)
     expect(harness.themeState.current.colors.zinc).toEqual(defaults.zinc)
     expect(harness.themeState.current.colors.primary).toEqual({
@@ -409,7 +409,13 @@ describe('theme page', () => {
   })
 
   it('Reset is disabled while the neutrals are the defaults and enabled after a tint', async () => {
-    await mountRedAccentTheme()
+    const { getDefaultColors } = await import('$lib/app/state/theme/presets')
+    const defaults = getDefaultColors()
+    await mountRedAccentTheme({
+      ...covesColors(),
+      slate: defaults.slate,
+      zinc: defaults.zinc,
+    })
     const section = accentSection()
 
     expect(buttonNamed('routes.theme.tint.reset', section).disabled).toBe(true)
@@ -418,6 +424,26 @@ describe('theme page', () => {
 
     expect(buttonNamed('routes.theme.tint.reset', section).disabled).toBe(false)
   })
+
+  it.each(['light', 'dark'])(
+    'Reset restores an edited %s neutral role even when both ramps are unchanged',
+    async (scheme) => {
+      const { getDefaultColors } = await import('$lib/app/state/theme/presets')
+      await mountRedAccentTheme(getDefaultColors())
+      const reset = buttonNamed('routes.theme.tint.reset', accentSection())
+      expect(reset.disabled).toBe(true)
+
+      harness.themeState.setColor(scheme, 'inset', '#123456')
+      harness.client.flushSync()
+      expect(reset.disabled).toBe(false)
+
+      click(reset)
+      expect(harness.themeState.current.colors[scheme].inset).toBe(
+        getDefaultColors()[scheme].inset,
+      )
+      expect(reset.disabled).toBe(true)
+    },
+  )
 
   it('switching to another theme clears the pressed strength', async () => {
     await mountRedAccentTheme()

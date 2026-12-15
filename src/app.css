@@ -7,25 +7,40 @@
   --font-system: system-ui;
   --font-inter: Inter, system-ui, sans-serif;
   --font-display: Inter, system-ui, sans-serif;
+  --font-brand: Fraunces, Georgia, serif;
   --font-mono: monospace;
+
+  --text-reading: 0.9375rem;
+  --text-metadata: 0.8125rem;
+  --leading-reading: 1.6;
+  --leading-preview: 1.45;
+  --leading-metadata: 1.4;
 
   --animate-pop-in: pop-in 0.8s cubic-bezier(0.075, 0.82, 0.165, 1) forwards;
 
   --ease-cubic: cubic-bezier(0.075, 0.82, 0.165, 1);
   --spacing-22: 88px;
 
-  --color-slate-25: rgb(252 253 254);
-  --color-zinc-925: rgb(28 28 32);
+  --color-slate-25: rgb(255 252 244);
+  --color-zinc-925: rgb(26 31 33);
 
-  /* Coves' page and ink, so a first visit paints Coves before any theme
-     variables reach <html>; a selected theme's inline variables override. */
-  --color-slate-50: rgb(253 252 250);
-  --color-slate-900: rgb(26 26 28);
-  --color-zinc-100: rgb(255 248 240);
-  --color-zinc-950: rgb(15 15 16);
+  /* Coastal page and ink, also used before theme variables reach <html>. */
+  --color-slate-50: rgb(251 244 227);
+  --color-slate-900: rgb(10 46 44);
+  --color-zinc-100: rgb(234 230 217);
+  --color-zinc-950: rgb(20 22 24);
 
-  /* The Coves logo's coral, for brand accents. */
-  --color-brand: #f3876a;
+  /* Named roles can be customized independently of the neutral ramps. */
+  --color-brand: var(--color-light-brand, #f3876a);
+  --color-liked: var(--color-light-heart, #ff0033);
+  --color-vote-count: var(--color-light-count, #ff0033);
+  --color-input-border: var(--color-light-inputborder, var(--color-slate-500));
+  --color-nav-selected: var(
+    --color-light-nav,
+    color-mix(in srgb, var(--color-slate-200) 60%, transparent)
+  );
+  --color-link: var(--color-light-link, var(--color-blue-600));
+  --color-button: var(--color-light-button);
 
   --color-bluesky-surface: #151d28;
   --color-bluesky-surface-hover: #1c2939;
@@ -34,18 +49,33 @@
   --color-bluesky-brand: #0a7aff;
   --color-bluesky-link: #1185fe;
 
-  /* Feed card palette for every theme but Coves. Light values; `.dark`
-     overrides, and html[data-grain] below swaps in Coves' own. The inset
-     surface fills the body bubble and the link card. Meta, muted, hover and
-     the image edge follow the theme's slate shades, so custom themes drive
-     them. */
-  --color-community: #4a9994;
-  --color-inset-surface: rgb(241 245 249);
-  --color-inset-border: rgb(226 232 240);
+  /* Feed card palette for Coastal and custom themes. Each token prefers an
+     explicit semantic role (--color-light-* / --color-dark-*) and falls back
+     to the neutral ramp or Kelp default when a preset omits semantic roles.
+     html[data-grain] below overrides these for the Coves Classic preset. */
+  --color-community: var(--color-light-community, #4a9994);
+  --color-column: var(--color-light-column, var(--color-slate-25));
+  --color-inset-surface: var(--color-light-inset, rgb(241 245 249));
+  --color-recessed: var(--color-light-recessed, var(--color-slate-100));
+  --color-inset-border: var(
+    --color-light-rule,
+    var(--color-light-border, rgb(226 232 240))
+  );
   --color-inset-hover: color-mix(in srgb, var(--color-inset-surface), black 3%);
-  --color-card-border: rgb(231 229 228);
-  --color-meta: var(--color-slate-500);
-  --color-muted: var(--color-slate-600);
+  --color-card-border: var(--color-light-border, rgb(231 229 228));
+  --color-meta: var(--color-light-meta, var(--color-slate-500));
+  --color-muted: var(--color-light-muted, var(--color-slate-600));
+  --color-error: #9e261d;
+  --color-warning: #a66a14;
+  --color-success: #1e8e4e;
+
+  /* 6-step Coastal comment threading depth indicators (matches mobile). */
+  --color-thread-0: #d44718;
+  --color-thread-1: #1d6f6a;
+  --color-thread-2: #c48324;
+  --color-thread-3: #527a64;
+  --color-thread-4: #4b6b8a;
+  --color-thread-5: #9e5242;
   --color-image-edge: color-mix(
     in srgb,
     var(--color-slate-900) 6%,
@@ -72,6 +102,293 @@
       transform: translateY(0px);
       opacity: 1;
     }
+  }
+}
+
+@layer components {
+  .wordmark {
+    @apply font-brand font-bold tracking-[-0.02em] text-primary-900 dark:text-zinc-100;
+  }
+
+  .navigation-item {
+    @apply text-muted rounded-xl transition-colors;
+  }
+
+  .navigation-item:hover {
+    @apply text-slate-900 dark:text-zinc-100 bg-nav-selected;
+  }
+
+  .navigation-item[aria-current='page'] {
+    @apply text-slate-900 dark:text-zinc-100 font-semibold;
+  }
+
+  .navigation-item[aria-current='page'] .navigation-label {
+    @apply relative;
+  }
+
+  .navigation-item[aria-current='page'] .navigation-label::after {
+    content: '';
+    @apply absolute inset-x-0 -bottom-1 h-[3px] rounded-full bg-brand;
+  }
+
+  .navigation-item.navigation-link[aria-current='page'] {
+    @apply relative bg-nav-selected;
+  }
+
+  .navigation-link[aria-current='page']::before {
+    content: '';
+    @apply absolute rounded-full bg-brand pointer-events-none;
+    @apply max-md:inset-x-0 max-md:mx-auto max-md:-bottom-1 max-md:h-[3px] max-md:w-5;
+    @apply md:start-1 md:inset-y-0 md:my-auto md:h-5 md:w-[3px];
+  }
+
+  .surface-title {
+    @apply font-display text-xl font-semibold tracking-tight leading-snug;
+    overflow-wrap: anywhere;
+  }
+
+  .identity-name {
+    @apply text-slate-900 dark:text-zinc-100;
+  }
+
+  .setting-icon {
+    @apply shrink-0 self-center rounded-lg bg-recessed text-community p-1.5;
+  }
+
+  .stat-value {
+    @apply font-semibold tabular-nums;
+  }
+
+  .raised-surface,
+  .material-info {
+    @apply border border-inset-border bg-inset-surface;
+  }
+
+  .material-info {
+    @apply text-slate-900 dark:text-zinc-100;
+  }
+
+  .material-error {
+    --status-color: var(--color-error);
+  }
+
+  .material-success {
+    --status-color: var(--color-success);
+  }
+
+  .material-warning {
+    --status-color: var(--color-warning);
+  }
+
+  .material-error,
+  .material-success,
+  .material-warning {
+    border: 1px solid color-mix(in srgb, var(--status-color) 35%, transparent);
+    background: color-mix(
+      in srgb,
+      var(--status-color) 8%,
+      var(--color-inset-surface)
+    );
+    color: color-mix(in srgb, var(--status-color) 70%, var(--color-slate-900));
+
+    @variant dark {
+      color: var(--status-color);
+    }
+  }
+
+  .form-field {
+    @apply border border-input-border bg-inset-surface rounded-xl transition-colors;
+  }
+
+  .form-field:where(:focus-within) {
+    @apply border-primary-900 dark:border-primary-100 ring-2 ring-primary-900/20 dark:ring-primary-100/25;
+  }
+
+  .form-field:has(:user-invalid, [aria-invalid='true']) {
+    @apply border-error ring-error/20;
+  }
+
+  .form-field :is(input, textarea) {
+    @apply min-w-0 w-full bg-transparent text-base sm:text-sm focus:outline-hidden placeholder:text-meta disabled:cursor-not-allowed disabled:bg-recessed;
+  }
+
+  /* Inline Markdown inherits its surface's role. Block renderers share
+     the prose elements and spacing below. */
+  .post-title,
+  .feed-title,
+  .compact-title {
+    @apply font-display font-semibold tracking-tight;
+    overflow-wrap: anywhere;
+  }
+
+  .post-title {
+    @apply text-xl;
+    line-height: 1.7;
+
+    @variant sm {
+      line-height: var(--leading-snug);
+    }
+  }
+
+  .feed-title,
+  .compact-title {
+    @apply text-base;
+    line-height: 1.3;
+  }
+
+  .feed-title {
+    letter-spacing: -0.3px;
+
+    @variant sm {
+      @apply text-lg;
+      letter-spacing: normal;
+      line-height: var(--leading-metadata);
+    }
+  }
+
+  .content-metadata,
+  .secondary-label {
+    line-height: var(--leading-metadata);
+  }
+
+  .content-metadata {
+    font-size: var(--text-metadata);
+  }
+
+  .secondary-label {
+    font-size: var(--text-xs);
+  }
+
+  .content-prose {
+    overflow-wrap: anywhere;
+    line-height: var(--prose-leading, var(--leading-reading));
+  }
+
+  .content-prose p {
+    max-width: 70ch;
+  }
+
+  /* Faceted text retains the author's blank lines inside a paragraph.
+     Markdown splits on blank lines, so leave the same space between them. */
+  .content-prose p + p {
+    margin-block-start: 1lh;
+  }
+
+  .content-prose ol {
+    @apply pl-5 list-decimal;
+  }
+
+  .content-prose ul {
+    @apply pl-8 list-disc;
+  }
+
+  .content-prose li::marker {
+    color: var(--color-meta);
+  }
+
+  .content-prose th {
+    @apply text-base font-medium;
+  }
+
+  .content-prose td {
+    @apply text-sm;
+  }
+
+  .content-prose .code-baseline {
+    @apply text-xs;
+  }
+
+  .content-inline {
+    --inline-code-size: 1em;
+  }
+
+  .content-prose > * + *,
+  .content-prose blockquote > * + * {
+    margin-block-start: var(--prose-gap, 1rem);
+  }
+
+  .content-prose blockquote {
+    @apply border-l-2 border-inset-border px-3 py-1;
+  }
+
+  .content-prose :is(h1, h2, h3, h4, h5, h6) {
+    @apply font-medium tracking-tight leading-snug;
+  }
+
+  .content-prose :is(h1, h2, h3) {
+    @apply font-semibold;
+  }
+
+  .content-prose h1 {
+    font-size: var(--text-4xl);
+  }
+  .content-prose h2 {
+    font-size: var(--text-3xl);
+  }
+  .content-prose h3 {
+    font-size: var(--text-2xl);
+  }
+  .content-prose h4 {
+    font-size: var(--text-xl);
+  }
+  .content-prose h5 {
+    font-size: var(--text-lg);
+  }
+  .content-prose h6 {
+    font-size: var(--text-base);
+  }
+
+  .post-body,
+  .comment-body,
+  .feed-body-preview {
+    @apply text-slate-900 dark:text-zinc-100;
+    line-height: var(--prose-leading, var(--leading-reading));
+  }
+
+  .post-body {
+    font-size: var(--text-base);
+  }
+
+  .comment-body,
+  .feed-body-preview {
+    font-size: var(--text-reading);
+  }
+
+  .comment-body {
+    --prose-leading: var(--leading-normal);
+    --prose-gap: 0.75rem;
+  }
+
+  .faceted-text,
+  .post-body p,
+  .comment-body p {
+    white-space: pre-wrap;
+  }
+
+  .toast-body {
+    --prose-leading: var(--leading-snug);
+    line-height: var(--prose-leading);
+    overflow-wrap: anywhere;
+    max-width: 70ch;
+  }
+
+  /* Keep every preview block on the same line grid as the five-line clamp. */
+  .feed-body-preview {
+    --prose-leading: var(--leading-preview);
+    --prose-gap: 1lh;
+  }
+
+  .feed-body-preview .content-prose :is(h1, h2, h3, h4, h5, h6) {
+    font-size: inherit;
+    line-height: inherit;
+  }
+
+  .feed-body-preview .content-prose blockquote {
+    padding-block: 0;
+  }
+
+  .feed-body-preview .content-prose p {
+    white-space: pre-line;
   }
 }
 
@@ -114,7 +431,15 @@
    served with a year-long immutable cache; hooks.server.ts has Kit preload it. */
 @font-face {
   font-family: 'Inter';
+  font-weight: 100 900;
   src: url('./lib/assets/fonts/Inter.woff2') format('woff2');
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Fraunces';
+  src: url('./lib/assets/fonts/Fraunces-Bold.woff2') format('woff2');
+  font-weight: 700;
   font-display: swap;
 }
 
@@ -122,11 +447,11 @@ body {
   @apply bg-slate-50 text-slate-900 dark:bg-zinc-950 dark:text-zinc-100 accent-slate-950 dark:accent-zinc-50;
 }
 
-/* The Coves default's page surface: a pre-rendered noise tile over the page
+/* Coves Classic's page surface: a pre-rendered noise tile over the page
    colour. On the body it is fixed, so the side panels stay still; the feed
-   column (Shell.svelte) paints its own copy, which scrolls. hooks.server.ts
-   and theme-boot.js keep data-grain on <html> only while Coves is the
-   selected theme. Opaque bands that sit on the page (.page-band: the page
+   column (Shell.svelte) paints its own copy, which scrolls. The theme state
+   and pre-paint script keep data-grain on <html> only for Coves Classic.
+   Opaque bands that sit on the page (.page-band: the page
    header, the navbar) paint the same surface so they carry no seam against
    it. */
 html[data-grain] {
@@ -162,17 +487,41 @@ html[data-grain] body {
 
 .dark {
   color-scheme: dark;
-  --color-community: #63b5b1;
-  --color-inset-surface: #1a1f26;
-  --color-inset-border: #2a2f36;
+  --color-brand: var(--color-dark-brand, #f3876a);
+  --color-liked: var(--color-dark-heart, #ff0033);
+  --color-vote-count: var(--color-dark-count, #ff0033);
+  --color-input-border: var(--color-dark-inputborder, var(--color-zinc-500));
+  --color-nav-selected: var(
+    --color-dark-nav,
+    color-mix(in srgb, var(--color-zinc-800) 60%, transparent)
+  );
+  --color-link: var(--color-dark-link, var(--color-blue-400));
+  --color-button: var(--color-dark-button);
+  --color-community: var(--color-dark-community, #63b5b1);
+  --color-column: var(--color-dark-column, var(--color-zinc-925));
+  --color-inset-surface: var(--color-dark-inset, #1a1f26);
+  --color-recessed: var(--color-dark-recessed, var(--color-zinc-950));
+  --color-inset-border: var(
+    --color-dark-rule,
+    var(--color-dark-border, #2a2f36)
+  );
   --color-inset-hover: color-mix(in srgb, var(--color-inset-surface), white 4%);
-  --color-card-border: #2d2a28;
-  --color-meta: var(--color-zinc-400);
-  --color-muted: var(--color-zinc-300);
+  --color-card-border: var(--color-dark-border, #2d2a28);
+  --color-meta: var(--color-dark-meta, var(--color-zinc-400));
+  --color-muted: var(--color-dark-muted, var(--color-zinc-300));
+  --color-error: #ff6b6b;
+  --color-warning: #ebc163;
+  --color-success: #34c77b;
+  --color-thread-0: #f06a35;
+  --color-thread-1: #7bc5ba;
+  --color-thread-2: #e8b84a;
+  --color-thread-3: #74b48c;
+  --color-thread-4: #7ca8cc;
+  --color-thread-5: #d98873;
   --color-image-edge: color-mix(in srgb, var(--color-zinc-50) 6%, transparent);
 }
 
-/* The Coves default's own feed card palette (App colors). */
+/* Feed card palette for Coves Classic. */
 html[data-grain] {
   --color-community: #2f7d79;
   --color-inset-surface: #ffffff;
@@ -204,6 +553,14 @@ html.dark[data-grain] {
   cursor: wait !important;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin,
+  .animate-pulse,
+  .animate-pop-in {
+    animation: none;
+  }
+}
+
 #nprogress {
   z-index: 999 !important;
   position: fixed !important;
@@ -221,18 +578,18 @@ html.dark[data-grain] {
 }
 
 pre:not(.code-baseline) {
-  @apply bg-slate-100 p-2 rounded-xl my-2 max-w-full whitespace-pre-wrap
-  border-slate-200 border dark:bg-zinc-950 dark:border-zinc-900 text-xs;
+  @apply bg-recessed p-2 rounded-xl my-2 max-w-full whitespace-pre-wrap
+  border-inset-border border text-xs;
 }
 
 :not(pre) > code:not(.code-baseline) {
-  @apply bg-slate-100 dark:bg-zinc-950;
+  @apply bg-recessed;
   padding-left: 0.25rem;
   padding-right: 0.25rem;
   padding-top: 0.125rem;
   padding-bottom: 0.125rem;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: var(--inline-code-size, 0.75rem);
 }
 
 select:focus-visible,

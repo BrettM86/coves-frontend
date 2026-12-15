@@ -71,23 +71,18 @@
       {/if}
     </div>
   {/if}
-  <div class="flex @md/setting:flex-row gap-2">
+  <div class="flex @md/setting:flex-row gap-3">
     {#if icon}
-      <Icon
-        src={icon}
-        size="32"
-        class="bg-red-200/20 dark:bg-red-600/20 p-1.5 self-center
-         rounded-lg color text-red-500 dark:text-red-300"
-      />
+      <Icon src={icon} size="32" class="setting-icon" />
     {/if}
     <Switch
       bind:checked
       class="flex-row-reverse items-center w-full"
       labelClass="flex-1 mr-auto"
     >
-      <h1 class="font-medium text-base">{title}</h1>
+      <span class="font-medium text-base">{title}</span>
       {#if description}
-        <p class="text-slate-600 dark:text-zinc-400 text-sm">
+        <p class="text-muted text-sm">
           {description}
         </p>
       {/if}

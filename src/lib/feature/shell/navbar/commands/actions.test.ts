@@ -19,6 +19,8 @@ describe('dynamicActions', () => {
     if (!action?.href) throw new Error('Missing search action URL')
 
     const url = new URL(action.href, 'https://coves.example')
+    expect(url.pathname).toBe('/search')
+    expect(url.searchParams.get('type')).toBe('communities')
     expect(url.searchParams.get('q')).toBe(query)
   })
 })

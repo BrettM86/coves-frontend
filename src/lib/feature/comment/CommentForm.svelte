@@ -256,7 +256,7 @@
   }}
   ondrop={(event) => addTransferredFiles(event, event.dataTransfer?.files)}
   onpaste={(event) => addTransferredFiles(event, event.clipboardData?.files)}
-  class="flex flex-col gap-2 relative"
+  class="flex flex-col gap-2 relative min-w-0"
 >
   <MarkdownEditor
     bind:this={editor}
@@ -277,7 +277,12 @@
         imageCount: embedImages(embed).length,
       })}
       {@const layout = imageLayout(embed, parsed.content, parsed.facets)}
-      <RichText content={parsed.content} facets={parsed.facets} {embed} />
+      <RichText
+        class="comment-body"
+        content={parsed.content}
+        facets={parsed.facets}
+        {embed}
+      />
       {#if layout.gallery.length > 0}
         <PostGallery
           images={layout.gallery}
@@ -297,12 +302,12 @@
         class="w-8 h-8"
         rounding="xl"
       >
-        <Icon src={X} size="16" class="text-slate-600 dark:text-zinc-400" />
+        <Icon src={X} size="16" class="text-muted" />
       </Button>
       <Button
         submit
         color="primary"
-        rounding="xl"
+        rounding="pill"
         {loading}
         disabled={locked || loading || banned}
       >

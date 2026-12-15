@@ -19,7 +19,7 @@
     Archive,
     ChevronsUp,
     ExternalLink,
-    TriangleAlert,
+    CircleAlert,
   } from '$lib/ui/kit/icon'
   import { expoOut } from 'svelte/easing'
   import { fly } from 'svelte/transition'
@@ -626,12 +626,7 @@
             {@attach reportSeen(seenFeed, feedPost)}
             class={[
               'relative post-container',
-              // Each row draws the divider above it in its own view's style,
-              // so a compact pinned row in a cozy feed keeps its own.
-              row > 0 &&
-                (rowView == 'cozy'
-                  ? 'border-t-[0.5px] border-card-border'
-                  : 'border-t border-slate-100 dark:border-zinc-900'),
+              row > 0 && 'border-t-[0.5px] border-card-border',
             ]}
           >
             <Post
@@ -657,7 +652,7 @@
       <Material color="error" class="flex flex-col gap-4">
         <div>
           <Icon
-            src={TriangleAlert}
+            src={CircleAlert}
             size="20"
             class="inline-block rounded-lg clear-both float-left mr-2"
           />

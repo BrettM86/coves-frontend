@@ -401,6 +401,7 @@ describe('comment permalink loader', () => {
       sidebar: { component: unknown; props: { community: unknown } }
     }
     expect(slots.sidebar.component).toBe(CommunityCard)
+    expect(slots.sidebar.props).toHaveProperty('hydrate', true)
     expect(slots.sidebar.props.community).toEqual(
       hydratedPost(POSTV2_URI).community,
     )
@@ -542,6 +543,7 @@ describe('comment permalink loader', () => {
       sidebar: { component: unknown; props: { community: unknown } }
     }
     expect(slots.sidebar.component).toBe(CommunityCard)
+    expect(slots.sidebar.props).not.toHaveProperty('hydrate', true)
     expect(slots.sidebar.props.community).toEqual(
       hydratedPost(POSTV2_URI).community,
     )

@@ -127,7 +127,7 @@
     listitem: MdListItem,
     subscript: MdSubscript,
     superscript: MdSuperscript,
-    space: MdParagraph,
+    space: MdPassthrough,
     list_item: MdListItem,
     text: MdText,
     escape: MdText,
@@ -159,14 +159,8 @@
 
   export type Renderer = keyof typeof renderers
 
-  /**
-   * What Markdown publishes to its renderers: MdParagraph reads `noStyle` and
-   * MdHeading reads `inline`. Read and write it only through the accessors
-   * below, so a field added here is checked at every use.
-   */
   export interface MarkdownContext {
     inline: boolean
-    noStyle: boolean
   }
 
   const markdownContextKey = Symbol('markdown context')
@@ -221,29 +215,20 @@
     class: clazz = '',
   }: Props = $props()
 
-  // Context is set once at init, so spreading the prop values here would pin
-  // them to whatever they were when this instance mounted — a `noStyle` or
-  // `inline` toggle on a mounted Markdown would never reach the renderers.
-  // Getters keep the consumers (all of which read plain properties, none of
-  // which spread or serialize the object) on the live values.
-  const options: MarkdownContext = {
+  // A mounted renderer can switch between inline and block content.
+  setMarkdownContext({
     get inline() {
       return inline
     },
-    get noStyle() {
-      return noStyle
-    },
-  }
-
-  setMarkdownContext(options)
+  })
 
   let tokens = $derived(lex(source))
 </script>
 
 <svelte:element
-  this={inline ? 'div' : 'article'}
+  this={inline ? 'span' : 'article'}
   dir="auto"
-  class={[!noStyle && 'break-words space-y-4 leading-normal', clazz]}
+  class={[!noStyle && (inline ? 'content-inline' : 'content-prose'), clazz]}
   {style}
 >
   <MdTree

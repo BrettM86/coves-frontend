@@ -19,7 +19,7 @@
   <div
     class="w-full bg-slate-25 dark:bg-zinc-925 h-9 flex items-center justify-between p-2"
   >
-    <pre class="code-baseline text-xs"> {language ?? ''}</pre>
+    <pre class="code-baseline"> {language ?? ''}</pre>
     <Button
       size="square-sm"
       color="tertiary"
@@ -38,5 +38,5 @@
     </Button>
   </div>
   <pre
-    class="code-baseline w-full overflow-x-auto whitespace-pre text-xs bg-white dark:bg-zinc-950 px-4 py-3">{code}</pre>
+    class="code-baseline w-full overflow-x-auto whitespace-pre bg-white dark:bg-zinc-950 px-4 py-3">{code}</pre>
 </Material>

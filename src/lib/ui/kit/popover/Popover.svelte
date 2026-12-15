@@ -33,6 +33,7 @@
 </script>
 
 <script lang="ts">
+  import { motionDuration } from '$lib/ui/kit/util/motion'
   import {
     type Middleware,
     type Placement,
@@ -216,7 +217,7 @@
   <Portal class="z-150">
     <div
       transition:scale={{
-        duration: 175,
+        duration: motionDuration(150),
         start: 0.95,
         opacity: 0,
         easing: expoOut,

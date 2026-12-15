@@ -279,14 +279,18 @@ round-trip behave.
 
 ## Section 7 — Explore & Discovery
 
-**Scope**: `src/routes/explore/`, `src/routes/communities/`,
+**Scope**: `src/routes/explore/`, `src/routes/search/`, `src/routes/communities/`,
 `src/lib/feature/community/CommunityItem*.svelte`
 
 **Scenarios**:
 
 - `/explore/communities` lists communities with names, avatars, member counts.
-- Search/filter narrows the list; empty query restores it; no-results state is
-  a designed empty state, not a blank page.
+- From Explore, search for a community. The search defaults to Communities
+  and opens `/search`. Check Relevance and Popular, then switch to Posts,
+  Comments and People. Verify the query carries over and an unmatched term
+  shows an empty state. Return to Explore to browse all communities.
+- Check the desktop header search and the mobile search above Explore and
+  search results. Other mobile pages should omit the search field.
 - Normalize the chosen community’s initial subscription state; join from the
   explore list and verify the community page, then leave/restore the intended
   final state. Do not depend on section 3’s membership state.

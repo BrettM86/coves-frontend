@@ -19,7 +19,7 @@
   }
 
   const colors = {
-    subtle: 'text-slate-600 dark:text-zinc-400',
+    subtle: 'text-muted',
     none: '',
   }
 
@@ -50,10 +50,7 @@
 
 {#snippet divider()}
   <div
-    class={[
-      'flex-1 border-slate-200/70 dark:border-zinc-800 border-b',
-      !border && 'opacity-0',
-    ]}
+    class={['flex-1 border-card-border border-b', !border && 'opacity-0']}
   ></div>
 {/snippet}
 
@@ -72,7 +69,7 @@
   {#if children}
     <svelte:element
       this={element}
-      class="font-medium text-left flex flex-row gap-1 items-center"
+      class="font-semibold text-left flex flex-row gap-1 items-center"
     >
       {@render children?.()}
     </svelte:element>

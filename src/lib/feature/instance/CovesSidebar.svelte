@@ -50,18 +50,13 @@
 
 <aside
   bind:this={aside}
-  class={[
-    'w-full text-slate-600 dark:text-zinc-400 flex flex-col gap-4 text-sm',
-    clazz,
-  ]}
+  class={['w-full text-muted flex flex-col gap-4 text-sm', clazz]}
 >
   <div class="flex flex-col items-center gap-3 pt-2">
     <LilDude width={80} />
     <div class="text-center">
-      <h2 class="text-lg font-semibold text-slate-900 dark:text-zinc-100">
-        Coves
-      </h2>
-      <p class="text-xs text-slate-500 dark:text-zinc-500">
+      <h2 class="wordmark text-lg">Coves</h2>
+      <p class="secondary-label text-meta">
         Community forums on the atmosphere
       </p>
     </div>
@@ -89,7 +84,7 @@
         {$t('cards.site.stats')}
       </EndPlaceholder>
       {#if siteStats.data}
-        <div class="flex flex-row gap-4 flex-wrap px-3">
+        <div class="grid grid-cols-2 gap-3 px-3">
           <LabelStat
             label={$t('content.communities')}
             content={siteStats.data.communities.toString()}

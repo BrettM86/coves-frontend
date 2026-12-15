@@ -168,11 +168,7 @@
   {:else if prefix}
     {@render prefix?.()}
   {:else if icon}
-    <Icon
-      src={icon}
-      size="16"
-      class={[color == 'secondary' && 'text-slate-600 dark:text-zinc-400']}
-    />
+    <Icon src={icon} size="16" class={[color == 'secondary' && 'text-muted']} />
   {/if}
   {@render children?.()}
   {@render suffix?.()}
@@ -208,19 +204,25 @@
 
     .btn-primary {
       border: 1px solid transparent;
-      background: radial-gradient(
-        circle at 20% 0%,
-        var(--color-primary-800),
-        var(--color-primary-900)
+      background: var(
+        --color-button,
+        radial-gradient(
+          circle at 20% 0%,
+          var(--color-primary-800),
+          var(--color-primary-900)
+        )
       );
       background-size: 110% 110% !important;
       color: var(--color-slate-50);
 
       @variant dark {
-        background: radial-gradient(
-          circle at center right,
-          var(--color-primary-200),
-          var(--color-primary-100)
+        background: var(
+          --color-button,
+          radial-gradient(
+            circle at center right,
+            var(--color-primary-200),
+            var(--color-primary-100)
+          )
         );
         color: var(--color-zinc-900);
       }
@@ -241,36 +243,15 @@
     }
 
     .btn-secondary {
-      border: 1px solid var(--color-slate-200);
-      border-bottom-color: var(--color-slate-300);
-      background-color: var(--color-white);
-
-      @variant dark {
-        border: 1px solid var(--color-zinc-800);
-        background-color: var(--color-zinc-900);
-      }
+      border: 1px solid var(--color-inset-border);
+      background-color: var(--color-inset-surface);
 
       @variant hover {
-        background-color: color-mix(
-          in oklab,
-          var(--color-white),
-          var(--color-slate-50)
-        );
-        @variant dark {
-          background-color: color-mix(
-            in oklab,
-            var(--color-zinc-925),
-            var(--color-zinc-900)
-          );
-        }
+        background-color: var(--color-inset-hover);
       }
 
       @variant active {
-        background-color: var(--color-slate-100);
-
-        @variant dark {
-          background-color: var(--color-zinc-925);
-        }
+        background-color: var(--color-recessed);
       }
     }
 
@@ -312,7 +293,7 @@
     }
 
     .btn-ghost {
-      border: 1px solid var(--color-slate-200);
+      border: 1px solid var(--color-inset-border);
 
       @variant hover {
         background-color: var(--color-slate-100);
@@ -323,7 +304,6 @@
       }
 
       @variant dark {
-        border-color: var(--color-zinc-800);
         @variant hover {
           background-color: var(--color-zinc-800);
           border-color: var(--color-zinc-700);

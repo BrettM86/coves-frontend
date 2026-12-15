@@ -9,8 +9,6 @@
   import EndPlaceholder from '$lib/ui/layout/EndPlaceholder.svelte'
   import { Material } from '$lib/ui/kit'
   import { CircleHelp } from '$lib/ui/kit/icon'
-  import { expoOut } from 'svelte/easing'
-  import { fly } from 'svelte/transition'
 
   let { data } = $props()
 
@@ -23,24 +21,17 @@
 </script>
 
 {#if navigating.to?.route.id == '/explore/communities'}
-  <div class="flex flex-col gap-3">
-    {#each new Array(5) as _, index}
-      {_}
-      <div
-        in:fly|global={{
-          duration: 800,
-          easing: expoOut,
-          y: 12,
-          delay: index * 100,
-        }}
-        style="width: {(1 / ((index + 1) % 3)) * 100}%"
-      >
-        <Skeleton />
-      </div>
+  <div
+    class="flex flex-col gap-3"
+    role="status"
+    aria-label={$t('aria.loading')}
+  >
+    {#each Array(5) as _}
+      <Skeleton />
     {/each}
   </div>
 {:else}
-  <div class="flex flex-col h-full">
+  <div class="@container flex flex-col h-full">
     {#if data.communities.length == 0}
       <Placeholder
         icon={CircleHelp}
@@ -54,22 +45,12 @@
         {$t('routes.search.top')}
       </EndPlaceholder>
       <div
-        class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4 items-center border-0!"
+        class="grid grid-cols-1 @lg:grid-cols-2 @3xl:grid-cols-3 gap-4 items-center border-0!"
       >
-        {#each data.communities.slice(0, 3) as community, index (community.did)}
-          <div
-            class="h-full"
-            in:fly|global={{
-              duration: 1000,
-              easing: expoOut,
-              delay: index < 20 ? index * 100 : 0,
-              y: 16,
-            }}
-          >
-            <Material padding="none" rounding="3xl" class="h-full">
-              <CommunityItemBig {community} />
-            </Material>
-          </div>
+        {#each data.communities.slice(0, 3) as community (community.did)}
+          <Material padding="none" rounding="3xl" class="h-full">
+            <CommunityItemBig {community} />
+          </Material>
         {/each}
       </div>
     {/if}

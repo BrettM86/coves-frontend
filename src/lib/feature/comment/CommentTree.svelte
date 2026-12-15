@@ -109,9 +109,10 @@
   }
 </script>
 
-<ul>
+<ul class={nodes[0]?.depth ? 'mt-3 [&>li:last-child]:pb-0' : ''}>
   {#each nodes as node, index (node.comment.uri)}
     <Comment
+      class="border-t-[0.5px] border-card-border"
       bind:node={nodes[index]}
       {post}
       {postRef}
@@ -119,8 +120,9 @@
       contentClass={[
         (node.children.length > 0 || node.comment.stats.replyCount > 0) &&
           'border-l',
-        'ml-2.5 pl-3 sm:pl-4 lg:pl-5',
+        'ml-2.5 pl-3 sm:pl-4',
         'comment-border',
+        `thread-depth-${node.depth % 6}`,
       ]}
       bind:open={nodes[index].expanded}
     >
@@ -129,7 +131,12 @@
         onclick={() => (nodes[index].expanded = !nodes[index].expanded)}
         aria-label={$t('comment.expand')}
       ></button>
-      <div class={['comment-corner', node.depth == 0 && 'hidden']}></div>
+      <div
+        class={[
+          'comment-corner',
+          node.depth == 0 ? 'hidden' : `thread-depth-${(node.depth - 1) % 6}`,
+        ]}
+      ></div>
       {#if node.children?.length > 0}
         <CommentTree
           {post}
@@ -148,7 +155,7 @@
             href={commentLink(post, node.comment.uri, node.comment.author)}
             rounding="pill"
             color="tertiary"
-            class="font-normal text-slate-600 dark:text-zinc-400"
+            class="font-normal text-muted"
             shadow="none"
             icon={CircleArrowRight}
           >
@@ -160,7 +167,7 @@
             disabled={nodes[index].loading}
             rounding="pill"
             color="tertiary"
-            class="font-normal text-slate-600 dark:text-zinc-400"
+            class="font-normal text-muted"
             shadow="none"
             loaderWidth={16}
             onclick={() => fetchChildren(nodes[index])}
@@ -177,27 +184,32 @@
 <style>
   @reference '../../../app.css';
 
-  :global(.comment-border) {
-    border-color: var(--color-slate-200);
-    @variant dark {
-      border-color: var(--color-zinc-800);
-    }
+  :global(.thread-depth-0) {
+    --thread-color: var(--color-thread-0);
+  }
+  :global(.thread-depth-1) {
+    --thread-color: var(--color-thread-1);
+  }
+  :global(.thread-depth-2) {
+    --thread-color: var(--color-thread-2);
+  }
+  :global(.thread-depth-3) {
+    --thread-color: var(--color-thread-3);
+  }
+  :global(.thread-depth-4) {
+    --thread-color: var(--color-thread-4);
+  }
+  :global(.thread-depth-5) {
+    --thread-color: var(--color-thread-5);
+  }
 
-    transition: border-color 600ms cubic-bezier(0.075, 0.82, 0.165, 1);
+  :global(.comment-border) {
+    border-color: color-mix(in srgb, var(--thread-color) 55%, transparent);
+
+    transition: border-color 300ms cubic-bezier(0.075, 0.82, 0.165, 1);
 
     &:has(:global(> * > .expand-btn:hover:not(:active))) {
-      border-color: color-mix(
-        in oklab,
-        var(--color-primary-900),
-        var(--color-slate-500)
-      );
-      @variant dark {
-        border-color: color-mix(
-          in oklab,
-          var(--color-primary-100),
-          var(--color-zinc-500)
-        );
-      }
+      border-color: var(--thread-color);
     }
   }
 
@@ -217,10 +229,7 @@
     border-bottom-left-radius: calc(infinity * 1px);
     border-left-width: 1px;
     border-bottom-width: 1px;
-    border-color: var(--color-slate-200);
-    @variant dark {
-      border-color: var(--color-zinc-800);
-    }
+    border-color: color-mix(in srgb, var(--thread-color) 55%, transparent);
     width: calc(var(--spacing) * 3);
     height: calc(var(--spacing) * 3);
 

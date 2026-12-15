@@ -24,7 +24,7 @@
   import { publishedToDate } from '$lib/ui/util/date'
   import { Badge, Button, Modal, toast } from '$lib/ui/kit'
   import RelativeDate from '$lib/ui/util/RelativeDate.svelte'
-  import { Icon, Mic, Minus, Plus, Trash2 } from '$lib/ui/kit/icon'
+  import { Icon, Minus, Plus, Trash2 } from '$lib/ui/kit/icon'
   import { expoOut } from 'svelte/easing'
   import type { ClassValue } from 'svelte/elements'
   import { slide } from 'svelte/transition'
@@ -132,7 +132,7 @@
 
   // Shared by the RichText and Markdown body branches.
   const bodyClass = $derived([
-    'text-[15px] sm:text-base text-slate-700 dark:text-zinc-300 *:leading-[1.6] break-words space-y-3',
+    'comment-body',
     page.url.hash.slice(1) === domId &&
       'material-info px-3 py-1.5 rounded-xl max-w-max',
   ])
@@ -243,18 +243,14 @@
 
 <li class={['py-3 relative', clazz]} id={domId}>
   {#if meta}
-    {@const creatorIsOp =
-      !node.comment.isDeleted &&
-      postAuthorDid !== undefined &&
-      node.comment.author?.did === postAuthorDid}
     <label
       for="comment-expand-{node.comment.uri}"
-      class="flex flex-row cursor-pointer gap-2 items-center group text-sm flex-wrap w-full z-0 group relative"
+      class="flex flex-wrap cursor-pointer gap-x-2 gap-y-1 items-center content-metadata w-full z-0 group relative"
     >
       <div
         class={[
           'absolute -inset-0.5 right-1 group-hover:right-0 group-hover:-inset-1.5 opacity-0 group-hover:opacity-100 transition-all',
-          'bg-slate-100 dark:bg-zinc-900 -z-10 rounded-full inline-flex items-center justify-end',
+          'bg-recessed -z-10 rounded-full inline-flex items-center justify-end',
         ]}
       >
         {#if node.comment.stats.replyCount > 0}
@@ -290,25 +286,29 @@
         </span>
       {:else}
         <span
-          class={[
-            'flex flex-row gap-1 items-center',
-            creatorIsOp && 'text-blue-600 dark:text-blue-400 font-bold',
-          ]}
+          class="flex min-w-0 max-w-fit flex-[1_1_6rem] gap-[5px] items-center"
         >
           <UserLink avatarSize={20} avatar user={node.comment.author} />
+          {#if postAuthorDid && node.comment.author.did === postAuthorDid}
+            <span
+              aria-hidden="true"
+              title={$t('comment.originalPoster')}
+              class="shrink-0 rounded-[4px] bg-community/14 px-[5px] py-[1.5px] text-[0.625rem] leading-[1.1] font-bold tracking-[0.04em] text-slate-900 dark:text-community"
+            >
+              {$t('comment.originalPosterBadge')}
+            </span>
+            <span class="sr-only">{$t('comment.originalPoster')}</span>
+          {/if}
         </span>
-        {#if creatorIsOp}
-          <Icon size="16" src={Mic} class="text-blue-500 dark:text-blue-400" />
-        {/if}
       {/if}
       <RelativeDate
-        class="text-slate-600 dark:text-zinc-400"
+        class="shrink-0 secondary-label text-meta"
         date={publishedToDate(node.comment.createdAt)}
       />
       {#if sensitive}
         <Badge color="red-subtle">{$t('post.badges.nsfw')}</Badge>
       {/if}
-      <span class="text-slate-600 dark:text-zinc-400 flex flex-row gap-2 ml-1">
+      <span class="text-muted flex gap-2 empty:hidden">
         <!-- One badge: a moderator removal, or any other deletion. -->
         {#if node.comment.localState !== 'RestoredAwaitingRefresh'}
           {#if node.comment.deletionReason === 'moderator'}
@@ -329,7 +329,7 @@
         {/if}
       </span>
       {#if settings.debugInfo}
-        <span class="text-slate-600 dark:text-zinc-400 font-mono ml-auto">
+        <span class="text-muted truncate font-mono ml-auto">
           {node.comment.uri}
         </span>
       {/if}
@@ -343,11 +343,7 @@
   />
   <div class={['expand max-w-full', contentClass]} inert={!open}>
     <div id="comment-content">
-      <div
-        class={[
-          'flex flex-col whitespace-pre-wrap max-w-full gap-1 mt-1 relative w-full',
-        ]}
-      >
+      <div class={['flex flex-col max-w-full gap-2 mt-2 relative w-full']}>
         <SensitiveCommentContent comment={node.comment} {sensitive}>
           {#if node.comment.localState === 'RestoredAwaitingRefresh'}
             <p class={bodyClass}>
@@ -358,15 +354,10 @@
               content={node.comment.record.content}
               facets={node.comment.record.facets}
               embed={commentEmbed}
-              noStyle
               class={bodyClass}
             />
           {:else}
-            <Markdown
-              source={node.comment.record.content}
-              noStyle
-              class={bodyClass}
-            />
+            <Markdown source={node.comment.record.content} class={bodyClass} />
           {/if}
           {#if commentLayout.gallery.length > 0}
             <PostGallery
@@ -399,7 +390,7 @@
 
       <!-- A comment that became a placeholder can no longer be replied to. -->
       {#if replying && !node.comment.isDeleted}
-        <div transition:slide={{ duration: 600, easing: expoOut }}>
+        <div class="mt-3" transition:slide={{ duration: 600, easing: expoOut }}>
           <CommentForm
             label={$t('comment.reply')}
             {postRef}

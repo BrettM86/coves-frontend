@@ -21,7 +21,7 @@ import {
 import {
   type IconSource,
   ChartColumn,
-  CircleUser,
+  UserRound,
   Clock,
   Columns3,
   Earth,
@@ -142,7 +142,7 @@ export function getGroups(
               {
                 href: `/profile/${encodeURIComponent(profile.handle)}`,
                 name: t.get('profile.profile'),
-                icon: CircleUser,
+                icon: UserRound,
               },
               {
                 name: t.get('account.logout'),
@@ -266,7 +266,7 @@ export function dynamicActions(query: string): Group {
     {
       name: t.get('nav.commands.communities', { default: query.trim() }),
       icon: Newspaper,
-      href: `/explore/communities?q=${encodeURIComponent(query)}`,
+      href: `/search?type=communities&q=${encodeURIComponent(query)}`,
     },
   ]
 

@@ -107,11 +107,11 @@ All optional. Booleans accept `true`/`false`. They seed a new user's settings
 
 | Variable                        | Default        | Description                                              |
 | ------------------------------- | -------------- | -------------------------------------------------------- |
-| `PUBLIC_THEME`                  | Coves default  | Theme page export or colours only. The name is ignored.  |
+| `PUBLIC_THEME`                  | Coastal        | Theme export or colours only. Missing shades use Mono.   |
 | `PUBLIC_COLORSCHEME`            | `system`       | `system`, `light` or `dark`.                             |
 | `PUBLIC_FONT`                   | `inter`        | Font preset.                                             |
 | `PUBLIC_LANGUAGE`               | browser locale | Force a UI language code.                                |
-| `PUBLIC_VIEW`                   | `compact`      | Feed view: `compact`, `cozy`, …                          |
+| `PUBLIC_VIEW`                   | `cozy`         | Feed view: `compact`, `cozy`, …                          |
 | `PUBLIC_DEFAULT_FEED`           | `discover`     | Default feed listing.                                    |
 | `PUBLIC_DEFAULT_FEED_SORT`      | `hot`          | Default post sort.                                       |
 | `PUBLIC_DEFAULT_FEED_TIMEFRAME` | `all`          | Default timeframe for time-bound sorts.                  |

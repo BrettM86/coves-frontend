@@ -80,8 +80,7 @@
       <Icon
         src={icon}
         size="32"
-        class="bg-red-200/20 dark:bg-red-600/20 p-1.5 rounded-lg color
-          text-red-500 dark:text-red-300 float-left mr-2 clear-both"
+        class="setting-icon"
         style="grid-area: icon;"
       />
     {/if}
@@ -93,7 +92,7 @@
     </h2>
     {#if description}
       <div
-        class="text-slate-600 dark:text-zinc-400 text-sm"
+        class="text-muted text-sm"
         style="grid-area: description; place-self: start start;"
       >
         {@render description?.()}
@@ -102,7 +101,8 @@
     {#if children}
       <div
         class={[
-          'w-full flex flex-col gap-2 flex-1 max-w-full shrink-0 row-span-2 max-md:mt-2',
+          'w-full flex flex-col gap-2 flex-1 max-w-full shrink-0 row-span-2 mt-2',
+          adaptive && '@lg/setting:mt-0',
           optionClass,
         ]}
         style="grid-area: children;"
@@ -116,7 +116,8 @@
 <style>
   .setting-grid {
     display: grid;
-    grid-template-columns: auto 1fr;
+    column-gap: 0.75rem;
+    grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: auto auto auto;
     grid-template-areas:
       'icon title'
@@ -124,10 +125,10 @@
       'children children';
   }
 
-  @media screen and (min-width: 768px) {
+  @container setting (min-width: 32rem) {
     .setting-grid.adaptive {
       display: grid;
-      grid-template-columns: auto 1fr auto;
+      grid-template-columns: auto minmax(0, 1fr) auto;
       grid-template-rows: auto auto;
       grid-template-areas:
         'icon title children'

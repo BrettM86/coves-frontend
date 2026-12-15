@@ -1,20 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { render } from 'svelte/server'
+import { JSDOM } from 'jsdom'
 import Markdown from './Markdown.svelte'
-
-// ---------------------------------------------------------------------------
-// Inline rendering must never swallow content.
-//
-// MdTree renders `{#if Renderer}` with no `{:else}`, so any token type missing
-// from the renderer map drops that token AND its whole subtree. The inline maps
-// (inlineRenderers / linklessInlineRenderers) omit heading, list and blockquote.
-// PostMeta.svelte renders post titles with <Markdown inline noLinks>, so a post
-// titled "# 1 pick" renders as nothing at all in the feed.
-//
-// Whatever the eventual fix (an {:else} passthrough, or adding the missing
-// renderers), the contract is the same: inline rendering shows the author's
-// text. Dropping it silently is never acceptable.
-// ---------------------------------------------------------------------------
 
 /** Visible text of an SSR render, with markup and Svelte's comment markers gone. */
 const visibleText = (html: string): string =>
@@ -63,6 +50,10 @@ describe('Markdown inline noLinks - post titles', () => {
     },
   )
 
+  it('keeps words in adjacent paragraphs separated', () => {
+    expect(renderTitle('High tide\n\nLow tide')).toBe('High tide Low tide')
+  })
+
   it('never renders a non-empty title as empty', () => {
     const blanked = TITLE_CASES.filter(
       ({ source }) => renderTitle(source) === '',
@@ -77,6 +68,26 @@ describe('Markdown inline - block openers in inline mode', () => {
     'renders the text of a $label source',
     ({ source, expected }) => {
       expect(renderInline(source)).toContain(expected)
+    },
+  )
+})
+
+describe('inline Markdown typography', () => {
+  it.each([true, false])(
+    'inherits the surrounding type and preserves marks with noLinks=%s',
+    (noLinks) => {
+      const source = '**Coastal** *weather* [report](https://example.test/)'
+      const { body } = render(Markdown, {
+        props: { source, inline: true, noLinks },
+      })
+      const fragment = JSDOM.fragment(body)
+      expect(fragment.firstElementChild?.tagName).toBe('SPAN')
+      expect(fragment.textContent?.trim()).toBe('Coastal weather report')
+      expect(fragment.querySelector('strong')?.textContent).toBe('Coastal')
+      expect(fragment.querySelector('em')?.textContent).toBe('weather')
+      expect(fragment.querySelectorAll('a')).toHaveLength(noLinks ? 0 : 1)
+      expect(fragment.querySelectorAll('p, .content-prose')).toHaveLength(0)
+      expect(body).not.toMatch(/leading-|space-y-|max-w|width:/)
     },
   )
 })

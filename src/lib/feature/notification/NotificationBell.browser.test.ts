@@ -120,7 +120,10 @@ describe('notification bell badge', () => {
     expect(accessibleName(bellLink())).toBe('Notifications')
   })
   it.each<[string, string[]]>([
-    ['red', ['bg-red-600', 'text-white', 'dark:bg-red-500']],
+    [
+      'high-contrast coastal accent',
+      ['bg-error', 'text-slate-50', 'dark:bg-brand', 'dark:text-zinc-950'],
+    ],
     ['a 15px pill', ['h-[15px]', 'min-w-4']],
     ['its left edge at the bell centre', ['left-1/2', '-top-1']],
   ])('draws the badge with %s', async (_title, classes) => {

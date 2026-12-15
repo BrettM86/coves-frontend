@@ -290,7 +290,7 @@
             {user}
             avatar={!showCommunity}
             avatarSize={24}
-            class="text-xs sm:text-[13px] text-muted self-start py-1 -my-1"
+            class="content-metadata text-muted self-start py-1 -my-1"
           />
         </address>
       {/if}
@@ -302,7 +302,7 @@
     {#if published}
       <RelativeDate
         date={published}
-        class="shrink-0 text-sm sm:text-[13px] text-meta tabular-nums"
+        class="shrink-0 content-metadata text-meta tabular-nums"
       />
     {/if}
   </header>
@@ -311,7 +311,7 @@
     class={[
       'grid w-full meta',
       community ? 'grid-rows-2' : 'grid-rows-1 minimal',
-      'text-xs min-w-0 max-w-full text-slate-600 dark:text-zinc-400',
+      'secondary-label min-w-0 max-w-full text-muted',
     ]}
     class:compact={view == 'compact'}
     class:has-navigation={!!navigation}
@@ -331,7 +331,7 @@
         style="grid-area: community;"
         class="shrink no-list-margin justify-self-start gap-1!"
       >
-        <span class="font-medium truncate shrink min-w-0">
+        <span class="font-medium text-community truncate shrink min-w-0">
           {communityMention(community)}
         </span>
         <CommunitySoftwareLogo software={community.originSoftware} />
@@ -387,9 +387,9 @@
   <svelte:element
     this={`h${titleLevel}`}
     class={[
-      'font-medium max-sm:mt-0! font-display',
+      'max-sm:mt-0!',
       titleClass,
-      feed ? 'feed-title' : view == 'compact' ? 'text-base' : 'text-lg',
+      titleLevel === 1 ? 'post-title' : feed ? 'feed-title' : 'compact-title',
     ]}
     style="grid-area: title;"
   >
@@ -403,12 +403,7 @@
       rel={useAttachedUrl ? 'noopener noreferrer' : undefined}
       class="inline-block hover:underline hover:text-primary-900 dark:hover:text-primary-100 transition-colors"
     >
-      <Markdown
-        inline
-        noLinks
-        source={title}
-        class={view != 'compact' ? '' : 'leading-[1.3]'}
-      />
+      <Markdown inline noLinks source={title} />
     </a>
   </svelte:element>
 {:else}
@@ -417,19 +412,6 @@
 
 <style>
   @reference '../../../app.css';
-
-  .feed-title {
-    font-size: 16px;
-    font-weight: 500;
-    line-height: 1.25;
-    letter-spacing: -0.3px;
-
-    @variant sm {
-      font-size: 18px;
-      line-height: 28px;
-      letter-spacing: normal;
-    }
-  }
 
   .meta {
     display: grid;

@@ -26,7 +26,7 @@
   this={text || customText || forID ? 'label' : 'div'}
   {...rest}
   for={forID}
-  class={['text-sm text-slate-800 dark:text-zinc-200 font-medium', clazz]}
+  class={['text-sm text-slate-900 dark:text-zinc-100 font-medium', clazz]}
 >
   {#if text}
     <div class="inline-block">{text}</div>

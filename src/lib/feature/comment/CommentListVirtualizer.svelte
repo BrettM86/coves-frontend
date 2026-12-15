@@ -71,7 +71,7 @@
   {#if offsetEl}
     <VirtualList
       bind:this={virtualList}
-      class="divide-y-2 divide-slate-100 dark:divide-zinc-900 -mx-3 sm:-mx-6"
+      class="-mx-3 sm:-mx-6"
       overscan={5}
       estimatedHeight={500}
       items={nodes}

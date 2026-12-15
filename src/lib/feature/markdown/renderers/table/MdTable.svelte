@@ -28,8 +28,6 @@
     :global(thead tr th) {
       padding: calc(var(--spacing) * 1.5) calc(var(--spacing) * 3);
       border-bottom: 1px solid var(--color-slate-200);
-      font-weight: var(--font-weight-medium);
-      font-size: var(--text-base);
       background-color: var(--color-slate-25);
 
       @variant dark {
@@ -49,7 +47,6 @@
 
   .table-container table {
     :global(tbody tr td) {
-      font-size: var(--text-sm);
       padding: calc(var(--spacing) * 1) calc(var(--spacing) * 3);
     }
   }

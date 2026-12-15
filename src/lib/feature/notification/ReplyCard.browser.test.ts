@@ -230,7 +230,7 @@ describe('ReplyCard link', () => {
       '/c/cats@coves.social/post/did:plc:viewer7f3kq2/3kpostcats1/comment/alice.coves.social/3kcommentcats1',
     )
     expect(links[0]?.getAttribute('aria-label')).toBe(
-      'Alice replied to your post in !cats@coves.social: Cute. 3h ago',
+      'Alice replied to your post in !cats@coves.social: Cute. 3h',
     )
   })
 })
@@ -261,11 +261,11 @@ describe('ReplyCard header', () => {
   it('times the header by the record creation, not the sort time', () => {
     mountCard(replyRow())
 
-    expect(headerTimeText()).toBe('3h ago')
+    expect(headerTimeText()).toBe('3h')
     expect(header()?.querySelector('time')?.getAttribute('datetime')).toBe(
       '2026-10-12T09:00:00.000Z',
     )
-    expect(onlyLink().getAttribute('aria-label')).toMatch(/\. 3h ago$/)
+    expect(onlyLink().getAttribute('aria-label')).toMatch(/\. 3h$/)
   })
 
   it.each<[string, unknown]>([
@@ -281,12 +281,12 @@ describe('ReplyCard header', () => {
 
       expect(() => mountCard(replyRow({ record }))).not.toThrow()
 
-      expect(headerTimeText()).toBe('2d ago')
+      expect(headerTimeText()).toBe('2d')
       expect(header()?.querySelector('time')?.getAttribute('datetime')).toBe(
         '2026-10-10T12:00:00.000Z',
       )
       expect(onlyLink().getAttribute('aria-label')).toBe(
-        'Alice replied to your post in !cats@coves.social: Cute. 2d ago',
+        'Alice replied to your post in !cats@coves.social: Cute. 2d',
       )
     },
   )
@@ -310,13 +310,13 @@ describe('ReplyCard header', () => {
     delete record.createdAt
     mountCard(replyRow({ record }))
 
-    expect(headerTimeText()).toBe('2d ago')
-    expect(onlyLink().getAttribute('aria-label')).toMatch(/\. 2d ago$/)
+    expect(headerTimeText()).toBe('2d')
+    expect(onlyLink().getAttribute('aria-label')).toMatch(/\. 2d$/)
   })
 
   it('switches the header time and the link name to an absolute date when the setting turns on', () => {
     mountCard(replyRow())
-    expect(headerTimeText()).toBe('3h ago')
+    expect(headerTimeText()).toBe('3h')
 
     settings.absoluteDates = true
     client.flushSync()
@@ -325,7 +325,6 @@ describe('ReplyCard header', () => {
     expect(absoluteText).toMatch(
       /^\d{1,2}\/\d{1,2}\/\d{2}, \d{1,2}:\d{2}\s?[AP]M$/,
     )
-    expect(absoluteText).not.toContain('ago')
     expect(onlyLink().getAttribute('aria-label')).toBe(
       `Alice replied to your post in !cats@coves.social: Cute. ${absoluteText}`,
     )
@@ -434,7 +433,7 @@ describe('ReplyCard header without a community', () => {
       const headerElement = header()
       expect(headerElement).not.toBeNull()
       expect(headerElement?.textContent).toContain('Reply to your post')
-      expect(headerTimeText()).toBe('3h ago')
+      expect(headerTimeText()).toBe('3h')
       expect(headerElement?.querySelectorAll('[data-avatar]')).toHaveLength(0)
       expect(headerElement?.textContent).not.toContain('!')
       expect(
@@ -627,9 +626,9 @@ describe('ReplyCard root post card', () => {
       'https://cdn.coves.social/avatar/root-author.jpg',
     )
     const metaTime = meta?.querySelector('time')
-    expect(metaTime?.textContent?.trim()).toBe('5d ago')
+    expect(metaTime?.textContent?.trim()).toBe('5d')
     expect(metaTime?.getAttribute('datetime')).toBe('2026-10-07T12:00:00.000Z')
-    expect(headerTimeText()).toBe('3h ago')
+    expect(headerTimeText()).toBe('3h')
 
     expect(cardPart('post-title')?.textContent?.trim()).toBe('Look at this cat')
     const stats = cardPart('post-stats')
@@ -711,7 +710,7 @@ describe('ReplyCard root post card', () => {
     mountCard(replyRow({ rootPost: cardRootPost({ author: undefined }) }))
 
     const meta = cardPart('post-meta')
-    expect(meta?.querySelector('time')?.textContent?.trim()).toBe('5d ago')
+    expect(meta?.querySelector('time')?.textContent?.trim()).toBe('5d')
     expect(meta?.textContent).not.toContain('@')
     expect(postCard()?.querySelectorAll('[data-avatar]')).toHaveLength(0)
   })
@@ -1170,7 +1169,7 @@ describe('ReplyCard sensitive concealment', () => {
     expect(authorLine()).not.toBeNull()
     expect(target.querySelector('[data-unread="true"]')).not.toBeNull()
     expect(onlyLink().getAttribute('aria-label')).toBe(
-      'Alice replied to your post in !cats@coves.social. 3h ago',
+      'Alice replied to your post in !cats@coves.social. 3h',
     )
   })
 
@@ -1210,7 +1209,7 @@ describe('ReplyCard sensitive concealment', () => {
     expect(excerptPart()?.textContent?.trim()).toBe('Cute')
     expect(bannerButtons()).toHaveLength(0)
     expect(onlyLink().getAttribute('aria-label')).toBe(
-      'Alice replied to your post in !cats@coves.social: Cute. 3h ago',
+      'Alice replied to your post in !cats@coves.social: Cute. 3h',
     )
   })
 })
@@ -1290,7 +1289,7 @@ describe('ReplyCard Show', () => {
     expect(thumbnailPart()).toBeNull()
     expect(excerptPart()).toBeNull()
     expect(onlyLink().getAttribute('aria-label')).toBe(
-      'Alice replied to your post in !cats@coves.social. 3h ago',
+      'Alice replied to your post in !cats@coves.social. 3h',
     )
   })
 })
@@ -1335,7 +1334,7 @@ describe('ReplyCard revealed by the list', () => {
     expect(region?.contains(excerpt)).toBe(true)
     expect(button?.getAttribute('aria-expanded')).toBe('true')
     expect(link?.getAttribute('aria-label')).toBe(
-      'Alice replied to your post in !cats@coves.social: Cute. 3h ago',
+      'Alice replied to your post in !cats@coves.social: Cute. 3h',
     )
   })
 })

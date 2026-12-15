@@ -11,12 +11,8 @@
   const options = getMarkdownContext()
 </script>
 
-<p class={[!options.noStyle && 'leading-[1.7] break-words max-w']}>
+{#if options.inline}
   {@render children?.()}
-</p>
-
-<style>
-  .max-w {
-    max-width: 70ch;
-  }
-</style>
+{:else}
+  <p>{@render children?.()}</p>
+{/if}

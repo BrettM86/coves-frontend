@@ -17,9 +17,7 @@
 
 <script lang="ts">
   import { onDestroy, type Snippet } from 'svelte'
-  import { Icon, TriangleAlert } from '$lib/ui/kit/icon'
-  import { expoOut } from 'svelte/easing'
-  import { fly, slide } from 'svelte/transition'
+  import { Icon, CircleAlert } from '$lib/ui/kit/icon'
 
   onDestroy(() => {
     clearErrorScope(scope)
@@ -39,24 +37,10 @@
 </script>
 
 {#if scopedErrors.length > 0 || message}
-  <div
-    class={['flex flex-col gap-4', clazz]}
-    in:slide={{ duration: 400, easing: expoOut }}
-    out:slide={{ duration: 400, delay: 400, easing: expoOut }}
-  >
-    <div
-      in:fly|global={{
-        y: -8,
-        duration: 400,
-        delay: 200,
-        opacity: 0,
-        easing: expoOut,
-      }}
-      out:fly={{ y: -8, duration: 400, opacity: 0, easing: expoOut }}
-      class="info-container material-error"
-    >
+  <div class={['flex flex-col gap-4', clazz]} role="alert">
+    <div class="material-error rounded-xl px-3 py-2.5 text-sm wrap-anywhere">
       <Icon
-        src={TriangleAlert}
+        src={CircleAlert}
         size="20"
         class="inline-block rounded-lg clear-both float-left mr-2"
       />
@@ -70,13 +54,3 @@
     </div>
   </div>
 {/if}
-
-<style>
-  @reference '../../../app.css';
-
-  .info-container {
-    border-radius: var(--radius-2xl);
-    padding: calc(var(--spacing) * 2.5) calc(var(--spacing) * 3);
-    font-size: var(--text-sm);
-  }
-</style>

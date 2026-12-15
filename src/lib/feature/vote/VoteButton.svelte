@@ -107,8 +107,8 @@
 
 <div
   class={[
-    'inline-flex shrink-0 items-center',
-    variant === 'post' ? 'gap-2 self-stretch' : 'gap-0.5',
+    'vote-pill inline-flex shrink-0 items-center rounded-full bg-recessed border border-card-border',
+    variant === 'post' ? 'h-8' : 'h-[30px]',
   ]}
   role="group"
   aria-label={$t('aria.vote.group')}
@@ -121,9 +121,9 @@
     class={[
       'flex items-center justify-center transition-colors cursor-pointer disabled:cursor-default',
       variant === 'post'
-        ? 'gap-1 rounded-xl px-2 py-1.5'
-        : 'gap-0.5 rounded-lg px-1.5 py-1',
-      upvoted ? 'text-[#FF0033]' : 'btn-tertiary',
+        ? 'gap-1 rounded-l-full pl-3 pr-2'
+        : 'gap-1 rounded-l-full pl-2.5 pr-2',
+      upvoted && 'text-vote-count font-semibold',
     ]}
     aria-pressed={upvoted}
   >
@@ -133,7 +133,9 @@
     <AnimatedHeart liked={upvoted} size={variant === 'post' ? 20 : 18} />
 
     {#if showCounts}
-      <div class="grid text-sm">
+      <div
+        class={['grid', variant === 'post' ? 'text-sm' : 'content-metadata']}
+      >
         {#key score}
           <span
             style="grid-column: 1; grid-row: 1;"
@@ -147,16 +149,19 @@
     {/if}
   </button>
 
+  {#if variant === 'comment'}
+    <span class="h-3 border-l border-card-border" aria-hidden="true"></span>
+  {/if}
   <button
     type="button"
     onclick={() => onPress('down')}
     disabled={voting}
     class={[
       'flex items-center justify-center transition-colors cursor-pointer disabled:cursor-default',
-      variant === 'post' ? 'rounded-xl px-2 py-1.5' : 'rounded-lg px-1.5 py-1',
-      downvoted
-        ? 'text-[#0F766E] dark:text-[#63B5B1]'
-        : 'btn-tertiary text-slate-500 dark:text-zinc-400',
+      variant === 'post'
+        ? 'rounded-r-full pl-2 pr-3'
+        : 'rounded-r-full pl-2 pr-2.5',
+      downvoted && 'text-link',
     ]}
     aria-pressed={downvoted}
     aria-label={$t('post.actions.vote.downvote')}
@@ -176,6 +181,34 @@
 </div>
 
 <style>
+  .vote-pill button {
+    position: relative;
+    height: 100%;
+    min-width: 36px;
+  }
+
+  /* Extend the hit area without painting outside the pill or clipping focus. */
+  .vote-pill button::after {
+    content: '';
+    position: absolute;
+    inset-inline: 0;
+    top: 50%;
+    height: 36px;
+    transform: translateY(-50%);
+  }
+
+  .vote-pill button:enabled:hover {
+    background-color: var(--color-inset-surface);
+  }
+
+  .vote-pill button:enabled:active {
+    background-color: var(--color-column);
+  }
+
+  .vote-pill button:focus-visible {
+    z-index: 1;
+  }
+
   .thumb-icon {
     display: inline-flex;
     transform-origin: 60% 35%;

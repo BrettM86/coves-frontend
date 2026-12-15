@@ -4,7 +4,7 @@
   import { settings } from '$lib/app/state/settings.svelte'
   import FormattedNumber from '$lib/ui/util/FormattedNumber.svelte'
   import { Button, Menu, Spinner, toast } from '$lib/ui/kit'
-  import { Icon, Bug, Ellipsis, MessageSquare, Forward } from '$lib/ui/kit/icon'
+  import { Icon, Bug, Ellipsis, MessageSquare, Share } from '$lib/ui/kit/icon'
   import {
     EMPTY_POST_STATS,
     EMPTY_POST_VIEWER,
@@ -73,11 +73,12 @@
     rounding="lg"
     color="tertiary"
     size="custom"
-    class={buttonSquare}
+    class="{buttonSquare} text-inherit!"
     onclick={() => share()}
-    icon={Forward}
     title={$t('post.actions.more.share')}
-  />
+  >
+    <Icon src={Share} size="18" />
+  </Button>
 {/snippet}
 
 {#snippet moreMenu()}
@@ -110,17 +111,16 @@
 
 <!--
   @component
-  A post's action bar: flat icon buttons, votes and comments on the left,
+  A post's action bar: votes and comments on the left,
   share and the menu on the right. Phones mirror it, as the app does.
 -->
 <footer
   class={[
-    'post-actions flex items-center shrink-0 h-9 gap-1 -mx-2 text-muted',
+    'post-actions flex items-center shrink-0 h-9 gap-2 text-muted',
     direction,
   ]}
   {style}
 >
-  <!-- One flat row, so the phone's reversed bar keeps up before down. -->
   <VoteButton
     uri={post.uri}
     cid={post.cid}
@@ -141,10 +141,10 @@
     <!-- Named by its text rather than aria-label, so the name includes the
          visible count. -->
     <span class="sr-only">{$t('post.actions.comments')}</span>
-    <Icon src={MessageSquare} size="16" />
+    <Icon src={MessageSquare} size="18" />
     <FormattedNumber
       number={post.stats?.commentCount ?? 0}
-      class="text-[13px]"
+      class="content-metadata"
     />
   </Button>
   <div class="flex-1"></div>
@@ -155,13 +155,12 @@
 
 <style>
   /* 36px targets with the bubble fill on hover. */
-  .post-actions :global(:is(a, button)) {
+  .post-actions :global(:is(a, button):not([aria-pressed])) {
     min-width: 36px;
     min-height: 36px;
-    border-radius: 10px;
   }
 
-  .post-actions :global(:is(a, button):hover) {
+  .post-actions :global(:is(a, button):not([aria-pressed]):hover) {
     background-color: var(--color-inset-surface);
   }
 </style>

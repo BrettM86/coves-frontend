@@ -40,7 +40,7 @@
     Icon,
     CirclePlus,
     Flame,
-    MessageSquare,
+    PencilSparkles,
     RefreshCw,
     Star,
     Trophy,
@@ -207,37 +207,41 @@
   comment button opens the sign-in prompt instead.
 -->
 {#if !(canCompose && commenting)}
-  <EndPlaceholder border={false}>
-    <Button color="primary" rounding="xl" onclick={openComposer}>
-      <Icon src={MessageSquare} size="16" />
+  <div class="flex flex-wrap items-center gap-2">
+    <Button
+      color="none"
+      rounding="pill"
+      alignment="left"
+      class="flex-auto min-h-10 bg-recessed border border-card-border text-muted hover:border-input-border"
+      onclick={openComposer}
+    >
+      <Icon src={PencilSparkles} size="16" />
       {$t('routes.post.addComment')}
     </Button>
 
-    {#snippet action()}
-      <div class="gap-2 flex items-center">
-        <Select
-          size="md"
-          aria-label={$t('filter.sort.label')}
-          bind:value={selectedSort}
-          onchange={changeSort}
-        >
-          <Option icon={Flame} value="hot">{$t('filter.sort.hot')}</Option>
-          <Option icon={Trophy} value="top">
-            {$t('filter.sort.top.label')}
-          </Option>
-          <Option icon={Star} value="new">{$t('filter.sort.new')}</Option>
-        </Select>
-        <Button
-          size="custom"
-          class="h-8.5 w-8.5"
-          rounding="xl"
-          aria-label={$t('common.refresh')}
-          onclick={onupdate}
-          icon={RefreshCw}
-        ></Button>
-      </div>
-    {/snippet}
-  </EndPlaceholder>
+    <div class="gap-2 flex items-center">
+      <Select
+        size="md"
+        aria-label={$t('filter.sort.label')}
+        bind:value={selectedSort}
+        onchange={changeSort}
+      >
+        <Option icon={Flame} value="hot">{$t('filter.sort.hot')}</Option>
+        <Option icon={Trophy} value="top">
+          {$t('filter.sort.top.label')}
+        </Option>
+        <Option icon={Star} value="new">{$t('filter.sort.new')}</Option>
+      </Select>
+      <Button
+        size="custom"
+        class="h-8.5 w-8.5"
+        rounding="xl"
+        aria-label={$t('common.refresh')}
+        onclick={onupdate}
+        icon={RefreshCw}
+      ></Button>
+    </div>
+  </div>
 {:else}
   <CommentForm
     {postRef}
@@ -310,9 +314,7 @@
     <Icon src={CirclePlus} size="16" />
     {$t('routes.post.thread.allComments')}
   </Button>
-  <div
-    class="border-l h-4 -mb-5 ml-2.5 border-slate-200 dark:border-zinc-800"
-  ></div>
+  <div class="border-l h-4 -mb-5 ml-2.5 border-card-border"></div>
 {/if}
 {#if virtualize}
   <CommentListVirtualizer
@@ -324,16 +326,12 @@
     scrollTo={focus}
   />
 {:else}
-  <div class="divide-y divide-slate-200 dark:divide-zinc-800">
-    <div class="-mx-3 sm:-mx-6 px-3 sm:px-6">
-      <CommentTree
-        bind:nodes={tree}
-        {post}
-        {postRef}
-        postAuthorDid={post.author.did}
-      />
-    </div>
-  </div>
+  <CommentTree
+    bind:nodes={tree}
+    {post}
+    {postRef}
+    postAuthorDid={post.author.did}
+  />
 {/if}
 
 {#if singleThread && !showContext}

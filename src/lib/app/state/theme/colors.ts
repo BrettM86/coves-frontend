@@ -1,4 +1,4 @@
-import type { ThemeColors } from './theme.svelte'
+import type { Theme, ThemeColors } from './theme.svelte'
 import { contrastRatio, deriveAccentGradient } from './tint'
 
 export type ThemeImportError = 'invalid-json' | 'invalid-theme'
@@ -12,7 +12,32 @@ export type ContrastPairId =
   | 'dark-accent'
 
 /** The colour categories app.css reads; anything else in a theme is dropped. */
-export const KNOWN_CATEGORIES = ['slate', 'zinc', 'primary', 'other'] as const
+export const KNOWN_CATEGORIES = [
+  'slate',
+  'zinc',
+  'primary',
+  'other',
+  'light',
+  'dark',
+] as const
+
+const SEMANTIC_ROLES = [
+  'community',
+  'column',
+  'inset',
+  'recessed',
+  'border',
+  'rule',
+  'meta',
+  'muted',
+  'brand',
+  'heart',
+  'count',
+  'inputborder',
+  'nav',
+  'link',
+  'button',
+] as const
 
 /** WCAG AA for normal text. */
 const MINIMUM_CONTRAST = 4.5
@@ -49,10 +74,8 @@ export function normalizeColor(value: unknown): string | null {
 }
 
 /**
- * Builds a fresh colour set with exactly the categories and shade keys of
- * `defaults`: each shade comes from `input` when it holds a valid colour and
- * from `defaults` otherwise. Nothing in the result is shared with either
- * argument, so callers can mutate it freely.
+ * Fills missing or invalid ramp shades from the defaults. Optional light and
+ * dark roles are kept only when supplied and valid. The result is a fresh copy.
  */
 export function normalizeThemeColors(
   input: unknown,
@@ -61,6 +84,20 @@ export function normalizeThemeColors(
   const source = isRecord(input) ? input : {}
   const colors: ThemeColors = {}
   for (const category of KNOWN_CATEGORIES) {
+    // Optional roles travel with the theme that supplies them. Importing an
+    // older palette must not graft Coastal's accents onto its own neutrals.
+    if (category === 'light' || category === 'dark') {
+      const candidate = source[category]
+      if (!isRecord(candidate)) continue
+      const shades: Record<string, string> = {}
+      for (const role of SEMANTIC_ROLES) {
+        if (!(role in candidate)) continue
+        const value = normalizeColor(candidate[role])
+        if (value) shades[role] = value
+      }
+      if (Object.keys(shades).length) colors[category] = shades
+      continue
+    }
     const defaultShades = defaults[category]
     if (!defaultShades) continue
     const candidate = source[category]
@@ -83,6 +120,11 @@ function hasKnownColor(
 ): boolean {
   return KNOWN_CATEGORIES.some((category) => {
     const shades = input[category]
+    if (category === 'light' || category === 'dark')
+      return (
+        isRecord(shades) &&
+        SEMANTIC_ROLES.some((role) => normalizeColor(shades[role]) !== null)
+      )
     const defaultShades = defaults[category]
     return (
       isRecord(shades) &&
@@ -164,13 +206,19 @@ export function themeContrastWarnings(
     const foreground = normalizeColor(
       colors[foregroundCategory]?.[foregroundShade],
     )
-    const background = normalizeColor(
-      colors[backgroundCategory]?.[backgroundShade],
-    )
+    const buttonBackground =
+      id === 'light-primary-button'
+        ? normalizeColor(colors.light?.button)
+        : id === 'dark-primary-button'
+          ? normalizeColor(colors.dark?.button)
+          : null
+    const background =
+      buttonBackground ??
+      normalizeColor(colors[backgroundCategory]?.[backgroundShade])
     if (!foreground || !background) continue
     let ratio = contrastRatio(foreground, background)
     const gradientStop = GRADIENT_STOPS[id]
-    if (gradientStop) {
+    if (gradientStop && !buttonBackground) {
       const derived = deriveAccentGradient(colors)[gradientStop]
       ratio = Math.min(ratio, contrastRatio(foreground, derived))
     }
@@ -181,6 +229,32 @@ export function themeContrastWarnings(
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+/** Shared by SSR, hydration and the pre-paint theme cache. */
+export function calculateVars(theme: Theme): string {
+  let cssVariables = ''
+  for (const [scheme, colors] of Object.entries(theme.colors)) {
+    for (const [key, value] of Object.entries(colors)) {
+      cssVariables += `--color-${scheme}-${key}:rgb(${value}); `
+    }
+  }
+  const gradient = deriveAccentGradient(theme.colors)
+  cssVariables += `--color-primary-800:rgb(${gradient['800']}); `
+  cssVariables += `--color-primary-200:rgb(${gradient['200']}); `
+  // Desktop Create uses the same fill in both modes. Custom accents can coincide.
+  const fill = theme.colors.primary?.['100']
+  const ink = theme.colors.primary?.['900']
+  if (fill && ink) {
+    const text =
+      contrastRatio(ink, fill) >= MINIMUM_CONTRAST
+        ? ink
+        : contrastRatio('0 0 0', fill) > contrastRatio('255 255 255', fill)
+          ? '0 0 0'
+          : '255 255 255'
+    cssVariables += `--color-create-ink:rgb(${text}); `
+  }
+  return cssVariables.trim()
 }
 
 /** 'r g b' to '#rrggbb'; out-of-range channels become 0. */

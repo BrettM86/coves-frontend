@@ -36,6 +36,7 @@
                 "light": "Light"
             },
             "theme": "Theme",
+            "helpAndFeedback": "Help & feedback",
             "about": "About",
             "instance": "Server info"
         },
@@ -463,6 +464,25 @@
         },
         "search": {
             "title": "Search",
+            "global": "Search Coves",
+            "section": "Search in: {{section}}",
+            "people": "People",
+            "results": "Results for “{{query}}”",
+            "sort": "Sort results",
+            "relevance": "Relevance",
+            "popular": "Popular",
+            "searching": "Searching…",
+            "enterQuery": "Enter a search term above.",
+            "tooLong": "Shorten your search to 500 bytes or fewer. Some characters use more than one byte.",
+            "invalid": "Check your search term and try again.",
+            "failed": "Search failed.",
+            "retry": "Try again",
+            "empty": {
+                "posts": "No matching posts. Try another term or section.",
+                "comments": "No matching comments. Try another term or section.",
+                "communities": "No matching communities. Try another term or section.",
+                "people": "No matching people. Try another term or section."
+            },
             "federating": "Federating",
             "query": "Search",
             "noResults": {
@@ -761,7 +781,9 @@
             "category": {
                 "slate": "Light mode",
                 "zinc": "Dark mode",
-                "other": "Black and white"
+                "other": "Black and white",
+                "light": "Light mode accents",
+                "dark": "Dark mode accents"
             },
             "role": {
                 "slate": {
@@ -795,6 +817,40 @@
                 "other": {
                     "black": "Pure black",
                     "white": "Pure white"
+                },
+                "light": {
+                    "community": "Community names",
+                    "column": "Feed column",
+                    "inset": "Inset surfaces",
+                    "recessed": "Recessed surfaces",
+                    "border": "Feed dividers",
+                    "rule": "Structural borders",
+                    "meta": "Metadata",
+                    "muted": "Secondary copy",
+                    "brand": "Brand accent",
+                    "heart": "Liked hearts",
+                    "count": "Selected vote count",
+                    "inputborder": "Input borders",
+                    "nav": "Selected navigation",
+                    "link": "Text links",
+                    "button": "Primary buttons"
+                },
+                "dark": {
+                    "community": "Community names",
+                    "column": "Feed column",
+                    "inset": "Inset surfaces",
+                    "recessed": "Recessed surfaces",
+                    "border": "Feed dividers",
+                    "rule": "Structural borders",
+                    "meta": "Metadata",
+                    "muted": "Secondary copy",
+                    "brand": "Brand accent",
+                    "heart": "Liked hearts",
+                    "count": "Selected vote count",
+                    "inputborder": "Input borders",
+                    "nav": "Selected navigation",
+                    "link": "Text links",
+                    "button": "Primary buttons"
                 }
             }
         },
@@ -1032,6 +1088,8 @@
     },
     "comment": {
         "reply": "Reply",
+        "originalPoster": "Original poster",
+        "originalPosterBadge": "OP",
         "deletedAuthor": "[deleted]",
         "placeholder": {
             "removedByAdmin": "[Removed by server admin]",
@@ -1644,7 +1702,7 @@
             },
             "absoluteDates": {
                 "title": "Absolute timestamps",
-                "description": "Replaces relative timestamps (3 hours ago) with absolute ones (15/6/25)."
+                "description": "Shows the date and time instead of elapsed time (like 3h or 7d)."
             },
             "titleOpensUrl": {
                 "title": "Title opens URL",

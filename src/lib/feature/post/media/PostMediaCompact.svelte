@@ -83,7 +83,7 @@
   {#if blueskyEmbed}
     <button
       type="button"
-      class="grid h-full w-full cursor-pointer place-items-center rounded-2xl border border-bluesky-border bg-bluesky-surface text-bluesky-brand transition-colors hover:bg-bluesky-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bluesky-link"
+      class="grid h-full w-full cursor-pointer place-items-center rounded-xl border border-bluesky-border bg-bluesky-surface text-bluesky-brand transition-colors hover:bg-bluesky-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-bluesky-link"
       aria-label={$t('post.bluesky.openPost')}
       aria-haspopup="dialog"
       aria-expanded={blueskyOpen}
@@ -118,8 +118,8 @@
     >
       <div
         class={[
-          'relative overflow-hidden rounded-2xl max-h-full h-full',
-          'border border-slate-200 dark:border-zinc-800 hover-scale-effect bg-slate-200 dark:bg-zinc-800',
+          'relative overflow-hidden rounded-xl max-h-full h-full',
+          'border border-image-edge hover-scale-effect bg-slate-200 dark:bg-zinc-800',
         ]}
       >
         {#if hasThumbnail && unavailable}

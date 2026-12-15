@@ -10,7 +10,11 @@
     theme as themeData,
     type ThemeColors,
   } from '$lib/app/state/theme/theme.svelte'
-  import { tintNeutrals, type TintStrength } from '$lib/app/state/theme/tint'
+  import {
+    NEUTRAL_SEMANTIC_ROLES,
+    tintNeutrals,
+    type TintStrength,
+  } from '$lib/app/state/theme/tint'
   import { log } from '$lib/app/util/log'
   import { Header } from '$lib/ui/layout'
   import {
@@ -69,10 +73,30 @@
   let importText = $state('')
 
   let defaultColors = $derived(getDefaultColors())
-  let neutralsAreDefault = $derived(
-    (['slate', 'zinc'] as const).every((category) =>
-      sameShades(themeData.current.colors[category], defaultColors[category]),
-    ),
+  const resetColors = $derived.by(() => {
+    const current = $state.snapshot(themeData.current.colors)
+    const restoreRoles = (scheme: 'light' | 'dark') => {
+      const existing = current[scheme]
+      const defaults = defaultColors[scheme]
+      if (!existing || !defaults) return existing
+      const next = { ...existing }
+      for (const role of NEUTRAL_SEMANTIC_ROLES) {
+        if (role in next && defaults[role]) next[role] = defaults[role]
+      }
+      return next
+    }
+    const nextLight = restoreRoles('light')
+    const nextDark = restoreRoles('dark')
+    return {
+      ...current,
+      slate: defaultColors.slate,
+      zinc: defaultColors.zinc,
+      ...(nextLight ? { light: nextLight } : {}),
+      ...(nextDark ? { dark: nextDark } : {}),
+    }
+  })
+  const neutralsAreDefault = $derived(
+    sameColors(themeData.current.colors, resetColors),
   )
   let isPreset = $derived(themeData.current.id <= 0)
   let contrastWarnings = $derived(
@@ -139,13 +163,9 @@
     }
   }
 
-  /** Puts the default slate and zinc back, keeping primary and other. */
+  /** Puts the default slate, zinc, and neutral semantic roles back, keeping accents. */
   function resetNeutrals() {
-    themeData.replaceColors({
-      ...$state.snapshot(themeData.current.colors),
-      slate: defaultColors.slate,
-      zinc: defaultColors.zinc,
-    })
+    themeData.replaceColors(resetColors)
     tintSession = null
   }
 
@@ -304,7 +324,7 @@
     </div>
   </div>
   <h3
-    class="relative -mb-7 z-10 left-6 font-medium text-sm bg-slate-25 dark:bg-zinc-925 w-max px-1"
+    class="relative -mb-7 z-10 left-6 font-medium text-sm bg-column w-max px-1"
   >
     {$t('routes.theme.preset.presets')}
   </h3>
@@ -430,7 +450,7 @@
     <div class="@container mt-4">
       <div class="grid grid-cols-1 @xl:grid-cols-2 gap-4">
         <!-- Primary is edited in the Accent section above. -->
-        {#each Object.entries(defaultColors).filter(([category]) => category !== 'primary') as [category, shades] (category)}
+        {#each Object.entries(themeData.current.colors).filter(([category]) => category !== 'primary') as [category, shades] (category)}
           <Material rounding="2xl" color="uniform" class="flex flex-col gap-2">
             <Header size="sm">
               {categoryName(category)}

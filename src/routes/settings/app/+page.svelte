@@ -73,12 +73,14 @@
         {$t('settings.app.lang.description')}
       </p>
     {/snippet}
-    <!--@ts-ignore-->
     <Select
-      bind:value={settings.language}
+      bind:value={
+        () => settings.language ?? '',
+        (value) => (settings.language = value || null)
+      }
       aria-label={$t('settings.app.lang.title')}
     >
-      <Option icon={Languages} value={null}>
+      <Option icon={Languages} value="">
         {$t('settings.app.lang.auto')}
       </Option>
       {#each localeMap.entries() as [key, value]}

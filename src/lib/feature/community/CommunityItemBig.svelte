@@ -41,7 +41,7 @@
 <div
   class={[
     'flex flex-col items-start gap-2 p-4 h-full cursor-pointer',
-    'rounded-[inherit] overflow-hidden hover:bg-slate-50 hover:dark:bg-zinc-925 relative z-0 transition-colors',
+    'rounded-[inherit] overflow-hidden hover:bg-inset-hover relative z-0 transition-colors',
   ]}
 >
   <a
@@ -69,10 +69,10 @@
   </div>
   <div class="flex flex-row gap-3 justify-between w-full items-start">
     <header class="flex-1 min-w-0 flex flex-col group">
-      <h3 class="font-medium truncate leading-6 text-xl font-display">
+      <h3 class="surface-title identity-name truncate">
         {communityDisplayName(community)}
       </h3>
-      <p class="text-sm truncate text-slate-600 dark:text-zinc-400">
+      <p class="text-sm truncate text-muted">
         {communityAddress(community)}
       </p>
     </header>
@@ -81,13 +81,11 @@
       alt={communityDisplayName(community)}
       width={48}
       circle={null}
-      class="rounded-xl bg-slate-100 dark:bg-zinc-800 ring-1 ring-slate-200 dark:ring-zinc-700"
+      class="rounded-xl bg-recessed ring-1 ring-card-border"
     />
   </div>
   {#if community.visibility === 'private'}
-    <span
-      class="text-xs px-1.5 py-0.5 rounded bg-slate-200 dark:bg-zinc-700 text-slate-600 dark:text-zinc-400"
-    >
+    <span class="text-xs px-1.5 py-0.5 rounded bg-recessed text-muted">
       {$t('routes.admin.config.listingType.local')}
     </span>
   {/if}

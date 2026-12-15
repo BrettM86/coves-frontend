@@ -211,7 +211,10 @@ function expectConcealed(): void {
 }
 
 function expectShown(body: Body): void {
-  expect(target.textContent, 'body text').toContain(BODY)
+  expect(
+    target.querySelector('.comment-body.content-prose')?.textContent,
+    'body text',
+  ).toContain(BODY)
   if (body === 'rich text')
     expect(target.querySelector(`img[alt="${ALT}"]`), ALT).not.toBeNull()
 }

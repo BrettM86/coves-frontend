@@ -27,6 +27,7 @@
 
   import ExpandableImage from '$lib/ui/generic/ExpandableImage.svelte'
   import { Shell } from '$lib/ui/layout'
+  import GlobalSearch from '$lib/feature/shell/navbar/GlobalSearch.svelte'
   import Navbar from '$lib/feature/shell/navbar/Navbar.svelte'
   import Sidebar from '$lib/feature/shell/Sidebar.svelte'
   import SessionRecovery from '$lib/feature/shell/SessionRecovery.svelte'
@@ -218,6 +219,9 @@
       style={s}
       id="main"
     >
+      {#if page.route.id === '/explore/communities' || page.route.id === '/search'}
+        <div class="z-1 mb-3 md:hidden"><GlobalSearch /></div>
+      {/if}
       <SessionRecovery />
       <VerifyEmailBanner />
       {@render children?.()}

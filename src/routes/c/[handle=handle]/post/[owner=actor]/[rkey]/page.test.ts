@@ -275,6 +275,7 @@ describe('post loader', () => {
       sidebar: { component: unknown; props: { community: unknown } }
     }
     expect(slots.sidebar.component).toBe(CommunityCard)
+    expect(slots.sidebar.props).toHaveProperty('hydrate', true)
     expect(slots.sidebar.props.community).toEqual(
       hydratedPost(POSTV2_URI).community,
     )
@@ -364,6 +365,7 @@ describe('post loader', () => {
     const value = loadedValue(result)
 
     expect(value.unavailable).toBe('moderated')
+    expect(result).not.toHaveProperty('slots.sidebar.props.hydrate', true)
     expect(value.community).toEqual({ did: COMMUNITY_DID, name: 'gardening' })
     expect(value.post).toBeUndefined()
     await expect(value.comments).resolves.toEqual({ comments: [] })

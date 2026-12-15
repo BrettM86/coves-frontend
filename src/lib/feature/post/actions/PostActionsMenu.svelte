@@ -51,9 +51,10 @@
     Ban,
     ExternalLink,
     Flag,
-    Tag,
+    Eye,
+    EyeOff,
     Trash2,
-    Undo2,
+    RotateCcw,
     UserRoundMinus,
     UserRoundX,
   } from '$lib/ui/kit/icon'
@@ -664,12 +665,12 @@
   {#if chooseRemove || chooseLabel || chooseRetract}
     <MenuDivider>{$t('moderation.menuSection.moderation')}</MenuDivider>
     {#if chooseLabel}
-      <MenuButton onclick={chooseLabelAuthority} icon={Tag}>
+      <MenuButton onclick={chooseLabelAuthority} icon={EyeOff}>
         {$t('moderation.adminAction.label.menu')}
       </MenuButton>
     {/if}
     {#if chooseRetract}
-      <MenuButton onclick={chooseRetractAuthority} icon={Tag}>
+      <MenuButton onclick={chooseRetractAuthority} icon={Eye}>
         {$t('moderation.adminAction.retract.menu')}
       </MenuButton>
     {/if}
@@ -677,7 +678,7 @@
       <MenuButton
         onclick={chooseRemoveAuthority}
         color="danger-subtle"
-        icon={Trash2}
+        icon={Ban}
       >
         {$t('moderation.communityAction.remove.menu')}
       </MenuButton>
@@ -688,7 +689,7 @@
     {#if canLabel && !chooseLabel}
       <MenuButton
         onclick={() => openAdminAction(adminLabelRequest())}
-        icon={Tag}
+        icon={EyeOff}
       >
         {$t('moderation.adminAction.label.menu')}
       </MenuButton>
@@ -696,7 +697,7 @@
     {#if canRetractLabel && !chooseRetract}
       <MenuButton
         onclick={() => openAdminAction(adminRetractRequest())}
-        icon={Tag}
+        icon={Eye}
       >
         {$t('moderation.adminAction.retract.menu')}
       </MenuButton>
@@ -705,7 +706,7 @@
       <MenuButton
         onclick={() => openAdminAction(adminRemoveRequest())}
         color="danger-subtle"
-        icon={Trash2}
+        icon={Ban}
       >
         {$t('moderation.adminAction.remove.menu')}
       </MenuButton>
@@ -716,7 +717,7 @@
     {#if canCommunityLabel && !chooseLabel}
       <MenuButton
         onclick={() => markCommunityNsfw(communityLabelRequest())}
-        icon={Tag}
+        icon={EyeOff}
       >
         {$t('moderation.communityAction.label.menu')}
       </MenuButton>
@@ -724,7 +725,7 @@
     {#if canCommunityRetractLabel && !chooseRetract}
       <MenuButton
         onclick={() => openCommunityAction(communityRequest('retract-label'))}
-        icon={Tag}
+        icon={Eye}
       >
         {$t('moderation.communityAction.retractLabel.menu')}
       </MenuButton>
@@ -733,7 +734,7 @@
       <MenuButton
         onclick={() => openCommunityAction(communityRequest('remove'))}
         color="danger-subtle"
-        icon={Trash2}
+        icon={Ban}
       >
         {$t('moderation.communityAction.remove.menu')}
       </MenuButton>
@@ -741,7 +742,7 @@
     {#if canCommunityRestore}
       <MenuButton
         onclick={() => openCommunityAction(communityRequest('restore'))}
-        icon={Undo2}
+        icon={RotateCcw}
       >
         {$t('moderation.communityAction.restore.menu')}
       </MenuButton>

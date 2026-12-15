@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { motionDuration } from '$lib/ui/kit/util/motion'
   import { pushState, replaceState } from '$app/navigation'
   import { page } from '$app/state'
   import { Button } from '$lib/ui/kit'
   import Portal from '$lib/ui/kit/popover/Portal.svelte'
   import { onDestroy, type Snippet } from 'svelte'
   import { X } from '$lib/ui/kit/icon'
-  import { backOut } from 'svelte/easing'
+  import { expoOut } from 'svelte/easing'
   import type { ClassValue } from 'svelte/elements'
   import { fade, scale } from 'svelte/transition'
   import { trapFocus } from 'trap-focus-svelte'
@@ -138,11 +139,13 @@
       aria-label={label ?? title ?? undefined}
       aria-modal="true"
       class={[
-        'overflow-hidden fixed top-0 left-0 w-screen h-screen z-100',
+        'overflow-hidden fixed top-0 left-0 w-screen h-dvh z-100',
         'flex flex-col items-center justify-center backdrop-blur-xs',
-        'bg-white/50 dark:bg-black/50 box-border p-4',
+        'bg-black/35 dark:bg-black/55 box-border p-4',
       ]}
-      transition:fade|global={{ duration: 100 }}
+      transition:fade|global={{
+        duration: motionDuration(100),
+      }}
       onclick={(e) => {
         if (dismissable && e.target instanceof Node && !el?.contains(e.target))
           onclose()
@@ -152,20 +155,20 @@
         bind:this={el}
         use:trapFocus={true}
         transition:scale|global={{
-          start: 1.04,
-          easing: backOut,
-          duration: 300,
+          start: 0.98,
+          easing: expoOut,
+          duration: motionDuration(180),
         }}
         class={[
-          'w-full border border-slate-200 border-b-slate-300 dark:border-zinc-900',
+          'w-full raised-surface',
           'rounded-2xl max-w-lg box-border mx-auto overscroll-contain shadow-lg overflow-auto',
-          'p-5 flex flex-col gap-2 dark:bg-zinc-950 bg-slate-50 relative',
+          'p-5 flex flex-col gap-2 relative',
           clazz,
         ]}
       >
         {#if dismissable}
           <Button
-            class="absolute top-0 right-0 m-2 text-slate-600 dark:text-zinc-400"
+            class="absolute top-0 right-0 m-2 text-muted"
             color="tertiary"
             size="square-sm"
             onclick={onclose}
@@ -174,7 +177,7 @@
           ></Button>
         {/if}
         {#if title !== null}
-          <h1 class="font-medium tracking-tight text-xl leading-5 max-w-full">
+          <h1 class={['surface-title', dismissable && 'pr-8']}>
             {#if customTitle}
               {@render customTitle?.()}
             {:else if title}

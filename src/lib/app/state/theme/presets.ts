@@ -43,11 +43,79 @@ const MONO_COLORS = {
   },
 }
 
-/** Mono with the Coves page and ink: the default theme without PUBLIC_THEME. */
+/** The original Coves page and ink, retained as Coves Classic. */
 const COVES_COLORS = {
   ...MONO_COLORS,
   slate: { ...MONO_COLORS.slate, 50: '253 252 250', 900: '26 26 28' },
   zinc: { ...MONO_COLORS.zinc, '100': '255 248 240', '950': '15 15 16' },
+}
+
+/** Coastal Paper and Coastal Night share one preset and the appearance switch. */
+const COASTAL_COLORS: ThemeColors = {
+  slate: {
+    25: '255 252 244',
+    50: '251 244 227',
+    100: '241 232 210',
+    200: '228 222 201',
+    300: '193 196 174',
+    400: '123 132 112',
+    500: '93 116 109',
+    600: '69 96 90',
+    700: '49 83 77',
+    800: '24 71 68',
+    900: '10 46 44',
+    950: '11 38 38',
+  },
+  zinc: {
+    50: '255 252 244',
+    100: '234 230 217',
+    200: '213 225 212',
+    300: '189 200 201',
+    400: '142 170 160',
+    500: '134 154 155',
+    600: '103 134 124',
+    700: '89 103 107',
+    800: '51 85 80',
+    900: '36 42 44',
+    925: '26 31 33',
+    950: '20 22 24',
+  },
+  primary: { 100: '156 217 204', 900: '10 46 44' },
+  other: { black: '0 0 0', white: '255 252 244' },
+  light: {
+    community: '29 111 106',
+    column: '251 244 227',
+    inset: '255 252 244',
+    recessed: '241 232 210',
+    border: '228 222 201',
+    rule: '193 196 174',
+    meta: '93 116 109',
+    muted: '69 96 90',
+    brand: '196 62 18',
+    heart: '229 53 43',
+    count: '198 40 34',
+    inputborder: '123 132 112',
+    nav: '244 231 207',
+    link: '29 111 106',
+    button: '10 46 44',
+  },
+  dark: {
+    community: '235 193 99',
+    column: '20 22 24',
+    inset: '36 42 44',
+    recessed: '16 19 21',
+    border: '48 56 59',
+    rule: '89 103 107',
+    meta: '134 154 155',
+    muted: '189 200 201',
+    brand: '240 106 53',
+    heart: '255 77 66',
+    count: '255 77 66',
+    inputborder: '119 150 139',
+    nav: '37 53 54',
+    link: '156 217 204',
+    button: '156 217 204',
+  },
 }
 
 /** A fresh deep copy, so callers never mutate the palette constants. */
@@ -58,7 +126,7 @@ function copyColors(colors: ThemeColors): ThemeColors {
 /**
  * PUBLIC_THEME takes either format the theme page exports or imports — the
  * named `{ name, colors }` export or the legacy colours-only object — filled
- * in from Mono. Parsed once at import; an invalid value falls back to Coves
+ * in from Mono. Parsed once at import; an invalid value falls back to Coastal
  * rather than throwing, since this runs at module init.
  */
 function parseInstanceColors(text: string | undefined): ThemeColors | null {
@@ -66,7 +134,7 @@ function parseInstanceColors(text: string | undefined): ThemeColors | null {
   const result = parseThemeImport(text, copyColors(MONO_COLORS))
   if (result.ok) return result.colors
   log.warn(
-    '[theme] ignoring invalid PUBLIC_THEME, using the Coves default',
+    '[theme] ignoring invalid PUBLIC_THEME, using the Coastal default',
     undefined,
     { error: result.error },
   )
@@ -75,27 +143,22 @@ function parseInstanceColors(text: string | undefined): ThemeColors | null {
 
 const instanceColors = parseInstanceColors(env.PUBLIC_THEME)
 
-/**
- * Whether the default theme (id 0) is Coves, the one theme that draws the
- * page grain. hooks.server.ts stamps data-grain on <html> from this.
- */
-export const defaultThemeIsCoves = instanceColors === null
-
 /** A fresh copy on every call: themes built from it must not share objects. */
 export function getDefaultColors(): ThemeColors {
-  return copyColors(instanceColors ?? COVES_COLORS)
+  return copyColors(instanceColors ?? COASTAL_COLORS)
 }
 
 export function getDefaultTheme(): Theme {
   return {
     id: 0,
     colors: getDefaultColors(),
-    name: instanceColors ? 'Instance Default' : 'Coves',
+    name: instanceColors ? 'Instance Default' : 'Coastal',
   }
 }
 
 export const presets: Theme[] = [
   getDefaultTheme(),
+  { colors: copyColors(COVES_COLORS), id: -11, name: 'Coves Classic' },
   { colors: copyColors(MONO_COLORS), id: -10, name: 'Mono' },
   {
     colors: {

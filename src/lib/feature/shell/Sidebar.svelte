@@ -10,7 +10,8 @@
   import {
     Icon,
     ChevronsUpDown,
-    CircleUser,
+    CircleHelp,
+    UserRound,
     House,
     LogIn,
     Info,
@@ -25,6 +26,8 @@
   import EndPlaceholder from '$lib/ui/layout/EndPlaceholder.svelte'
   import SidebarButton from '$lib/ui/sidebar/SidebarButton.svelte'
   import SidebarCommunities from './SidebarCommunities.svelte'
+
+  const helpHref = '/c/coves'
 
   interface Props {
     style?: string
@@ -57,12 +60,12 @@
           width={24}
         />
       {/snippet}
-      <div class="flex-1">
-        <div class="font-medium">
+      <div class="flex-1 min-w-0 truncate">
+        <div class="font-medium truncate">
           {profile.current.handle ?? $t('account.guest')}
         </div>
         {#if !LINKED_INSTANCE_URL}
-          <div class="text-xs text-slate-500 dark:text-zinc-500">
+          <div class="secondary-label text-meta">
             {profile.current.instance}
           </div>
         {/if}
@@ -72,7 +75,7 @@
   <EndPlaceholder margin="sm" size="xs">{$t('profile.profile')}</EndPlaceholder>
   {#if profile.current.type === 'authenticated'}
     <SidebarButton
-      icon={CircleUser}
+      icon={UserRound}
       href={`/profile/${encodeURIComponent(profile.current.handle)}`}
       label={$t('profile.profile')}
     />
@@ -121,8 +124,14 @@
     {/snippet}
   </Select>
   <SidebarButton href="/theme" label={$t('nav.menu.theme')} icon={SwatchBook} />
+  <SidebarButton
+    href={helpHref}
+    label={$t('nav.menu.helpAndFeedback')}
+    icon={CircleHelp}
+    exact
+  />
   <SidebarButton href="/legal" label="Legal &amp; source" icon={Info} />
-  <SidebarCommunities />
+  <SidebarCommunities {helpHref} />
 
   <div class="flex-1 h-full mt-auto"></div>
 </nav>

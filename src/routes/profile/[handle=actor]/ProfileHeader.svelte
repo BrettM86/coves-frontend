@@ -85,7 +85,7 @@
 
   <div class="flex items-start gap-3 px-4 sm:px-6">
     <div
-      class="relative z-10 -mt-7 sm:-mt-8 shrink-0 rounded-full border-3 border-slate-50 dark:border-zinc-950 shadow-md"
+      class="relative z-10 -mt-7 sm:-mt-8 shrink-0 rounded-full border-3 border-slate-50 dark:border-zinc-950 shadow-xs"
     >
       {#snippet avatar(width: number)}
         <Avatar
@@ -101,9 +101,7 @@
     </div>
     <div class="min-w-0 flex-1 pt-1.5 sm:pt-2.5 space-y-0.5">
       {#snippet didRow()}
-        <div
-          class="flex max-w-full items-center gap-1.5 text-xs text-slate-500 dark:text-zinc-400"
-        >
+        <div class="flex max-w-full items-center gap-1.5 text-xs text-meta">
           <button
             type="button"
             class="flex min-w-0 items-center gap-1 font-mono hover:text-slate-900 dark:hover:text-zinc-100 cursor-pointer"
@@ -131,7 +129,7 @@
         </div>
       {/snippet}
       <div class="flex min-w-0 items-center gap-1.5">
-        <h1 class="text-xl font-bold tracking-tight truncate">
+        <h1 class="surface-title identity-name truncate">
           {profile.displayName || `@${profile.handle ?? profile.did}`}
         </h1>
         {#if profile.aggregator}
@@ -139,7 +137,7 @@
         {/if}
       </div>
       {#if profile.displayName && profile.handle}
-        <p class="text-sm text-slate-600 dark:text-zinc-400 truncate">
+        <p class="text-sm text-muted truncate">
           @{profile.handle}
         </p>
       {/if}
@@ -155,14 +153,12 @@
           href={stat.tab && `${userLink(profile)}?type=${stat.tab}`}
           class={stat.tab && 'hover:underline'}
         >
-          <FormattedNumber number={stat.value} class="font-bold" />
-          <span class="text-slate-600 dark:text-zinc-400">{stat.label}</span>
+          <FormattedNumber number={stat.value} class="stat-value" />
+          <span class="text-muted">{stat.label}</span>
         </svelte:element>
       {/each}
     </p>
-    <p
-      class="flex items-center gap-1.5 text-[13px] text-slate-600 dark:text-zinc-400"
-    >
+    <p class="flex items-center gap-1.5 content-metadata text-muted">
       <Icon src={Calendar} size="14" />
       {$t('stats.joined')}
       {joined}
@@ -174,7 +170,7 @@
         body={profile.description}
         clickThrough={false}
         collapsible={false}
-        class="text-slate-900! dark:text-zinc-100!"
+        class="post-body"
       />
     {/if}
   </div>

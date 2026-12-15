@@ -31,7 +31,7 @@
   } from '$lib/feature/post/PostUnavailable.svelte'
   import { unavailablePosts } from '$lib/feature/post/unavailable-posts.svelte'
   import { Header, Pageination } from '$lib/ui/layout'
-  import { Button, Material, Spinner, toast } from '$lib/ui/kit'
+  import { Button, Spinner, toast } from '$lib/ui/kit'
   import { Icon, ArrowLeft, MessageSquare } from '$lib/ui/kit/icon'
   import { onDestroy, tick } from 'svelte'
   import { SvelteURL } from 'svelte/reactivity'
@@ -436,7 +436,7 @@
   </Header>
 {/if}
 
-<div class="flex flex-col gap-4 w-full max-w-full">
+<div class="flex flex-col w-full min-w-0">
   {#if displayUnavailable}
     <PostUnavailable
       kind={displayUnavailable.kind}
@@ -449,28 +449,27 @@
   {:else if data.data.value?.post}
     {@const post = data.data.value.post}
 
-    <Material padding="none" rounding="2xl" class="overflow-hidden px-4">
-      <Post
-        {post}
-        actions={true}
-        view="cozy"
-        priority
-        expandBody
-        navigation={backNavigation}
-        onPostRefreshed={refreshPagePost}
-        onPostRestored={showRestoredPost}
-      />
-    </Material>
+    <Post
+      {post}
+      actions={true}
+      view="cozy"
+      priority
+      expandBody
+      navigation={backNavigation}
+      onPostRefreshed={refreshPagePost}
+      onPostRestored={showRestoredPost}
+    />
 
     <!-- Comments Section -->
-    <section id="comments" class="flex flex-col gap-2">
-      <h2
-        class="flex items-center gap-2 text-lg font-medium text-slate-700 dark:text-zinc-300 px-1"
-      >
-        <Icon src={MessageSquare} size="20" />
-        Comments
+    <section
+      id="comments"
+      class="flex flex-col gap-3 border-t border-card-border pt-4 md:scroll-mt-16"
+    >
+      <h2 class="flex items-center gap-2 text-base font-semibold">
+        <Icon src={MessageSquare} size="18" class="text-muted" />
+        {$t('routes.post.commentCount')}
         {#if post.stats?.commentCount}
-          <span class="text-sm text-slate-500 dark:text-zinc-400">
+          <span class="text-sm font-normal text-meta">
             ({post.stats.commentCount})
           </span>
         {/if}
@@ -487,7 +486,7 @@
       {:then commentsPage}
         <!-- The post was removed after it loaded; its thread is gone. -->
         {#if 'unavailable' in commentsPage}
-          <p class="text-sm text-slate-500 dark:text-zinc-400 py-4 text-center">
+          <p class="text-sm font-normal text-meta py-4 text-center">
             {$t('post.unavailable.comments')}
           </p>
         {:else}
@@ -513,9 +512,7 @@
             />
           {/if}
           {#if comments.length === 0 && !post.stats?.commentCount}
-            <p
-              class="text-sm text-slate-500 dark:text-zinc-400 py-4 text-center"
-            >
+            <p class="text-sm font-normal text-meta py-4 text-center">
               No comments yet. Be the first to comment!
             </p>
           {/if}

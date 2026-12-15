@@ -221,6 +221,7 @@ beforeEach(async () => {
     value: 'visible',
     configurable: true,
   })
+  appState.page.route.id = '/'
   appState.page.url = new URL('http://localhost/')
   appState.page.data = {
     session: session(alice, 'g1'),
@@ -426,5 +427,42 @@ describe('root layout notification list return wiring', () => {
       notificationListReturn.take(),
       "the layout's watcher dropped the save on logout",
     ).toBeUndefined()
+  })
+})
+
+describe('root layout global search', () => {
+  it.each([
+    ['/', '/', 'posts', false],
+    ['/c/[handle=handle]', '/c/books.example', 'posts', false],
+    [
+      '/c/[handle=handle]/post/[owner=actor]/[rkey]',
+      '/c/books.example/post/alice.example/123',
+      'posts',
+      false,
+    ],
+    ['/explore/communities', '/explore/communities', 'communities', true],
+    [
+      '/explore/communities',
+      '/explore/communities?q=books',
+      'communities',
+      true,
+    ],
+    ['/search', '/search?q=books&type=comments', 'comments', true],
+  ] as const)('places search on %s', async (route, path, section, mobile) => {
+    appState.page.route.id = route
+    appState.page.url = new URL(path, 'http://localhost')
+    await mountLayout()
+
+    const search = 'form[role="search"]'
+    expect(target.querySelectorAll('nav ' + search)).toHaveLength(1)
+    expect(target.querySelectorAll('main ' + search)).toHaveLength(
+      mobile ? 1 : 0,
+    )
+    for (const form of target.querySelectorAll<HTMLFormElement>(search)) {
+      expect(form.getAttribute('action')).toBe('/search')
+      const data = new FormData(form)
+      expect(data.get('type')).toBe(section)
+      expect(data.get('q')).toBe(appState.page.url.searchParams.get('q') ?? '')
+    }
   })
 })

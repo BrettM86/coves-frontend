@@ -235,10 +235,7 @@
 
 <div class="max-w-sm w-full mx-auto h-max mt-6 sm:mt-10 flex flex-col gap-4">
   <div class="mb-4 flex flex-col gap-1.5">
-    <p
-      data-step
-      class="text-[13px] font-medium text-slate-600 dark:text-zinc-400"
-    >
+    <p data-step class="content-metadata font-medium text-muted">
       {$t('signup.step', { step: flow.card })}
     </p>
     <h1
@@ -339,8 +336,7 @@
               data-state={passwordHintState}
               class={[
                 'text-sm',
-                passwordHintState === 'idle' &&
-                  'text-slate-600 dark:text-zinc-400',
+                passwordHintState === 'idle' && 'text-muted',
                 passwordHintState === 'short' &&
                   'text-red-700 dark:text-red-400',
                 passwordHintState === 'ok' &&
@@ -398,10 +394,7 @@
                 {$t('signup.error.emailFormat')}
               </p>
             {:else}
-              <p
-                id="signup-email-hint"
-                class="text-sm text-slate-600 dark:text-zinc-400"
-              >
+              <p id="signup-email-hint" class="text-sm text-muted">
                 {$t('signup.emailHint')}
               </p>
             {/if}
@@ -452,7 +445,7 @@
           onsubmit={submit(() => flow.submitCode())}
         >
           <div class="flex flex-col gap-1">
-            <p class="text-sm text-slate-600 dark:text-zinc-400">
+            <p class="text-sm text-muted">
               {$t('signup.codeSentTo', { email: flow.codeSentTo ?? '' })}
             </p>
             <button
@@ -489,7 +482,7 @@
           </Button>
           <details
             bind:open={resendOpen}
-            class="border-t border-slate-200 dark:border-zinc-800 pt-4"
+            class="border-t border-card-border pt-4"
           >
             <summary
               data-action="resend-help"
@@ -500,7 +493,7 @@
             {#if flow.card === 3 && resendMounted}
               <div class="mt-3 flex flex-col items-start gap-3">
                 {@render alert(3, true)}
-                <p class="text-sm text-slate-600 dark:text-zinc-400">
+                <p class="text-sm text-muted">
                   {$t('signup.resendHint')}
                 </p>
                 <Turnstile
@@ -534,16 +527,13 @@
   </div>
 
   {#if flow.card === 1}
-    <p class="text-sm text-center text-slate-600 dark:text-zinc-400">
+    <p class="text-sm text-center text-muted">
       {$t('signup.haveAccount')}
       <a href="/login" data-sveltekit-reload class={linkClass}>
         {$t('signup.logIn')}
       </a>
     </p>
-    <p
-      data-agreement
-      class="text-xs text-center text-slate-600 dark:text-zinc-400"
-    >
+    <p data-agreement class="text-xs text-center text-muted">
       {$t('signup.agreement.before')}
       <a
         href="/community-guidelines"

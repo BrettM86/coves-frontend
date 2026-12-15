@@ -132,7 +132,7 @@ export const defaultSettings: Settings = {
   modlogCardView: toBool(env.PUBLIC_MODLOG_CARD_VIEW) ?? undefined,
   debugInfo: toBool(env.PUBLIC_DEBUG_INFO) ?? false,
   expandImages: toBool(env.PUBLIC_EXPAND_IMAGES) ?? true,
-  view: (env.PUBLIC_VIEW as View) ?? 'compact',
+  view: (env.PUBLIC_VIEW as View) ?? 'cozy',
   font: defaultFont(env.PUBLIC_FONT),
   leftAlign: toBool(env.PUBLIC_LEFT_ALIGN) ?? false,
   newWidth: toBool(env.PUBLIC_LIMIT_LAYOUT_WIDTH) ?? true,

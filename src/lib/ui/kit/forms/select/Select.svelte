@@ -15,6 +15,7 @@
   import type { IconSource } from '$lib/ui/kit/icon'
 
   interface Props<T> extends Omit<HTMLSelectAttributes, 'size'> {
+    open?: boolean
     value?: T | string | undefined
     placeholder?: string | undefined
     label?: string | undefined
@@ -40,7 +41,6 @@
 </script>
 
 <script lang="ts" generics="T">
-  let open = $state(false)
   let element: HTMLSelectElement | undefined = $state()
 
   // `$state` so the open menu re-renders when an Option registers or its
@@ -48,8 +48,8 @@
   const options: SelectOption[] = $state([])
   const context = setContext<SelectContext>(SELECT_CONTEXT, { options })
 
-
   let {
+    open = $bindable(false),
     value = $bindable(undefined),
     placeholder = undefined,
     label = undefined,
@@ -84,14 +84,15 @@
     customText={customLabel}
     class={['space-y-1 relative max-w-full w-max min-w-0', baseClass]}
   >
-    <div class="relative max-w-full" role="presentation">
+    <div class="relative w-fit max-w-full" role="presentation">
       {#if selectedLabel}
         <span
           bind:offsetWidth={labelWidth}
           aria-hidden="true"
           class="invisible absolute whitespace-pre leading-normal"
-          >{selectedLabel}</span
         >
+          {selectedLabel}
+        </span>
       {/if}
       <select
         {@attach attachment}
@@ -102,7 +103,7 @@
           : undefined}
         class={[
           buttonSize[size],
-          'btn btn-secondary select rounded-xl appearance-none pr-6! w-full shadow-xs',
+          'btn btn-secondary select rounded-xl appearance-none pr-6! w-full max-w-full shadow-xs border-input-border!',
           // match Button: body text color (Label paints zinc-200 on us otherwise)
           // and an explicit line-height (Firefox resets it on <select>)
           'text-slate-900 dark:text-zinc-100 leading-normal',
@@ -137,7 +138,7 @@
       <Icon
         src={ChevronDown}
         size="14"
-        class="absolute bottom-1/2 translate-y-1/2 right-1 box-border pointer-events-none z-10 text-slate-600 dark:text-zinc-400"
+        class="absolute bottom-1/2 translate-y-1/2 right-1 box-border pointer-events-none z-10 text-muted"
       />
     </div>
   </Label>
@@ -163,11 +164,10 @@
         disabled={option.disabled}
         color="none"
         class={[
-          'min-h-0! py-1 hover:bg-slate-100 dark:hover:bg-zinc-800',
+          'min-h-9 py-1 hover:bg-recessed',
           option.value == value &&
-            'bg-slate-100 dark:bg-zinc-800 text-primary-900 dark:text-primary-100 font-medium',
-          option.disabled &&
-            'pointer-events-none text-slate-600 dark:text-zinc-400',
+            'bg-nav-selected text-primary-900 dark:text-primary-100 font-medium',
+          option.disabled && 'pointer-events-none text-muted',
           option.isLabel && 'text-xs mt-2',
         ]}
       >
@@ -177,7 +177,7 @@
             size="16"
             class={option.value == value
               ? 'text-primary-900 dark:text-primary-100'
-              : 'text-slate-600 dark:text-zinc-400'}
+              : 'text-muted'}
           />
         {/if}
         {option.label}

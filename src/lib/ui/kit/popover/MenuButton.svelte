@@ -59,12 +59,7 @@
   {role}
 >
   {#snippet prefix()}
-    <div
-      class={[
-        'contents shrink-0',
-        color == 'tertiary' && 'text-slate-600 dark:text-zinc-400',
-      ]}
-    >
+    <div class={['contents shrink-0', color == 'tertiary' && 'text-muted']}>
       {#if icon}
         <Icon src={icon} size="16" />
       {:else}

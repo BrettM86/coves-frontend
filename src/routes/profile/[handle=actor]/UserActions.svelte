@@ -13,7 +13,7 @@
     toggleUserBlock,
   } from '$lib/feature/user/blocking.svelte'
   import { Menu, MenuButton, Modal, toast } from '$lib/ui/kit'
-  import { Icon, Ban, Ellipsis, Forward, Pencil } from '$lib/ui/kit/icon'
+  import { Icon, Ban, Ellipsis, Share, Pencil } from '$lib/ui/kit/icon'
   import { userLink } from '$lib/app/util/links'
   import ProfileEditor from '../ProfileEditor.svelte'
   interface Props {
@@ -101,7 +101,7 @@
     title={$t('post.actions.more.share')}
     onclick={share}
   >
-    <Icon src={Forward} size="18" />
+    <Icon src={Share} size="18" />
   </button>
   {#if authProfile.current?.did !== userProfile.did}
     <Menu placement="bottom-end">

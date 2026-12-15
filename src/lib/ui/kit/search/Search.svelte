@@ -141,9 +141,7 @@
         <Spinner width={24} label={loadingLabel} />
       </div>
     {:else if searchError}
-      <div
-        class="text-center h-24 grid place-items-center px-4 text-slate-600 dark:text-zinc-400"
-      >
+      <div class="text-center h-24 grid place-items-center px-4 text-muted">
         <div>
           <p>{errorLabel}</p>
           <p class="text-xs opacity-80 mt-0.5 break-words">{searchError}</p>

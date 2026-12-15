@@ -38,14 +38,16 @@
     toast,
   } from '$lib/ui/kit'
   import {
+    CornerUpLeft,
     Ellipsis,
     Flag,
-    MessageSquare,
-    Forward,
-    SquarePen,
-    Tag,
+    Share,
+    Pencil,
+    Eye,
+    EyeOff,
+    Ban,
     Trash2,
-    Undo2,
+    RotateCcw,
     UserRoundMinus,
   } from '$lib/ui/kit/icon'
   import {
@@ -633,8 +635,10 @@
 
 <div
   class={[
-    'flex flex-row items-center gap-0.5 w-full',
-    settings.posts.reverseActions && 'flex-row-reverse',
+    'flex flex-wrap items-center gap-1 w-full text-muted',
+    settings.posts.reverseActions
+      ? 'flex-row-reverse max-sm:flex-row'
+      : 'flex-row max-sm:flex-row-reverse',
   ]}
 >
   <!-- A deleted or removed comment takes no votes and no replies. -->
@@ -653,16 +657,17 @@
       color="tertiary"
       rounding="lg"
       size="sm"
-      class="text-slate-500 dark:text-zinc-400 gap-1!"
+      class="text-muted gap-1! px-2!"
       onclick={() => {
         if (requireSignIn()) replying = !replying
       }}
       disabled={disabled || profile.sessionExpired}
-      icon={MessageSquare}
+      icon={CornerUpLeft}
     >
       {$t('comment.reply')}
     </Button>
   {/if}
+  <div class="flex-1"></div>
   <Menu placement="bottom">
     {#snippet target(attachment)}
       <Button
@@ -671,7 +676,7 @@
         color="tertiary"
         rounding="lg"
         size="square-md"
-        class="text-slate-600 dark:text-zinc-400"
+        class="text-muted"
         icon={Ellipsis}
       ></Button>
     {/snippet}
@@ -694,7 +699,7 @@
             })
           }
         }}
-        icon={Forward}
+        icon={Share}
       >
         {$t('post.actions.more.share')}
       </MenuButton>
@@ -707,7 +712,7 @@
         <MenuButton
           disabled={comment.isDeleted}
           onclick={() => onedit?.(comment)}
-          icon={SquarePen}
+          icon={Pencil}
         >
           {$t('post.actions.more.edit')}
         </MenuButton>
@@ -736,12 +741,12 @@
       {#if showModerationSection}
         <MenuDivider>{$t('moderation.menuSection.moderation')}</MenuDivider>
         {#if chooseLabel}
-          <MenuButton onclick={() => chooseAuthority('label')} icon={Tag}>
+          <MenuButton onclick={() => chooseAuthority('label')} icon={EyeOff}>
             {$t('moderation.adminAction.label.menu')}
           </MenuButton>
         {/if}
         {#if chooseRetract}
-          <MenuButton onclick={() => chooseAuthority('retract')} icon={Tag}>
+          <MenuButton onclick={() => chooseAuthority('retract')} icon={Eye}>
             {$t('moderation.adminAction.retract.menu')}
           </MenuButton>
         {/if}
@@ -749,13 +754,16 @@
           <MenuButton
             onclick={() => chooseAuthority('remove')}
             color="danger-subtle"
-            icon={Trash2}
+            icon={Ban}
           >
             {$t('moderation.communityAction.remove.menu')}
           </MenuButton>
         {/if}
         {#if chooseRestore}
-          <MenuButton onclick={() => chooseAuthority('restore')} icon={Undo2}>
+          <MenuButton
+            onclick={() => chooseAuthority('restore')}
+            icon={RotateCcw}
+          >
             {$t('moderation.communityAction.restore.menu')}
           </MenuButton>
         {/if}
@@ -765,7 +773,7 @@
         {#if canLabel && !chooseLabel}
           <MenuButton
             onclick={() => openAdminAction(adminLabelRequest('label'))}
-            icon={Tag}
+            icon={EyeOff}
           >
             {$t('moderation.adminAction.label.menu')}
           </MenuButton>
@@ -773,7 +781,7 @@
         {#if canRetractLabel && !chooseRetract}
           <MenuButton
             onclick={() => openAdminAction(adminLabelRequest('retract'))}
-            icon={Tag}
+            icon={Eye}
           >
             {$t('moderation.adminAction.retract.menu')}
           </MenuButton>
@@ -782,7 +790,7 @@
           <MenuButton
             onclick={() => openAdminAction(adminRemoveRequest())}
             color="danger-subtle"
-            icon={Trash2}
+            icon={Ban}
           >
             {$t('moderation.adminAction.remove.menu')}
           </MenuButton>
@@ -790,7 +798,7 @@
         {#if canRestore && !chooseRestore}
           <MenuButton
             onclick={() => openAdminAction(adminRestoreRequest())}
-            icon={Undo2}
+            icon={RotateCcw}
           >
             {$t('moderation.adminAction.restore.menu')}
           </MenuButton>
@@ -801,7 +809,7 @@
         {#if canCommunityLabel && !chooseLabel}
           <MenuButton
             onclick={() => markCommunityNsfw(communityLabelRequest())}
-            icon={Tag}
+            icon={EyeOff}
           >
             {$t('moderation.communityAction.label.menu')}
           </MenuButton>
@@ -810,7 +818,7 @@
           <MenuButton
             onclick={() =>
               openCommunityAction(communityRequest('retract-label'))}
-            icon={Tag}
+            icon={Eye}
           >
             {$t('moderation.communityAction.retractLabel.menu')}
           </MenuButton>
@@ -819,7 +827,7 @@
           <MenuButton
             onclick={() => openCommunityAction(communityRequest('remove'))}
             color="danger-subtle"
-            icon={Trash2}
+            icon={Ban}
           >
             {$t('moderation.communityAction.remove.menu')}
           </MenuButton>
@@ -827,7 +835,7 @@
         {#if canCommunityRestore && !chooseRestore}
           <MenuButton
             onclick={() => openCommunityAction(communityRequest('restore'))}
-            icon={Undo2}
+            icon={RotateCcw}
           >
             {$t('moderation.communityAction.restore.menu')}
           </MenuButton>
@@ -846,5 +854,4 @@
       {/if}
     {/if}
   </Menu>
-  <div class="flex-1 w-full"></div>
 </div>

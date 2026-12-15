@@ -8,7 +8,6 @@
   import { SvelteSet } from 'svelte/reactivity'
   import {
     buildRichTextWithPlacements,
-    type FacetLevel,
     type LinkSpan,
     type PlacedBlock,
     type PlacedImageBlock,
@@ -69,17 +68,6 @@
     )
   }
 
-  // Mirrors MdHeading's (non-inline) scale so faceted and markdown
-  // content match.
-  const headingClasses: Record<FacetLevel, string> = {
-    1: 'text-4xl font-semibold tracking-tight',
-    2: 'text-3xl font-semibold tracking-tight',
-    3: 'text-2xl font-semibold tracking-tight',
-    4: 'text-xl font-medium tracking-tight',
-    5: 'text-lg font-medium tracking-tight',
-    6: 'text-base font-medium tracking-tight',
-  }
-
   // These helpers keep the text-bearing elements below short enough to stay
   // on one line: paragraphs render with pre-wrap, so any whitespace the
   // formatter would introduce inside <code>/<span>/<a> becomes a visible
@@ -92,7 +80,7 @@
 
   const linkAttrs = (node: LinkSpan) => ({
     href: node.href,
-    class: 'underline underline-offset-2 text-blue-600 dark:text-blue-400',
+    class: 'underline underline-offset-2 text-link',
     rel: node.external ? 'noopener noreferrer nofollow' : undefined,
     target: node.external && settings.openLinksInNewTab ? '_blank' : undefined,
   })
@@ -158,19 +146,15 @@
 
 {#snippet blockNode(block: PlacedBlock)}
   {#if block.type === 'paragraph'}
-    <p class="whitespace-pre-wrap">{@render inlineList(block.children)}</p>
+    <p class="faceted-text">{@render inlineList(block.children)}</p>
   {:else if block.type === 'heading'}
-    <svelte:element
-      this={`h${block.level}`}
-      class={headingClasses[block.level]}
-    >
+    <svelte:element this={`h${block.level}`}>
       {@render inlineList(block.children)}
     </svelte:element>
   {:else if block.type === 'codeBlock'}
     <RichTextCodeBlock code={block.code} language={block.language} />
   {:else if block.type === 'blockquote'}
     <blockquote
-      class="flex flex-col gap-2 border-l-2 dark:border-zinc-700 border-slate-300 p-1 px-3"
       style:margin-left={block.level > 1
         ? `${(block.level - 1) * 0.75}rem`
         : undefined}
@@ -182,10 +166,6 @@
   {/if}
 {/snippet}
 
-<article
-  dir="auto"
-  class={[!noStyle && 'break-words space-y-3 leading-normal', clazz]}
-  {style}
->
+<article dir="auto" class={[!noStyle && 'content-prose', clazz]} {style}>
   {#each blocks as block, i (i)}{@render blockNode(block)}{/each}
 </article>

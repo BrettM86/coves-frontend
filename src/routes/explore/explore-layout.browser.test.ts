@@ -82,6 +82,12 @@ const createCommunityLink = () =>
   target.querySelector<HTMLAnchorElement>('a[href="/create/community"]')
 
 describe('explore layout', () => {
+  it('keeps discovery sorting without a second query field', async () => {
+    await mountLayout('allowed')
+    expect(target.querySelector('[name="sort"]')).not.toBeNull()
+    expect(target.querySelector('input[name="q"]')).toBeNull()
+  })
+
   it('offers a "Create community" link to a viewer who may create communities', async () => {
     await mountLayout('allowed')
     const link = createCommunityLink()

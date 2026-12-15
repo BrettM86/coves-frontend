@@ -1,21 +1,16 @@
 import { browser } from '$app/environment'
 import { env } from '$env/dynamic/public'
-import {
-  defaultThemeIsCoves,
-  getDefaultColors,
-  getDefaultTheme,
-  presets,
-} from './presets'
+import { getDefaultColors, getDefaultTheme, presets } from './presets'
 import { log } from '$lib/app/util/log'
 import {
+  calculateVars,
   normalizeColor,
   normalizeThemeColors,
   parseThemeImport,
   type ThemeImportError,
 } from './colors'
-import { deriveAccentGradient } from './tint'
 
-export { rgbToHex } from './colors'
+export { rgbToHex, calculateVars } from './colors'
 
 type ColorScheme = 'system' | 'light' | 'dark'
 
@@ -235,10 +230,28 @@ class ThemeState {
 
   /** Ignores invalid colours, unknown categories and presets. */
   setColor(category: string, shade: string, value: string): void {
-    const shades = this.#editableCurrent()?.colors[category]
+    const current = this.#editableCurrent()
+    const shades = current?.colors[category]
     const color = normalizeColor(value)
-    if (!shades || !color) return
+    if (!current || !shades || !color) return
+    if (shades[shade] === color) return
     shades[shade] = color
+    // Editing the primary accent takes effect on primary buttons; drop any
+    // flat semantic button override copied from Coastal so it doesn't mask it.
+    if (category === 'primary' && (shade === '900' || shade === '100')) {
+      const scheme = shade === '900' ? 'light' : 'dark'
+      const roles = current.colors[scheme]
+      if (roles) {
+        const defaults = getDefaultColors()
+        const button = defaults[scheme]?.button
+        if (button && color === defaults.primary[shade]) {
+          roles.button = button
+        } else {
+          delete roles.button
+          if (!Object.keys(roles).length) delete current.colors[scheme]
+        }
+      }
+    }
   }
 
   renameTheme(id: number, name: string): 'empty-name' | null {
@@ -325,33 +338,14 @@ $effect.root(() => {
     }
   })
   $effect(() => {
-    // The page grain belongs to the built-in Coves default only, keyed on the
-    // theme that shows: a selected id that no longer exists falls back to it.
+    // Grain belongs to the original Coves palette, now an explicit preset.
     if (browser)
       document.documentElement.toggleAttribute(
         'data-grain',
-        defaultThemeIsCoves && theme.current.id === 0,
+        theme.current.id === -11,
       )
   })
 })
-
-export function calculateVars(theme: Theme) {
-  let cssVariables = ''
-
-  for (const [scheme, colors] of Object.entries(theme.colors)) {
-    for (const [key, value] of Object.entries(colors)) {
-      cssVariables += `--color-${scheme}-${key}:rgb(${value}); `
-    }
-  }
-
-  // The accent button gradient's other end follows the accent; app.css keeps
-  // the Kelp values as a fallback for before these vars apply.
-  const gradient = deriveAccentGradient(theme.colors)
-  cssVariables += `--color-primary-800:rgb(${gradient['800']}); `
-  cssVariables += `--color-primary-200:rgb(${gradient['200']}); `
-
-  return cssVariables.trim()
-}
 
 export const inDarkColorScheme = (): boolean => {
   if (browser) {

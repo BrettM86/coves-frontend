@@ -185,6 +185,14 @@
     name="description"
     content="Coves — community forums on the atmosphere"
   />
+  <meta property="og:image" content={`${page.url.origin}/share.png`} />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta
+    property="og:image:alt"
+    content="The Coves crab waving above the waves"
+  />
+  <meta name="twitter:card" content="summary_large_image" />
 </svelte:head>
 
 <Button

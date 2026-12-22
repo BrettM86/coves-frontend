@@ -202,6 +202,22 @@ function sentInput(call: number): CreateCommentInput {
   return createComment.mock.calls[call][0] as CreateCommentInput
 }
 
+it('restores the initial composer height after posting a long comment', async () => {
+  mountForm()
+  const textarea = bodyTextarea()
+  const initialHeight = textarea.style.height
+  vi.spyOn(textarea, 'scrollHeight', 'get').mockReturnValue(420)
+  typeBody('long comment\n'.repeat(20))
+  await settle()
+  expect(textarea.style.height).toBe('420px')
+
+  await submit()
+
+  expect(created).toHaveLength(1)
+  expect(textarea.value).toBe('')
+  expect(textarea.style.height).toBe(initialHeight)
+})
+
 describe('CommentForm NSFW switch', () => {
   it('starts unchecked on a new comment', () => {
     mountForm()

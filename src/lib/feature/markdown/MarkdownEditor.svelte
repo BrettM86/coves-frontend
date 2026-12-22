@@ -2,7 +2,7 @@
   import SegmentedControl from '$lib/ui/form/SegmentedControl.svelte'
   import { Button, Label, TextArea } from '$lib/ui/kit'
   import type { TextAreaProps } from '$lib/ui/kit/forms/TextArea.svelte'
-  import { tick, type Snippet } from 'svelte'
+  import type { Snippet } from 'svelte'
   import {
     Icon,
     Bold,
@@ -70,14 +70,6 @@
     k: 'link',
   }
 
-  async function adjustHeight() {
-    await tick()
-    if (textArea) {
-      textArea.style.height = 'auto' // Reset height to auto to calculate new height
-      textArea.style.height = `${textArea.scrollHeight}px` // Set height to the scrollHeight
-    }
-  }
-
   function handleKeydown(
     event: KeyboardEvent & {
       currentTarget: EventTarget & HTMLTextAreaElement
@@ -133,7 +125,10 @@
   let textAreaId = $derived(rest.id ?? generatedId)
 
   $effect(() => {
-    if (!previewing && value) adjustHeight()
+    if (!textArea) return
+    // Let rows control the empty editor, including the collapsed comment form.
+    textArea.style.height = ''
+    if (value) textArea.style.height = `${textArea.scrollHeight}px`
   })
 </script>
 
@@ -276,7 +271,6 @@
             }
           }
         }}
-        oninput={adjustHeight}
         {rows}
         {required}
         {...rest}

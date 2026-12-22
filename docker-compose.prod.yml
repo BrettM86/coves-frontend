@@ -19,6 +19,8 @@ services:
       context: .
       dockerfile: Dockerfile
       target: node
+      labels:
+        org.opencontainers.image.revision: ${VERSION}
     # VERSION is the commit the image was built from. scripts/deploy.sh records
     # it in .env (next to this file) on every deploy, so any Compose command
     # resolves to the deployed image. There is no default on purpose: a floating

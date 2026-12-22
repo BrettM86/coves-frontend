@@ -43,6 +43,8 @@ Start the backend stack from the [coves](https://tangled.org/bretton.dev/coves) 
 
 ## Self-hosting
 
+See the [changelog](CHANGELOG.md) and [release guide](RELEASING.md) for web milestones and upgrade notes.
+
 The frontend deploys as a standalone Docker Compose project ([docker-compose.prod.yml](docker-compose.prod.yml)) alongside a running [coves](https://tangled.org/bretton.dev/coves) backend stack and reverse proxy on the shared `coves-prod-network` Docker network.
 
 ```sh

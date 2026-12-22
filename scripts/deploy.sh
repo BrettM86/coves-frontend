@@ -64,14 +64,23 @@ fi
 # says exactly what is running. The compose file has no default tag. Always
 # this checkout's commit: a VERSION inherited from the shell is ignored, because
 # the tag is recorded in .env and must not name another repository's commit.
-VERSION="$(git -C "$PROJECT_DIR" rev-parse --short HEAD)" || error "Cannot read the git commit to tag the image with"
+export GIT_NO_REPLACE_OBJECTS=1
+revision=$(git rev-parse --verify 'HEAD^{commit}')
+VERSION=$(git rev-parse --short "$revision")
 export VERSION
 previous_image="$(docker inspect --format '{{.Config.Image}}' "$CONTAINER" 2>/dev/null || echo none)"
 log "Frontend image tag: coves/frontend:$VERSION"
 
 # ── Build + recreate ────────────────────────────────────────────────────────
 log "Building $SERVICE (pnpm install + SvelteKit build inside Docker; a few minutes)..."
-docker compose -f "$COMPOSE_FILE" build "$SERVICE"
+# Archive the exact labeled commit, not the working tree or a moving HEAD.
+(
+    context=$(mktemp -d)
+    trap 'rm -rf "$context"' EXIT
+    git archive --format=tar "$revision" | tar -xf - -C "$context"
+    docker build --load --target node --label "org.opencontainers.image.revision=$revision" \
+        -t "coves/frontend:$VERSION" "$context"
+)
 
 log "Recreating $SERVICE..."
 # --no-deps out of habit and consistency with the backend script: this project

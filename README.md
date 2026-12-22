@@ -47,6 +47,8 @@ See the [changelog](CHANGELOG.md) and [release guide](RELEASING.md) for web mile
 
 The frontend deploys as a standalone Docker Compose project ([docker-compose.prod.yml](docker-compose.prod.yml)) alongside a running [coves](https://tangled.org/bretton.dev/coves) backend stack and reverse proxy on the shared `coves-prod-network` Docker network.
 
+Commit source changes before deploying. The script builds the current Git commit, excludes local edits, and records its full revision on the image. Compose reads `.env.prod` at runtime and uses the local image without pulling or rebuilding it.
+
 ```sh
 cp .env.prod.example .env.prod
 # Set ORIGIN, PUBLIC_INSTANCE_URL, ADDRESS_HEADER, and backend/CSP origins

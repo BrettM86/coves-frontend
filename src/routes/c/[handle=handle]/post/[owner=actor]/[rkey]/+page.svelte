@@ -463,7 +463,7 @@
     <!-- Comments Section -->
     <section
       id="comments"
-      class="flex flex-col gap-3 border-t border-card-border pt-4 md:scroll-mt-16"
+      class="flex flex-col gap-3 border-t border-card-border pt-4 has-[li[id^=comment-]]:pb-[50dvh] md:scroll-mt-16"
     >
       <h2 class="flex items-center gap-2 text-base font-semibold">
         <Icon src={MessageSquare} size="18" class="text-muted" />

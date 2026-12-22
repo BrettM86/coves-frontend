@@ -231,7 +231,7 @@
 
     <!-- The focused comment's subtree, rooted at the focused comment. -->
     <section
-      class="flex flex-col gap-2"
+      class="flex flex-col gap-2 has-[li[id^=comment-]]:pb-[50dvh]"
       aria-label={$t('routes.post.commentCount')}
     >
       {#await data.data.value.comments}

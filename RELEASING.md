@@ -20,3 +20,7 @@ The version below is an example. Use a full checkout and fetch tags first.
 Run `pnpm run ci` and check the web client against the target AppView.
 The private package version in `package.json` doesn't set the web milestone.
 Run `bash scripts/test-release.sh` to exercise the workflow in a disposable repo.
+
+Pushing a tag alone doesn't publish a container. Publishing a GitHub Release
+triggers the [image workflow](.github/workflows/docker-image.yml), which pushes
+to GHCR and moves `latest` for a non-prerelease. Confirm that separately.

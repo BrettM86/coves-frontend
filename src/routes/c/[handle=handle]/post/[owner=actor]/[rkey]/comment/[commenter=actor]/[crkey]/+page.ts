@@ -17,6 +17,7 @@ import { feed } from '$lib/feature/feeds/feed.svelte'
 import { buildPostAtUri, canonicalCommentPath } from '$lib/feature/post/helpers'
 import {
   addressesRecord,
+  commentsForHydratedPost,
   fetchExactPost,
   fetchPostByOwner,
   isNotFoundError,
@@ -34,7 +35,7 @@ import { focusedThread } from './focused-thread'
  */
 const SUBTREE_DEPTH = MAX_INLINE_DEPTH + 1
 
-export async function load({ params, url, fetch, route }) {
+export async function load({ params, url, fetch, route, parent, untrack }) {
   const communityHandle = params.handle
   const client = coves({ func: fetch })
   const commentSort =
@@ -77,9 +78,10 @@ export async function load({ params, url, fetch, route }) {
     limit: 50,
   })
 
-  // Every request lives inside this callback: the feed cache serves a
-  // repeated identical load straight from `#data`, and anything fetched
-  // outside would go out again on each of those navigations.
+  // Read the session on navigation without reloading drafts on revalidation.
+  // A cookie can carry votes even when /api/me failed.
+  const { session, sessionGeneration } = await untrack(parent)
+  const guest = !session?.authenticated && !sessionGeneration
   const feedData = feed(route.id, async (p) => {
     const expectedUri = p.postUri as AtUri
 
@@ -129,10 +131,11 @@ export async function load({ params, url, fetch, route }) {
     // The guess only stands if the post hydrated where it predicted; a legacy
     // fallback has to be asked again, since a subtree is keyed by post URI.
     const comments = commentParams(postUri)
-    const subtreePromise =
-      postUri === expectedUri
-        ? speculativeSubtree
-        : client.getComments(comments)
+    const subtreePromise = commentsForHydratedPost(
+      client,
+      comments,
+      postUri === expectedUri ? speculativeSubtree : undefined,
+    )
 
     // Unlike the post page (which streams comments), the subtree is awaited
     // here: the focused comment IS the page's content, and an unknown rkey
@@ -178,11 +181,14 @@ export async function load({ params, url, fetch, route }) {
   const expectedUri = uriParam ?? buildPostAtUri(ownerDid, params.rkey)
 
   const loaded = new ReactiveState(
-    await feedData.load({
-      postUri: expectedUri as string,
-      commenterDid,
-      comments: commentParams(expectedUri),
-    }),
+    await feedData.load(
+      {
+        postUri: expectedUri as string,
+        commenterDid,
+        comments: commentParams(expectedUri),
+      },
+      { cache: guest },
+    ),
   )
 
   // The commenter and crkey segments are checked against the record above, and

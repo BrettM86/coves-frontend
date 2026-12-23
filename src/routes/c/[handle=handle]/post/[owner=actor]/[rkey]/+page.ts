@@ -24,6 +24,7 @@ import { takeFreshPost } from '$lib/feature/post/fresh-post'
 import { buildPostAtUri, canonicalPostPath } from '$lib/feature/post/helpers'
 import {
   addressesRecord,
+  commentsForHydratedPost,
   fetchExactPost,
   fetchPostByOwner,
   isNotFoundError,
@@ -54,7 +55,7 @@ function findInFeed(
   return found?.post
 }
 
-export async function load({ params, url, fetch, route }) {
+export async function load({ params, url, fetch, route, parent, untrack }) {
   const communityHandle = params.handle
   const client = coves({ func: fetch })
   const commentSort =
@@ -126,9 +127,10 @@ export async function load({ params, url, fetch, route }) {
     cursor: url.searchParams.get('cursor') ?? undefined,
   })
 
-  // Every request lives inside this callback: the feed cache serves a
-  // repeated identical load straight from `#data`, and anything fetched
-  // outside would go out again on each of those navigations.
+  // Session revalidation must not remount an open comment editor. Even if
+  // /api/me failed, the proxy can still return votes for a cookie holder.
+  const { session, sessionGeneration } = await untrack(parent)
+  const guest = !session?.authenticated && !sessionGeneration
   const feedData = feed(route.id, async (p) => {
     // `p.postUri` is where the record is expected to live. An instant-display
     // candidate already knows; otherwise the probe may answer from the legacy
@@ -138,9 +140,19 @@ export async function load({ params, url, fetch, route }) {
     // A preloaded post comes from a cache, not from the backend this load.
     const preloaded = result !== undefined
 
+    // Overlap the signed-in post refresh with the thread read. A new post
+    // may not be indexed yet, so wait for the retry loop on that path.
+    const speculative =
+      !guest && !preloaded && !p.retryUnavailable
+        ? client.getComments(p.comments)
+        : undefined
+    // A failed post probe or a different collection abandons this request.
+    void speculative?.catch(() => undefined)
+
     if (!result) {
       if (uriParam) {
-        result = await fetchExactPost(client, uriParam)
+        postUri = uriParam
+        result = await fetchExactPost(client, postUri)
       } else {
         const probe = await fetchPostByOwner(client, ownerDid, params.rkey)
         postUri = probe.uri
@@ -206,15 +218,18 @@ export async function load({ params, url, fetch, route }) {
       preloaded
         ? reprobeGoneThread(client, postUri)
         : Promise.resolve({ unavailable: true })
+    const threadRequest = postUri === p.postUri ? speculative : undefined
     const commentsPromise = p.freshPost
       ? Promise.resolve({ comments: [] })
-      : client.getComments(comments).catch((err: unknown) => {
-          if (isThreadRootGoneError(err)) {
-            logThreadRootGone(err, postUri)
-            return threadGone()
-          }
-          throw err
-        })
+      : commentsForHydratedPost(client, comments, threadRequest).catch(
+          (err: unknown) => {
+            if (isThreadRootGoneError(err)) {
+              logThreadRootGone(err, postUri)
+              return threadGone()
+            }
+            throw err
+          },
+        )
 
     // The canonical redirect below may abandon this promise; claim its
     // rejection now so it cannot escape as an unhandled one. The page still
@@ -228,23 +243,24 @@ export async function load({ params, url, fetch, route }) {
     }
   })
 
-  // Where the record is expected to live, and the cache key for this load: an
-  // instant-display candidate carries its own URI, a trusted `?uri=` names
-  // one, and otherwise it is the current collection in the owner's repo.
+  // A feed hit can predict the collection, but its votes may be stale.
   const expectedUri =
     (cachedPost?.uri as AtUri | undefined) ??
     uriParam ??
     buildPostAtUri(ownerDid, params.rkey)
 
   const loaded = new ReactiveState(
-    await feedData.load({
-      postUri: expectedUri as string,
-      comments: commentParams(expectedUri),
-      preload: cachedPost,
-      freshPost: !!freshPost,
-      retryUnavailable: uriParam !== null,
-      thread: { showContext, singleThread, focus },
-    }),
+    await feedData.load(
+      {
+        postUri: expectedUri as string,
+        comments: commentParams(expectedUri),
+        preload: guest ? cachedPost : freshPost,
+        freshPost: !!freshPost,
+        retryUnavailable: uriParam !== null,
+        thread: { showContext, singleThread, focus },
+      },
+      { cache: guest },
+    ),
   )
 
   // The owner and rkey segments are checked against the record itself, but the

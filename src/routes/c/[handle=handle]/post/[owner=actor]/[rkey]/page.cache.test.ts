@@ -55,7 +55,8 @@ vi.mock('$lib/api/coves/sort', () => ({
   mapSort: () => ({ sort: 'hot' }),
 }))
 
-import { feeds } from '$lib/feature/feeds/feed.svelte'
+import { XrpcError } from '$lib/api/coves/xrpc'
+import { Feed, feeds } from '$lib/feature/feeds/feed.svelte'
 import { load } from './+page'
 
 const OWNER_DID = 'did:plc:author'
@@ -69,8 +70,16 @@ const LEGACY_POST_COLLECTION = 'social.coves.community.post'
 const POSTV2_URI = `at://${OWNER_DID}/${POST_COLLECTION}/${RKEY}`
 const LEGACY_URI = `at://${OWNER_DID}/${LEGACY_POST_COLLECTION}/${RKEY}`
 
-function makeArgs(): Parameters<typeof load>[0] {
+function makeArgs(
+  signedIn = true,
+  sessionGeneration?: string,
+): Parameters<typeof load>[0] {
   return {
+    untrack: <T>(fn: () => T) => fn(),
+    parent: async () => ({
+      session: signedIn ? { authenticated: true } : null,
+      sessionGeneration,
+    }),
     params: { handle: COMMUNITY_HANDLE, owner: OWNER_DID, rkey: RKEY },
     url: new URL(
       `https://coves.test/c/${COMMUNITY_HANDLE}/post/${OWNER_DID}/${RKEY}`,
@@ -123,24 +132,144 @@ describe('post loader feed cache', () => {
     serve({ [POSTV2_URI]: hydratedPost(POSTV2_URI) })
   })
 
-  it('serves a repeated identical load without re-fetching', async () => {
-    // Two navigations to the same permalink — a back button, a re-render, an
-    // invalidation with unchanged params. Anything the loader does outside the
-    // feed init escapes the cache and costs a request every time.
-    await load(makeArgs())
-    await load(makeArgs())
+  it('refreshes signed-in post and comment votes even with a feed preload', async () => {
+    const stale = hydratedPost(POSTV2_URI)
+    const home = new Feed<unknown, unknown>(() => undefined)
+    home.update({ feed: [{ post: stale }] })
+    feeds.set('/', home)
+    const comment = {
+      uri: 'at://did:plc:other/social.coves.community.comment/1',
+    }
+    const original = { comments: [{ comment }] }
+    const liked = {
+      comments: [{ comment: { ...comment, viewer: { vote: 'up' } } }],
+    }
+    mockCovesMethods.getComments
+      .mockResolvedValueOnce(original)
+      .mockResolvedValueOnce(liked)
 
-    expect(mockCovesMethods.getPosts).toHaveBeenCalledTimes(1)
+    const first = await load(makeArgs())
+    await expect(first.data.value.comments).resolves.toEqual(original)
+    serve({ [POSTV2_URI]: { ...stale, viewer: { vote: 'down' } } })
+    const reopened = await load(makeArgs())
+    expect(reopened.data.value.post?.viewer?.vote).toBe('down')
+    await expect(reopened.data.value.comments).resolves.toEqual(liked)
+
+    expect(mockCovesMethods.getPosts).toHaveBeenCalledTimes(2)
+    expect(mockCovesMethods.getComments).toHaveBeenCalledTimes(2)
+  })
+
+  it('does not make an open draft depend on session revalidation', async () => {
+    const args = makeArgs()
+    const parent = args.parent
+    let tracking = true
+    let dependsOnSession = false
+    await load({
+      ...args,
+      parent: () => {
+        dependsOnSession = tracking
+        return parent()
+      },
+      untrack: (fn) => {
+        tracking = false
+        const result = fn()
+        tracking = true
+        return result
+      },
+    })
+    expect(dependsOnSession).toBe(false)
+  })
+
+  it('does not cache viewer data when the cookie check failed', async () => {
+    serve({
+      [POSTV2_URI]: { ...hydratedPost(POSTV2_URI), viewer: { vote: 'up' } },
+    })
+    await load(makeArgs(false, 'unverified'))
+    serve({ [POSTV2_URI]: hydratedPost(POSTV2_URI) })
+    expect(
+      (await load(makeArgs(false))).data.value.post?.viewer,
+    ).toBeUndefined()
+  })
+
+  it('confirms a missing speculative root once after the post hydrates', async () => {
+    mockCovesMethods.getComments.mockRejectedValueOnce(
+      new XrpcError(404, 'RootNotFound', 'not indexed yet'),
+    )
+    await expect((await load(makeArgs())).data.value.comments).resolves.toEqual(
+      { comments: [] },
+    )
+    expect(mockCovesMethods.getComments).toHaveBeenCalledTimes(2)
+  })
+
+  it('starts the thread before the post resolves and discards a wrong collection', async () => {
+    const pending = Promise.withResolvers<unknown>()
+    mockCovesMethods.getPosts.mockReturnValueOnce(pending.promise)
+    mockCovesMethods.getComments.mockRejectedValueOnce(
+      new Error('wrong collection'),
+    )
+    const opened = load(makeArgs())
+    await vi.waitFor(() =>
+      expect(mockCovesMethods.getComments).toHaveBeenCalledTimes(1),
+    )
+    pending.resolve({
+      posts: [{ uri: POSTV2_URI, notFound: true }, hydratedPost(LEGACY_URI)],
+    })
+    await expect((await opened).data.value.comments).resolves.toEqual({
+      comments: [],
+    })
+    expect(mockCovesMethods.getComments).toHaveBeenCalledTimes(2)
+    expect(mockCovesMethods.getComments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ post: LEGACY_URI }),
+    )
+  })
+
+  it('uses the explicit collection for both reads despite a different feed hint', async () => {
+    const home = new Feed<unknown, unknown>(() => undefined)
+    home.update({ feed: [{ post: hydratedPost(POSTV2_URI) }] })
+    feeds.set('/', home)
+    serve({ [LEGACY_URI]: hydratedPost(LEGACY_URI) })
+    const args = makeArgs()
+    args.url.searchParams.set('uri', LEGACY_URI)
+    const { data } = await load(args)
+    expect(data.value.post?.uri).toBe(LEGACY_URI)
+    expect(mockCovesMethods.getComments).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ post: LEGACY_URI }),
+    )
+  })
+
+  it('waits for indexing before requesting comments at the same URI', async () => {
+    const args = makeArgs()
+    args.url.searchParams.set('uri', POSTV2_URI)
+    mockCovesMethods.getPosts.mockResolvedValueOnce({
+      posts: [{ uri: POSTV2_URI, notFound: true }],
+    })
+    mockCovesMethods.getComments.mockImplementation(() => {
+      expect(mockCovesMethods.getPosts).toHaveBeenCalledTimes(2)
+      return Promise.resolve({ comments: [] })
+    })
+    await expect((await load(args)).data.value.comments).resolves.toEqual({
+      comments: [],
+    })
     expect(mockCovesMethods.getComments).toHaveBeenCalledTimes(1)
   })
 
-  it('serves a repeated load of a legacy post without re-fetching', async () => {
+  it('keeps guest legacy results separate from signed-in votes', async () => {
     serve({ [LEGACY_URI]: hydratedPost(LEGACY_URI) })
 
-    await load(makeArgs())
-    await load(makeArgs())
+    await load(makeArgs(false))
+    await load(makeArgs(false))
 
     expect(mockCovesMethods.getPosts).toHaveBeenCalledTimes(1)
     expect(mockCovesMethods.getComments).toHaveBeenCalledTimes(1)
+    expect(mockCovesMethods.getComments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ post: LEGACY_URI }),
+    )
+    serve({
+      [LEGACY_URI]: { ...hydratedPost(LEGACY_URI), viewer: { vote: 'up' } },
+    })
+    expect((await load(makeArgs())).data.value.post?.viewer?.vote).toBe('up')
+    expect(
+      (await load(makeArgs(false))).data.value.post?.viewer,
+    ).toBeUndefined()
   })
 })

@@ -1,4 +1,10 @@
-import type { AtUri, CommunityRef, PostViewUnion } from '$lib/api/coves/types'
+import type {
+  AtUri,
+  CommunityRef,
+  GetCommentsParams,
+  GetCommentsResponse,
+  PostViewUnion,
+} from '$lib/api/coves/types'
 import {
   isHydratedPost,
   isModeratedPost,
@@ -43,6 +49,20 @@ export function isThreadRootGoneError(err: unknown): err is XrpcError {
     err.status === 404 &&
     (err.errorName === 'RootNotFound' || err.errorName === 'NotFound')
   )
+}
+
+/** An early thread read can miss a root that the post probe then finds.
+ * Confirm that miss once, after hydration, before treating it as a removal. */
+export function commentsForHydratedPost(
+  client: Pick<CovesClient, 'getComments'>,
+  params: GetCommentsParams,
+  speculative?: Promise<GetCommentsResponse>,
+): Promise<GetCommentsResponse> {
+  if (!speculative) return client.getComments(params)
+  return speculative.catch((err: unknown) => {
+    if (!isThreadRootGoneError(err)) throw err
+    return client.getComments(params)
+  })
 }
 
 /**

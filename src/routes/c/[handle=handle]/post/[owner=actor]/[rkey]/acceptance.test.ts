@@ -130,14 +130,13 @@ function routeParamsFromLink(link: string): {
   }
 }
 
-// The loader only destructures { params, url, fetch, route }; supplying those
-// four is sufficient at runtime. Cast to the full LoadEvent for the type, the
-// same way the repo's other load tests do.
 function makeArgs(
   params: { handle: string; owner: string; rkey: string },
   path: string,
 ): Parameters<typeof load>[0] {
   return {
+    untrack: <T>(fn: () => T) => fn(),
+    parent: async () => ({ session: null }),
     params,
     url: new URL(`https://coves.test${path}`),
     fetch: globalThis.fetch,

@@ -106,14 +106,12 @@ const LEGACY_POST_COLLECTION = 'social.coves.community.post'
 const POSTV2_URI = `at://${OWNER_DID}/${POST_COLLECTION}/${RKEY}`
 const LEGACY_URI = `at://${OWNER_DID}/${LEGACY_POST_COLLECTION}/${RKEY}`
 
-// The loader only destructures { params, url, fetch, route }; supplying those
-// four is sufficient at runtime. Cast to the full LoadEvent for the type, the
-// same way the repo's other load tests do (see u/[handle=handle]/page.test.ts).
 function makeArgs(overrides?: {
   handle?: string
   owner?: string
   rkey?: string
   query?: string
+  signedIn?: boolean
 }): Parameters<typeof load>[0] {
   const handle = overrides?.handle ?? COMMUNITY_HANDLE
   // The canonical owner form for the default fixture: its author carries a
@@ -122,6 +120,10 @@ function makeArgs(overrides?: {
   const rkey = overrides?.rkey ?? RKEY
   const query = overrides?.query ?? ''
   return {
+    untrack: <T>(fn: () => T) => fn(),
+    parent: async () => ({
+      session: overrides?.signedIn ? { authenticated: true } : null,
+    }),
     params: { handle, owner, rkey },
     url: new URL(
       `https://coves.test/c/${encodeURIComponent(handle)}/post/${encodeURIComponent(owner)}/${encodeURIComponent(rkey)}${query}`,
@@ -987,12 +989,13 @@ describe('post loader', () => {
     expect(path).toBe(`/c/gardening/post/${OWNER_HANDLE}/${RKEY}`)
 
     const result = await load(
-      makeArgs({ handle: 'gardening', query: `?${query}` }),
+      makeArgs({ handle: 'gardening', query: `?${query}`, signedIn: true }),
     )
 
     expect(loadedValue(result).post).toEqual(view)
     // The stash answered the load outright; nothing was fetched.
     expect(mockCovesMethods.getPosts).not.toHaveBeenCalled()
+    expect(mockCovesMethods.getComments).not.toHaveBeenCalled()
   })
 
   it('does not leak an unhandled rejection when it redirects away from an alias', async () => {

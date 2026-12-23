@@ -90,9 +90,6 @@ const DIRECTORY: Record<string, string> = {
 const POSTV2_URI = `at://${OWNER_DID}/${POST_COLLECTION}/${RKEY}`
 const LEGACY_URI = `at://${OWNER_DID}/${LEGACY_POST_COLLECTION}/${RKEY}`
 
-// The loader only destructures { params, url, fetch, route }; supplying those
-// four is sufficient at runtime. Cast to the full LoadEvent for the type, the
-// same way the post page's loader test does.
 function makeArgs(overrides?: {
   handle?: string
   owner?: string
@@ -111,6 +108,8 @@ function makeArgs(overrides?: {
   const crkey = overrides?.crkey ?? CRKEY
   const query = overrides?.query ?? ''
   return {
+    untrack: <T>(fn: () => T) => fn(),
+    parent: async () => ({ session: null }),
     params: { handle, owner, rkey, commenter, crkey },
     url: new URL(
       `https://coves.test/c/${encodeURIComponent(handle)}/post/${encodeURIComponent(owner)}/${encodeURIComponent(rkey)}/comment/${encodeURIComponent(commenter)}/${encodeURIComponent(crkey)}${query}`,

@@ -64,7 +64,10 @@ export class Feed<Params, Response> {
     this.#fetch = fetch
   }
 
-  async load(params: Params) {
+  async load(params: Params, { cache = true } = {}) {
+    // A viewer-specific detail read must neither reuse nor replace guest data.
+    if (!cache) return this.#fetch(params)
+
     if (!recursiveEqual(params, this.#lastParams)) {
       this.#data = undefined
       this.error = undefined

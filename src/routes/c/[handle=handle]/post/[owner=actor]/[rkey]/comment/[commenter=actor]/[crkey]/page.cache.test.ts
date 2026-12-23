@@ -55,6 +55,7 @@ vi.mock('$lib/api/coves/sort', () => ({
   mapSort: () => ({ sort: 'hot' }),
 }))
 
+import { XrpcError } from '$lib/api/coves/xrpc'
 import { feeds } from '$lib/feature/feeds/feed.svelte'
 import { load } from './+page'
 
@@ -74,8 +75,15 @@ const LEGACY_URI = `at://${OWNER_DID}/${LEGACY_POST_COLLECTION}/${RKEY}`
 
 function makeArgs(
   commenter: string = COMMENTER_DID,
+  signedIn = false,
+  sessionGeneration?: string,
 ): Parameters<typeof load>[0] {
   return {
+    untrack: <T>(fn: () => T) => fn(),
+    parent: async () => ({
+      session: signedIn ? { authenticated: true } : null,
+      sessionGeneration,
+    }),
     params: {
       handle: COMMUNITY_HANDLE,
       owner: OWNER_DID,
@@ -169,7 +177,43 @@ describe('comment permalink loader feed cache', () => {
     )
   })
 
-  it('serves a repeated identical load without re-fetching', async () => {
+  it('refreshes the post, focused comment and replies for a signed-in viewer', async () => {
+    const args = makeArgs(COMMENTER_DID, true)
+    const { comment } = subtree(POSTV2_URI).comments[0]
+    for (const vote of ['up', 'down', undefined]) {
+      const viewer = vote ? { vote } : undefined
+      serve({ [POSTV2_URI]: { ...hydratedPost(POSTV2_URI), viewer } })
+      const replies = [
+        { comment: { ...comment, uri: `${comment.uri}2`, viewer } },
+      ]
+      const comments = [{ comment: { ...comment, viewer }, replies }]
+      mockCovesMethods.getComments.mockResolvedValueOnce({ comments })
+      const { data } = await load(args)
+      expect(data.value.post?.viewer?.vote).toBe(vote)
+      await expect(data.value.comments).resolves.toEqual(comments)
+    }
+    expect(mockCovesMethods.getPosts).toHaveBeenCalledTimes(3)
+    expect(mockCovesMethods.getComments).toHaveBeenCalledTimes(3)
+  })
+
+  it('bypasses a cached subtree when the layout could not verify a cookie', async () => {
+    await load(makeArgs())
+    await load(makeArgs(COMMENTER_DID, false, 'unverified'))
+    expect(mockCovesMethods.getComments).toHaveBeenCalledTimes(2)
+  })
+
+  it('confirms an early root miss only once before returning a post 404', async () => {
+    mockCovesMethods.getComments.mockRejectedValue(
+      new XrpcError(404, 'RootNotFound', 'missing'),
+    )
+    await expect(load(makeArgs(COMMENTER_DID, true))).rejects.toMatchObject({
+      status: 404,
+      body: { message: 'couldnt_find_post' },
+    })
+    expect(mockCovesMethods.getComments).toHaveBeenCalledTimes(2)
+  })
+
+  it('serves a repeated guest load without re-fetching', async () => {
     // Two navigations to the same permalink — a back button, a re-render, an
     // invalidation with unchanged params. Anything the loader does outside the
     // feed init escapes the cache and costs a request every time.

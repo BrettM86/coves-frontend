@@ -1,9 +1,9 @@
 /**
  * Post and comment bodies as plain semantic HTML for feed readers.
  *
- * Built from the same parse the site renders from (`lex()` for Markdown,
- * `buildRichTextWithPlacements()` for faceted content), so linkify, link localization and
- * the href allowlist match what a visitor sees. The output carries no
+ * Built from the same parse the site renders from (`parseMarkdown()` for
+ * Markdown, `buildRichTextWithPlacements()` for faceted content), so linkify,
+ * link localization and the href allowlist match what a visitor sees. The output carries no
  * classes, comments or UI chrome. Every text node and attribute value is
  * HTML-escaped and every href passes {@link resolveHref}; raw HTML in the
  * source is shown as text and Markdown images as their alt text, as on the
@@ -14,7 +14,7 @@ import { imageUrl } from '$lib/api/coves/image-proxy'
 import type { EmbedImage } from '$lib/api/coves/types'
 import { t } from '$lib/app/state/i18n'
 import { isSafeHref, parseWebUrl, SAFE_PROTOCOLS } from '$lib/app/util/url'
-import { lex } from '$lib/feature/markdown/Markdown.svelte'
+import { parseMarkdown } from '$lib/feature/markdown/parse'
 import { localizeLink } from '$lib/feature/markdown/renderers/plugins'
 import {
   buildRichTextWithPlacements,
@@ -203,9 +203,21 @@ function renderTokens(tokens: Token[] | undefined, origin: string): string {
   return (tokens ?? []).map((token) => renderToken(token, origin)).join('')
 }
 
-/** Renders a Markdown body as HTML with links absolute against `origin`. */
-export function markdownToRssHtml(source: string, origin: string): string {
-  return renderTokens(lex(source), origin)
+/**
+ * Renders a Markdown body as HTML with links absolute against `origin`. A
+ * body that was not parsed is one paragraph of its text or, when it may hold
+ * a spoiler, a link to `itemLink`, the item's page on the site.
+ */
+export function markdownToRssHtml(
+  source: string,
+  origin: string,
+  itemLink: string,
+): string {
+  const parsed = parseMarkdown(source)
+  if (parsed.kind === 'tokens') return renderTokens(parsed.tokens, origin)
+  return parsed.mayHaveSpoiler
+    ? `<p><a href="${escapeHtml(itemLink)}">This text may contain a spoiler. View it on the site.</a></p>`
+    : `<p>${textWithBreaks(parsed.text)}</p>`
 }
 
 // ---------------------------------------------------------------------------

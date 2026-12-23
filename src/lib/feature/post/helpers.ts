@@ -6,6 +6,7 @@ import type {
   RecordEmbed,
 } from '$lib/api/coves/types'
 import { parseAtUri } from '$lib/api/coves/types'
+import { truncate } from '$lib/app/util/text'
 import { isImage, isVideo, isWebUrl } from '$lib/app/util/url'
 import { communityLink, communityRouteParam } from '$lib/app/util/links'
 import { encodePathSegment } from '$lib/app/util/path-segment'
@@ -626,28 +627,32 @@ export function decodeCrosspostDraft(
  * Plain-text excerpt of a post body, for contexts that need a short text
  * stand-in when a post has no title (Coves posts may legitimately omit one):
  * compact list rows and document/og titles. Takes the first non-empty line,
- * strips markdown syntax that would render literally, and truncates.
+ * strips markdown syntax that would render literally, and truncates. A
+ * `literal` body is shown as written, so its syntax stays.
  */
 export function postTextFallback(
   content: string | undefined,
   max = 120,
+  literal = false,
 ): string | undefined {
   if (!content) return undefined
 
-  const line = content
-    .split('\n')
-    .map((part) => part.trim())
-    .find((part) => part.length > 0)
-  if (!line) return undefined
+  // Found by index: a long body is not split just to read its first line.
+  const start = content.search(/\S/)
+  if (start === -1) return undefined
+  const end = content.indexOf('\n', start)
+  const line = content.slice(start, end === -1 ? undefined : end).trimEnd()
 
-  const plain = line
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/^#{1,6}\s+/, '')
-    .replace(/^>\s*/, '')
-    .replace(/[*_`~]/g, '')
-    .trim()
+  const plain = literal
+    ? line
+    : line
+        .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+        .replace(/^#{1,6}\s+/, '')
+        .replace(/^>\s*/, '')
+        .replace(/[*_`~]/g, '')
+        .trim()
   if (!plain) return undefined
 
-  return plain.length > max ? `${plain.slice(0, max - 1).trimEnd()}…` : plain
+  return plain.length > max ? `${truncate(plain, max - 1).trimEnd()}…` : plain
 }

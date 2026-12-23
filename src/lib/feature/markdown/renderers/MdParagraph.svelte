@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
-  import { getMarkdownContext } from '../Markdown.svelte'
+  import { getMarkdownContext } from '../context'
 
   interface Props {
     children?: Snippet

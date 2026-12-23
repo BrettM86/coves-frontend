@@ -11,7 +11,11 @@
   import { t } from '$lib/app/state/i18n'
   import CommentProvider from '$lib/feature/comment/CommentProvider.svelte'
   import { Post } from '$lib/feature/post'
-  import { postLink, postTextFallback } from '$lib/feature/post/helpers'
+  import {
+    bodyDescription,
+    bodyExcerptText,
+  } from '$lib/feature/post/body-excerpt'
+  import { postLink } from '$lib/feature/post/helpers'
   import { openTombstoneRestore } from '$lib/feature/post/post-restore'
   import type {
     PostRefreshResult,
@@ -19,7 +23,6 @@
   } from '$lib/feature/post/post-refresh'
   import { freshPostImageUrls } from '$lib/feature/post/fresh-post'
   import { revokeLocalImageUrl } from '$lib/feature/image-upload/local-image-urls'
-  import { previewText } from '$lib/feature/richtext/preview-text'
   import {
     isThreadRootGoneError,
     logThreadRootGone,
@@ -384,18 +387,11 @@
     </title>
   {:else if data.data.value?.post}
     {@const headPost = data.data.value.post}
-    {@const headText =
-      headPost.record?.content &&
-      previewText(
-        headPost.embed,
-        headPost.record.content,
-        headPost.record.facets,
-      )}
     {@const headTitle =
       headPost.record?.title ??
-      postTextFallback(headText, 80) ??
+      bodyExcerptText(headPost, 80) ??
       `Post by @${headPost.author.handle}`}
-    {@const headDescription = headText?.slice(0, 200) ?? ''}
+    {@const headDescription = bodyDescription(headPost)}
     <title>
       {headTitle}
     </title>

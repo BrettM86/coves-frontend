@@ -29,3 +29,13 @@ export function fuzzySearch(text: string, pattern: string): number {
 
   return score
 }
+
+/**
+ * The first `max` UTF-16 units of `text`, or one fewer when the cut would
+ * split a surrogate pair. Empty when `max` is not positive.
+ */
+export function truncate(text: string, max: number): string {
+  if (max <= 0) return ''
+  const splitsPair = (text.codePointAt(max - 1) ?? 0) > 0xffff
+  return text.slice(0, splitsPair ? max - 1 : max)
+}

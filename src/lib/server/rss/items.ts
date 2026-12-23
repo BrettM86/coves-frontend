@@ -1,14 +1,10 @@
 import type { CommentView, PostEmbed, PostView } from '$lib/api/coves/types'
 import { parseWebUrl } from '$lib/app/util/url'
 import { isSensitivePost } from '$lib/feature/post/content-labels'
-import {
-  commentLink,
-  postLink,
-  postTextFallback,
-} from '$lib/feature/post/helpers'
+import { bodyExcerptText } from '$lib/feature/post/body-excerpt'
+import { commentLink, postLink } from '$lib/feature/post/helpers'
 import { hasFacets } from '$lib/feature/richtext/facets'
 import { imageLayout } from '$lib/feature/richtext/image-layout'
-import { previewText } from '$lib/feature/richtext/preview-text'
 import type { RssItem } from './document'
 import {
   escapeHtml,
@@ -41,7 +37,7 @@ function bodyHtml(
         imageLayout(embed, content, facets).placed,
         itemLink,
       )
-    : markdownToRssHtml(content, origin)
+    : markdownToRssHtml(content, origin, itemLink)
 }
 
 /** The images not placed in the body, in index order. */
@@ -140,16 +136,12 @@ function embedHtml(
 }
 
 /** The title the post page shows: its own, its first line, or its author. */
-// A sensitive post's body is withheld from the feed, so its excerpt
-// cannot stand in for a missing title either.
 function postTitle(post: PostView): string {
-  const content = post.record?.content
-  const facets = post.record?.facets
-  // Text covered by a placed image is drawn as the image, not read as text,
-  // and spoiler text stays hidden.
-  const text = content && previewText(post.embed, content, facets)
-  const excerpt = isSensitivePost(post) ? '' : postTextFallback(text, 80)
-  return post.record?.title || excerpt || `Post by @${post.author.handle}`
+  return (
+    post.record?.title ||
+    bodyExcerptText(post, 80) ||
+    `Post by @${post.author.handle}`
+  )
 }
 
 export function postToRssItem(post: PostView, origin: string): RssItem {

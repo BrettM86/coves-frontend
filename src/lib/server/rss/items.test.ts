@@ -1,4 +1,5 @@
 import { JSDOM } from 'jsdom'
+import { Lexer } from 'marked'
 import { describe, expect, it, vi } from 'vitest'
 import type {
   AtUri,
@@ -1025,5 +1026,107 @@ describe('commentsToRssItems', () => {
     expect(items[1]?.link).toBe(
       'https://coves.test/c/gaming/post/carol.coves.test/3kxyz/comment/bob.coves.test/3kcom2',
     )
+  })
+})
+
+describe('a body the feed cannot parse as Markdown', () => {
+  const FILLER = 'x'.repeat(2100)
+  const SPOILER = `::: spoiler Snape kills Dumbledore\nHarry survives ${FILLER}\n:::`
+  const COMMENT_LINK = `${POST_LINK}/comment/bob.coves.test/3kcom1`
+
+  const itemFor = (kind: 'post' | 'comment', content: string) =>
+    kind === 'post'
+      ? postToRssItem(fixtures.post({ content }), ORIGIN)
+      : commentsToRssItems(
+          [fixtures.comment({ content })],
+          [fixtures.post()],
+          ORIGIN,
+        )[0]
+
+  it('renders an oversize body as one escaped paragraph with its breaks', () => {
+    const parser = vi.spyOn(Lexer.prototype, 'lex')
+    const item = itemFor(
+      'post',
+      `a <b>bold</b> & **loud** line\nhttps://example.com ${FILLER}`,
+    )
+
+    expect(item.html).toBe(
+      `<p>a &lt;b&gt;bold&lt;/b&gt; &amp; **loud** line<br>https://example.com ${FILLER}</p>`,
+    )
+    expect(parser).not.toHaveBeenCalled()
+  })
+
+  it('renders a body the parser fails on the same way', () => {
+    vi.spyOn(Lexer.prototype, 'lex').mockImplementationOnce(() => {
+      throw new Error('parser failure')
+    })
+
+    expect(itemFor('post', '**loud** <i>\nline').html).toBe(
+      '<p>**loud** &lt;i&gt;<br>line</p>',
+    )
+  })
+
+  it.each([
+    { kind: 'post' as const, link: POST_LINK },
+    { kind: 'comment' as const, link: COMMENT_LINK },
+  ])(
+    'links a $kind with a possible spoiler to the site instead',
+    ({ kind, link }) => {
+      const { html } = itemFor(kind, SPOILER)
+
+      expect(hrefs(html)).toEqual([link])
+      expect(html).not.toMatch(/Snape kills Dumbledore|Harry survives/)
+    },
+  )
+
+  it('keeps a possible spoiler of an untitled post out of its title and its comment titles', () => {
+    const post = fixtures.post({ title: undefined, content: SPOILER })
+    const titles = [
+      postToRssItem(post, ORIGIN).title,
+      ...commentsToRssItems([fixtures.comment()], [post], ORIGIN).map(
+        (item) => item.title,
+      ),
+    ]
+
+    expect(titles).toHaveLength(2)
+    expect(titles.join('\n')).not.toContain('Snape kills Dumbledore')
+  })
+
+  it('keeps a short spoiler the parser fails on out of the title of an untitled post and its comments', () => {
+    const parser = vi.spyOn(Lexer.prototype, 'lex').mockImplementation(() => {
+      throw new Error('parser failure')
+    })
+    const post = fixtures.post({
+      title: undefined,
+      content: '::: spoiler Snape kills Dumbledore\nHarry survives\n:::',
+    })
+    // The faceted comment body needs no parser, so any call is the title's.
+    const content = 'Nice one'
+    const comment = fixtures.comment({
+      content,
+      facets: [facetOver(content, 'one', { $type: FEATURE_TYPE.bold })],
+    })
+
+    const [commentItem] = commentsToRssItems([comment], [post], ORIGIN)
+    expect(parser).not.toHaveBeenCalled()
+    expect(commentItem.title).toMatch(/^Comment on "/)
+    expect(commentItem.title).not.toMatch(/Snape kills Dumbledore|Harry/)
+    expect(postToRssItem(post, ORIGIN).title).not.toMatch(
+      /Snape kills Dumbledore|Harry/,
+    )
+  })
+
+  it('titles an untitled oversize post as written, cut between characters', () => {
+    // The emoji spans units 78 and 79, where the 80-unit excerpt cuts.
+    const { title } = postToRssItem(
+      fixtures.post({
+        title: undefined,
+        content: `${'**loud** '.padEnd(78, 'a')}😀${FILLER}`,
+      }),
+      ORIGIN,
+    )
+
+    expect(title.startsWith('**loud** aaa')).toBe(true)
+    expect(title).not.toMatch(/\p{Surrogate}/u)
   })
 })

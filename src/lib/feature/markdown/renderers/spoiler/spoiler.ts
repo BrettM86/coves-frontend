@@ -76,12 +76,11 @@ export default function containerExtension(
       return src.match(/:::[^:\n]/)?.index
     },
     tokenizer(src) {
+      const raw = findRawContainer(src)
+      if (!raw) return undefined
       const rule =
-        /:::[\s]?(?<type>[a-z0-9-]+)(?<options>.*)?\n(?<content>(?:.|\n)*)\n:::(?:\n)*/i
-
-      // findRawContainer returns undefined only for input that does not open
-      // with ":::", which the rule cannot match anyway.
-      const match = rule.exec(findRawContainer(src) ?? '')
+        /^:::[^\S\n]?(?<type>[a-z0-9-]+)(?<options>.*)\n(?<content>[\s\S]*)\n:::$/i
+      const match = rule.exec(raw)
       if (!match || !match.groups) return undefined
 
       const type = match.groups.type.toLocaleLowerCase()
@@ -110,28 +109,22 @@ export default function containerExtension(
   }
 }
 
+/** Only pass a complete container to the tokenizer, never an inner fence. */
 function findRawContainer(src: string): string | undefined {
   if (!src.startsWith(':::')) return undefined
   const lines = src.split('\n')
   let open = 1
-  let lineNumber = 1
 
-  for (lineNumber = 1; lineNumber < lines.length; lineNumber++) {
+  for (let lineNumber = 1; lineNumber < lines.length; lineNumber++) {
     const line = lines[lineNumber]
-    if (line.startsWith(':::')) {
-      if (/:::[^:\n\s]/.test(line)) {
-        open++
-      } else if (/^:::(\n|$)/.test(line)) {
-        open -= 1
-      }
-    }
-
-    if (open === 0) {
-      break
+    if (/^:::\s?[a-z0-9-]/i.test(line)) open++
+    else if (line === ':::') {
+      open--
+      if (open === 0) return lines.slice(0, lineNumber + 1).join('\n')
     }
   }
 
-  return lines.slice(0, lineNumber + 1).join('\n')
+  return undefined
 }
 
 function parseOptions(options: string): ContainerOptions {

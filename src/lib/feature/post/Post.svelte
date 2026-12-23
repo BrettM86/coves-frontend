@@ -12,6 +12,7 @@
   } from '.'
   import { gifBlobCids } from './media/gif'
   import LinkCard from './LinkCard.svelte'
+  import { bodyExcerpt } from './body-excerpt'
   import {
     bestImageURL,
     embedImages,
@@ -20,10 +21,8 @@
     extractEmbedUrl,
     galleryEmbed,
     mediaType,
-    postTextFallback,
   } from './helpers'
   import { imageLayout } from '$lib/feature/richtext/image-layout'
-  import { previewText } from '$lib/feature/richtext/preview-text'
   import { titleDuplicatesBlueskyEmbed } from './media/bluesky-card'
   import { type MetaTag, parseTags } from './tags'
   import { isSensitivePost } from './content-labels'
@@ -193,13 +192,9 @@
   // body below the meta row, but compact rows would show no text at all — so
   // fall back to a plain-text body excerpt there. Everywhere else the title
   // slot simply stays empty.
+  let title = $derived(tags.title || post.record?.title)
   let compactExcerpt = $derived(
-    view == 'compact' && !concealed
-      ? postTextFallback(
-          post.record?.content &&
-            previewText(post.embed, post.record.content, post.record.facets),
-        )
-      : undefined,
+    !title && view == 'compact' && !concealed ? bodyExcerpt(post) : undefined,
   )
 
   let badges = $derived({
@@ -259,11 +254,16 @@
       uri={post.uri}
       title={hideTitle
         ? undefined
-        : tags.title || post.record?.title || compactExcerpt}
+        : title ||
+          (compactExcerpt?.kind === 'spoiler'
+            ? $t('content.spoiler.show')
+            : compactExcerpt?.text)}
+      plainTitle={compactExcerpt !== undefined &&
+        compactExcerpt.kind !== 'markdown'}
       style="grid-area: meta;"
       edited={post.editedAt}
       tags={tags.tags}
-      postUrl={embedUrl}
+      postUrl={compactExcerpt?.kind === 'spoiler' ? undefined : embedUrl}
       {view}
     >
       {#snippet extraBadges()}

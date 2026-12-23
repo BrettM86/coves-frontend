@@ -219,9 +219,6 @@ describe('containerExtension - tokensExtractor contract', () => {
 
 describe('containerExtension - nesting', () => {
   it('closes at the matching fence when the inner container has no space', () => {
-    // findRawContainer counts an opening fence only when /:::[^:\n\s]/ matches,
-    // i.e. ":::spoiler" with no space. Here nesting is tracked correctly and
-    // the outer container swallows the whole inner one.
     const { extension, calls } = recordingExtension()
     const src =
       ':::spoiler Outer\nbefore\n:::spoiler Inner\ndeep\n:::\nafter\n:::\n'
@@ -246,20 +243,19 @@ describe('containerExtension - nesting', () => {
     expect(calls[1]?.options).toEqual({ Inner: true })
   })
 
-  it('does NOT count an inner fence written as "::: name" as an opener', () => {
-    // Characterizes a real asymmetry: "::: spoiler Inner" (with a space) fails
-    // the /:::[^:\n\s]/ opener test, so `open` is never incremented and the
-    // outer container terminates at the INNER closing fence. Content after it
-    // spills out of the container.
+  it('also counts a spaced inner opener when matching the outer fence', () => {
+    // The old characterization pinned a leak: ignoring the space form closed
+    // Outer at Inner's fence, exposing "after" outside the disclosure.
     const { extension, calls } = recordingExtension()
     const src =
       ':::spoiler Outer\nbefore\n::: spoiler Inner\ndeep\n:::\nafter\n:::\n'
     const tokens = lex(src, extension)
 
-    expect(calls[0]?.content).toBe('before\n::: spoiler Inner\ndeep')
-    expect(tokens).toHaveLength(2)
-    expect(tokens[1]?.type).toBe('paragraph')
-    expect(tokens[1]?.raw).toBe('after\n:::\n')
+    expect(calls[0]?.content).toBe(
+      'before\n::: spoiler Inner\ndeep\n:::\nafter',
+    )
+    expect(tokens).toHaveLength(1)
+    expect(calls[1]?.content).toBe('deep')
   })
 })
 

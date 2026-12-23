@@ -39,6 +39,8 @@
     user?: AuthorView
     published?: Date
     title?: string
+    /** Shows the title as written instead of as inline Markdown. */
+    plainTitle?: boolean
     uri?: string
     edited?: string
     view?: View
@@ -61,6 +63,7 @@
     user,
     published,
     title,
+    plainTitle = false,
     uri,
     edited,
     view = 'cozy',
@@ -403,7 +406,11 @@
       rel={useAttachedUrl ? 'noopener noreferrer' : undefined}
       class="inline-block hover:underline hover:text-primary-900 dark:hover:text-primary-100 transition-colors"
     >
-      <Markdown inline noLinks source={title} />
+      {#if plainTitle}
+        <span dir="auto">{title}</span>
+      {:else}
+        <Markdown inline noLinks source={title} />
+      {/if}
     </a>
   </svelte:element>
 {:else}

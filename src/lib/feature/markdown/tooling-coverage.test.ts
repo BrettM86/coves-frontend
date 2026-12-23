@@ -275,8 +275,8 @@ describe('tooling coverage - dependencies', () => {
 // ---------------------------------------------------------------------------
 
 const WHY_MARKDOWN_CONTEXT =
-  `Markdown.svelte publishes its renderer options through a typed accessor ` +
-  `pair exported from its module script. A bare string-keyed context read lets ` +
+  `MarkdownView publishes its renderer options through a typed accessor ` +
+  `pair exported from context.ts. A bare string-keyed context read lets ` +
   `each consumer invent its own shape, so renaming a field compiles cleanly ` +
   `and breaks rendering at runtime. Use the exported accessor instead.`
 
@@ -314,7 +314,7 @@ describe('tooling coverage - markdown context', () => {
 
     const exportsAccessor =
       /export\s+(?:function|const)\s+getMarkdownContext\b/.test(
-        readFileSync(GUARDED_SVELTE, 'utf8'),
+        readFileSync(join(GUARDED_DIR, 'context.ts'), 'utf8'),
       )
     expect(exportsAccessor, WHY_MARKDOWN_CONTEXT).toBe(true)
   })

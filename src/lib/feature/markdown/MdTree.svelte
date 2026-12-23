@@ -1,11 +1,11 @@
 <script lang="ts">
   import type { Tokens } from 'marked'
   import type { Component } from 'svelte'
-  import type { Renderer } from './Markdown.svelte'
+  import type { Renderer } from './renderers/maps'
   import Self from './MdTree.svelte'
 
   // Keys are checked against the Renderer union — a typo'd renderer name or a
-  // name missing from Markdown.svelte's maps is now a type error. Partial<>
+  // name missing from renderers/maps.ts is now a type error. Partial<>
   // because inlineRenderers and linklessInlineRenderers are subsets of the
   // full map.
   //

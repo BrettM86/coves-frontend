@@ -8,6 +8,8 @@
   import type { ClassValue } from 'svelte/elements'
 
   const MAX_HEIGHT = 192
+  /** UTF-16 units of an unfaceted body shown while collapsed. */
+  const PREVIEW_LENGTH = 1000
 
   let element = $state<Element>()
 
@@ -47,9 +49,11 @@
 
   /** Bumped when a placed image loads: the body grew, so measure again. */
   let imageLoads = $state(0)
+  /** The collapsed body leaves text out, however short it measures. */
+  let cut = $derived(!hasFacets(facets) && body.length > PREVIEW_LENGTH)
   let overflows = $derived.by(() => {
     void imageLoads
-    return element ? isOverflown(element) : false
+    return cut || (element ? isOverflown(element) : false)
   })
 
   let expanded = $state(false)
@@ -67,6 +71,8 @@
     !fullyExpanded && [
       'overflow-hidden bg-linear-to-b text-transparent from-slate-600 via-slate-600',
       'dark:from-zinc-400 dark:via-zinc-400 bg-clip-text z-0 max-h-36',
+      // Room for the expand button below a short preview.
+      cut && 'min-h-24',
     ],
     clickThrough && 'pointer-events-none',
     clazz,
@@ -86,7 +92,10 @@
       onimageload={() => imageLoads++}
     />
   {:else}
-    <Markdown source={fullyExpanded ? body : body.slice(0, 1000)} />
+    <Markdown
+      source={body}
+      previewLength={fullyExpanded ? undefined : PREVIEW_LENGTH}
+    />
   {/if}
   {#if collapsible && overflows}
     <Button

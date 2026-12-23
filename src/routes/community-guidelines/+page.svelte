@@ -1,6 +1,5 @@
 <script lang="ts">
-  import Markdown from '$lib/feature/markdown/Markdown.svelte'
-  import guidelinesSource from '$lib/assets/community-guidelines.md?raw'
+  import StaticMarkdown from '$lib/feature/markdown/StaticMarkdown.svelte'
 </script>
 
 <svelte:head>
@@ -8,5 +7,5 @@
 </svelte:head>
 
 <article class="w-full max-w-prose pb-6">
-  <Markdown source={guidelinesSource} />
+  <StaticMarkdown document="guidelines" />
 </article>

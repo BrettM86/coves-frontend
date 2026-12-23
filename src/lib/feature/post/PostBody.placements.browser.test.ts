@@ -55,6 +55,16 @@ const embed: PostEmbed = {
   ],
 }
 
+it('expands a cut preview even when it measures short and keeps oversize text literal', () => {
+  const body = `**lead** ${'x'.repeat(2100)} **end**`
+  mounted = client.mount(PostBody, { target, props: { body }, intro: false })
+  client.flushSync()
+  expect(target.textContent).not.toContain('end')
+  target.querySelector<HTMLButtonElement>('button[title="Expand"]')?.click()
+  client.flushSync()
+  expect(target.textContent).toContain(body)
+})
+
 it('shows the expand control once an inline image loads and pushes the body past the collapse height', async () => {
   // jsdom has no layout: the body measures short until the image loads.
   const scrollHeight = vi

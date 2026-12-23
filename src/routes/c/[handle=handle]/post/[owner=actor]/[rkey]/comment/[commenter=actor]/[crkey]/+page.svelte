@@ -9,12 +9,12 @@
   import { t } from '$lib/app/state/i18n'
   import CommentProvider from '$lib/feature/comment/CommentProvider.svelte'
   import { commentLink, Post, postLink } from '$lib/feature/post'
+  import { bodyDescription } from '$lib/feature/post/body-excerpt'
   import { openTombstoneRestore } from '$lib/feature/post/post-restore'
   import type {
     PostRefreshResult,
     UnavailablePostResult,
   } from '$lib/feature/post/post-refresh'
-  import { previewText } from '$lib/feature/richtext/preview-text'
   import PostUnavailable, {
     unavailableTitleKey,
   } from '$lib/feature/post/PostUnavailable.svelte'
@@ -152,13 +152,7 @@
       )}
     </title>
   {:else if post}
-    {@const description =
-      (post.record?.content &&
-        previewText(post.embed, post.record.content, post.record.facets).slice(
-          0,
-          200,
-        )) ??
-      ''}
+    {@const description = bodyDescription(post)}
     <title>
       {post.record?.title ?? $t('comment.permalink.postFallback')} · {$t(
         'comment.permalink.title',

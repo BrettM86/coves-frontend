@@ -1,6 +1,9 @@
 import { JSDOM } from 'jsdom'
+import { Lexer, type Token } from 'marked'
+import { render } from 'svelte/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { EmbedImage } from '$lib/api/coves/types'
+import Markdown from '$lib/feature/markdown/Markdown.svelte'
 import { FEATURE_TYPE } from '$lib/feature/richtext/facets'
 import { facetOver } from '$lib/feature/richtext/test-helpers'
 import { markdownToRssHtml, richTextToRssHtml } from './html'
@@ -29,6 +32,31 @@ function attributeNames(el: Element): string[] {
 }
 
 const ALLOWED_ANCHOR_ATTRIBUTES = ['href', 'rel', 'title']
+
+it.each(['Svelte', 'RSS'])(
+  'falls back before %s renders a token tree deeper than 64',
+  (renderer) => {
+    // Supply the tree directly; no deeply nested Markdown goes through marked.
+    const tokens = Lexer.lex('')
+    let token: Token = { type: 'text', raw: 'leaf', text: 'leaf' }
+    for (let i = 0; i < 65; i++) {
+      token = {
+        type: 'blockquote',
+        raw: '> leaf',
+        text: 'leaf',
+        tokens: [token],
+      }
+    }
+    tokens.push(token)
+    vi.spyOn(Lexer.prototype, 'lex').mockReturnValueOnce(tokens)
+    const source = '**original** <b>text</b>'
+    const html =
+      renderer === 'RSS'
+        ? markdownToRssHtml(source, ORIGIN, ITEM_LINK)
+        : render(Markdown, { props: { source } }).body
+    expect(parse(html).textContent?.trim()).toBe(source)
+  },
+)
 
 describe('markdownToRssHtml', () => {
   it.each([
@@ -63,13 +91,13 @@ describe('markdownToRssHtml', () => {
     ['superscript', 'x^3^', 'sup', '3'],
     ['paragraph', 'just text', 'p', 'just text'],
   ])('renders %s as plain HTML', (_label, source, selector, text) => {
-    const html = markdownToRssHtml(source, ORIGIN)
+    const html = markdownToRssHtml(source, ORIGIN, ITEM_LINK)
 
     expect(parse(html).querySelector(selector)?.textContent?.trim()).toBe(text)
   })
 
   it('renders a thematic break as <hr>', () => {
-    const html = markdownToRssHtml('above\n\n---\n\nbelow', ORIGIN)
+    const html = markdownToRssHtml('above\n\n---\n\nbelow', ORIGIN, ITEM_LINK)
 
     expect(parse(html).querySelectorAll('hr')).toHaveLength(1)
   })
@@ -78,7 +106,7 @@ describe('markdownToRssHtml', () => {
     ['two trailing spaces', 'line one  \nline two'],
     ['a trailing backslash', 'line one\\\nline two'],
   ])('turns a hard break written with %s into <br>', (_label, source) => {
-    const fragment = parse(markdownToRssHtml(source, ORIGIN))
+    const fragment = parse(markdownToRssHtml(source, ORIGIN, ITEM_LINK))
 
     expect(fragment.querySelectorAll('p br')).toHaveLength(1)
     expect(fragment.querySelector('p')?.textContent?.replace(/\n/g, '')).toBe(
@@ -90,6 +118,7 @@ describe('markdownToRssHtml', () => {
     const html = markdownToRssHtml(
       '::: spoiler Plot twist\nhidden *text*\n:::',
       ORIGIN,
+      ITEM_LINK,
     )
     const details = parse(html).querySelector('details')
 
@@ -109,7 +138,7 @@ describe('markdownToRssHtml', () => {
     ],
     ['an iframe', '<iframe src="https://evil.test"></iframe>', 'iframe'],
   ])('escapes %s in the source as text', (_label, source, tag) => {
-    const html = markdownToRssHtml(source, ORIGIN)
+    const html = markdownToRssHtml(source, ORIGIN, ITEM_LINK)
     const fragment = parse(html)
 
     expect(fragment.querySelector(tag)).toBeNull()
@@ -117,7 +146,7 @@ describe('markdownToRssHtml', () => {
   })
 
   it('HTML-escapes text exactly once', () => {
-    const html = markdownToRssHtml('Tom & Jerry <3', ORIGIN)
+    const html = markdownToRssHtml('Tom & Jerry <3', ORIGIN, ITEM_LINK)
 
     expect(html).toContain('Tom &amp; Jerry &lt;3')
   })
@@ -126,7 +155,7 @@ describe('markdownToRssHtml', () => {
     ['data:', '[click](data:text/html,hi)'],
     ['vbscript:', '[click](vbscript:y)'],
   ])('drops the href of a %s link and keeps its text', (_label, source) => {
-    const html = markdownToRssHtml(source, ORIGIN)
+    const html = markdownToRssHtml(source, ORIGIN, ITEM_LINK)
 
     expect(anchors(html)).toHaveLength(0)
     expect(parse(html).textContent?.trim()).toBe('click')
@@ -138,7 +167,7 @@ describe('markdownToRssHtml', () => {
   ])(
     'keeps a URL containing a %s inside the href attribute',
     (_label, source) => {
-      const links = anchors(markdownToRssHtml(source, ORIGIN))
+      const links = anchors(markdownToRssHtml(source, ORIGIN, ITEM_LINK))
 
       expect(links).toHaveLength(1)
       const [link] = links
@@ -179,7 +208,7 @@ describe('markdownToRssHtml', () => {
     ],
     ['a mailto link', '[mail](mailto:a@example.com)', 'mailto:a@example.com'],
   ])('links %s to %s', (_label, source, href) => {
-    const links = anchors(markdownToRssHtml(source, ORIGIN))
+    const links = anchors(markdownToRssHtml(source, ORIGIN, ITEM_LINK))
 
     expect(links.map((a) => a.getAttribute('href'))).toEqual([href])
   })
@@ -188,6 +217,7 @@ describe('markdownToRssHtml', () => {
     const html = markdownToRssHtml(
       'look ![a sleepy cat](https://img.example/cat.png "Cat")',
       ORIGIN,
+      ITEM_LINK,
     )
 
     expect(parse(html).querySelector('img')).toBeNull()
@@ -219,6 +249,7 @@ describe('markdownToRssHtml', () => {
         '![alt](https://img.example/a.png)',
       ].join('\n'),
       ORIGIN,
+      ITEM_LINK,
     )
 
     expect(html).toContain('<h1')
@@ -548,25 +579,39 @@ describe('escaping at every text and attribute sink', () => {
   it.each([
     [
       'a markdown code block',
-      () => markdownToRssHtml(`\`\`\`\n${payload}\n\`\`\``, ORIGIN),
+      () => markdownToRssHtml(`\`\`\`\n${payload}\n\`\`\``, ORIGIN, ITEM_LINK),
     ],
-    ['a markdown codespan', () => markdownToRssHtml(`\`${payload}\``, ORIGIN)],
+    [
+      'a markdown codespan',
+      () => markdownToRssHtml(`\`${payload}\``, ORIGIN, ITEM_LINK),
+    ],
     [
       'a markdown subscript',
-      () => markdownToRssHtml('~<img/src=x/onerror=alert(1)>~', ORIGIN),
+      () =>
+        markdownToRssHtml('~<img/src=x/onerror=alert(1)>~', ORIGIN, ITEM_LINK),
     ],
     [
       'a markdown superscript',
-      () => markdownToRssHtml('^<img/src=x/onerror=alert(1)>^', ORIGIN),
+      () =>
+        markdownToRssHtml('^<img/src=x/onerror=alert(1)>^', ORIGIN, ITEM_LINK),
     ],
     [
       'a markdown spoiler title',
-      () => markdownToRssHtml(`::: spoiler ${payload}\nbody\n:::`, ORIGIN),
+      () =>
+        markdownToRssHtml(
+          `::: spoiler ${payload}\nbody\n:::`,
+          ORIGIN,
+          ITEM_LINK,
+        ),
     ],
     [
       'markdown image alt text',
       () =>
-        markdownToRssHtml(`![${payload}](https://img.example/a.png)`, ORIGIN),
+        markdownToRssHtml(
+          `![${payload}](https://img.example/a.png)`,
+          ORIGIN,
+          ITEM_LINK,
+        ),
     ],
     [
       'a rich-text code facet',
@@ -621,6 +666,7 @@ describe('escaping at every text and attribute sink', () => {
     const html = markdownToRssHtml(
       `[x](https://example.com 'a" onmouseover="alert(1)')`,
       ORIGIN,
+      ITEM_LINK,
     )
     const links = anchors(html)
 

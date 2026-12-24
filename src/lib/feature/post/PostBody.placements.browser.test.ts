@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 import type { PostEmbed } from '$lib/api/coves/types'
 import { facetOver } from '$lib/feature/richtext/test-helpers'
 
@@ -98,4 +106,75 @@ it('shows the expand control once an inline image loads and pushes the body past
   client.flushSync()
 
   expect(target.querySelector('button[title="Expand"]')).not.toBeNull()
+})
+
+describe('long faceted body', () => {
+  const feature = (name: string, fields: Record<string, unknown> = {}) => ({
+    $type: `social.coves.richtext.facet#${name}`,
+    ...fields,
+  })
+  const expandButton = () =>
+    target.querySelector<HTMLButtonElement>('button[title="Expand"]')
+  const copyButton = () => target.querySelector('button[title="Copy code"]')
+  const placedImage = () => target.querySelector('img[alt="Tall cliff face"]')
+  const shownText = () => target.querySelector('article')?.textContent?.trim()
+
+  /** Mount a collapsed body that measures short, so only its length can
+   * bring the expand control. */
+  function mountBody(body: string, facets: unknown[]): void {
+    vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(100)
+    mounted = client.mount(PostBody, {
+      target,
+      props: { body, facets, embed },
+      intro: false,
+    })
+    client.flushSync()
+  }
+
+  function expand(): void {
+    expandButton()?.click()
+    client.flushSync()
+  }
+
+  it('expands to the full text with the facet and image past the cut', () => {
+    const lead = 'a'.repeat(1000)
+    const body = `${lead} loud[image]tail`
+    mountBody(body, [
+      facetOver(body, 'loud', feature('bold')),
+      facetOver(body, '[image]', feature('image', { index: 0 })),
+    ])
+
+    expect(expandButton(), 'expand control').not.toBeNull()
+    expect(shownText()).toBe(lead)
+    expect(placedImage()).toBeNull()
+
+    expand()
+    expect(shownText()?.replace(/\s+/g, ' ')).toMatch(/^a{1000} loud ?tail$/)
+    expect(target.querySelector('.font-bold')?.textContent).toBe('loud')
+    expect(placedImage(), 'placed image').not.toBeNull()
+  })
+
+  it('shows the image of a placement crossing the cut and no covered text', () => {
+    const lead = 'a'.repeat(990)
+    // The covered text is bytes 990 to 1010.
+    const covered = '[twenty-byte marker]'
+    const body = `${lead}${covered}${'b'.repeat(200)}`
+    mountBody(body, [facetOver(body, covered, feature('image', { index: 0 }))])
+
+    expect(placedImage(), 'placed image').not.toBeNull()
+    expect(shownText()).toBe(lead)
+  })
+
+  it('offers to copy a code block crossing the cut only once expanded', () => {
+    const code = 'c'.repeat(300)
+    const body = `${'a'.repeat(900)}\n${code}`
+    mountBody(body, [facetOver(body, code, feature('codeBlock'))])
+
+    expect(shownText()).toContain('c'.repeat(99))
+    expect(copyButton(), 'copy control while collapsed').toBeNull()
+
+    expand()
+    expect(shownText()).toContain(code)
+    expect(copyButton(), 'copy control once expanded').not.toBeNull()
+  })
 })

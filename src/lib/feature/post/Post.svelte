@@ -416,6 +416,7 @@
           <PostBody
             element="section"
             collapsible={false}
+            preview
             body={post.record.content}
             facets={post.record.facets}
             embed={post.embed}

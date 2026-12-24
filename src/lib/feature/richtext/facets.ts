@@ -23,6 +23,7 @@
  */
 
 import type { EmbedImage } from '$lib/api/coves/types'
+import { truncate } from '$lib/app/util/text'
 import { parseWebUrl } from '$lib/app/util/url'
 import { isValidDID } from '$lib/types/atproto'
 
@@ -98,6 +99,8 @@ export interface CodeBlock {
   readonly type: 'codeBlock'
   readonly language?: string
   readonly code: string
+  /** Set when a preview left out the end of the code. */
+  readonly cut?: true
 }
 
 export interface BlockquoteBlock {
@@ -764,6 +767,8 @@ function placedGap<Image>(
   return out
 }
 
+/** Blocks reaching past `end` are clipped to it; those starting there or
+ * later are left out. */
 function placedBlocksForRange<Image>(
   ctx: InlineContext,
   start: number,
@@ -774,8 +779,10 @@ function placedBlocksForRange<Image>(
   const out: PlacedBlock<Image>[] = []
   let cursor = start
   for (const block of blockRanges) {
+    if (block.start >= end) break
+    const blockEnd = Math.min(block.end, end)
     out.push(...placedGap(ctx, cursor, block.start, placements))
-    const pieces = cutAround(block.start, block.end, placements)
+    const pieces = cutAround(block.start, blockEnd, placements)
     const textRanges = pieces.flatMap((piece) =>
       piece.kind === 'text' ? [piece.range] : [],
     )
@@ -806,6 +813,7 @@ function placedBlocksForRange<Image>(
                 ctx.decoder.decode(ctx.bytes.subarray(range.start, range.end)),
               )
               .join(''),
+            ...(blockEnd < block.end && { cut: true }),
           },
           ...images,
         )
@@ -814,7 +822,7 @@ function placedBlocksForRange<Image>(
         const children = placedBlocksForRange(
           ctx,
           block.start,
-          block.end,
+          blockEnd,
           block.children,
           placements,
         ).filter(
@@ -825,7 +833,7 @@ function placedBlocksForRange<Image>(
         break
       }
     }
-    cursor = block.end
+    cursor = blockEnd
   }
   out.push(...placedGap(ctx, cursor, end, placements))
   return out
@@ -836,13 +844,23 @@ function placedBlocksForRange<Image>(
  * `placed` (facet position → image, as `imageLayout` returns it) drawn as an
  * image block in place of its covered text. `placed` must hold only accepted
  * placements; `buildRichText` is the tree without them.
+ *
+ * `previewLength` limits the tree to that many UTF-16 units of `content`.
+ * Facets are still resolved against the whole content, so the cut changes no
+ * block nesting or spoiler reason.
  */
 export function buildRichTextWithPlacements<Image = EmbedImage>(
   content: string,
   facets: unknown[],
   placed: ReadonlyMap<number, Image>,
+  previewLength?: number,
 ): readonly PlacedBlock<Image>[] {
-  const bytes = new TextEncoder().encode(content)
+  const encoder = new TextEncoder()
+  const bytes = encoder.encode(content)
+  const end =
+    previewLength === undefined
+      ? bytes.length
+      : encoder.encode(truncate(content, previewLength)).length
   const decoder = new TextDecoder()
   const annotations = parseAnnotations(bytes, decoder, facets)
   const ctx: InlineContext = {
@@ -861,7 +879,7 @@ export function buildRichTextWithPlacements<Image = EmbedImage>(
   return placedBlocksForRange(
     ctx,
     0,
-    bytes.length,
+    end,
     arrangeBlocks(annotations.blocks),
     placements,
   )

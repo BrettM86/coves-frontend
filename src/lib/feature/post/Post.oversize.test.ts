@@ -14,8 +14,12 @@ vi.mock('$env/dynamic/public', () => ({
 /** Matches half of a split surrogate pair, never a whole one. */
 const LONE_SURROGATE = /\p{Surrogate}/u
 
-const postBody = (body: string, collapsible: boolean): Element => {
-  const html = render(PostBody, { props: { body, collapsible } }).body
+const postBody = (
+  body: string,
+  collapsible: boolean,
+  facets?: unknown[],
+): Element => {
+  const html = render(PostBody, { props: { body, collapsible, facets } }).body
   const element = JSDOM.fragment(html).firstElementChild
   if (!element) throw new Error('PostBody rendered nothing')
   return element
@@ -122,6 +126,80 @@ describe('long post body', () => {
       'Snape kills Dumbledore',
     )
     expect(element.textContent).not.toContain(':::')
+  })
+})
+
+describe('long faceted post body', () => {
+  const feature = (name: string) => ({
+    $type: `social.coves.richtext.facet#${name}`,
+  })
+
+  /** The body section of a cozy post, in a feed or on the post page. */
+  function cozyBody(
+    content: string,
+    facets: unknown[],
+    expandBody: boolean,
+  ): Element {
+    const post = linkPost({ body: content })
+    if (!post.record) throw new Error('Fixture has no record')
+    const element = renderPost(
+      { ...post, record: { ...post.record, facets } },
+      { view: 'cozy', expandBody },
+    ).querySelector(expandBody ? '.post-body' : '.feed-body-preview')
+    if (!element) throw new Error('Post rendered no body')
+    return element
+  }
+
+  it.each([
+    {
+      caller: 'a collapsed PostBody',
+      renderBody: (body: string, facets: unknown[]) =>
+        postBody(body, true, facets),
+      expandControls: 1,
+    },
+    {
+      caller: 'a feed card',
+      renderBody: (body: string, facets: unknown[]) =>
+        cozyBody(body, facets, false),
+      expandControls: 0,
+    },
+  ])(
+    'cuts $caller at 1000 units and conceals a spoiler crossing the cut',
+    ({ renderBody, expandControls }) => {
+      const lead = 'a'.repeat(980)
+      const secret = `Snape kills Dumbledore ${'x'.repeat(100)}`
+      const body = `${lead}${secret}${'b'.repeat(1200)}`
+      const element = renderBody(body, [
+        facetOver(body, secret, feature('spoiler')),
+      ])
+
+      expect(element.textContent?.trim()).toBe(`${lead}Snape kills Dumbledo`)
+      expect(element.querySelectorAll('button[title="Expand"]').length).toBe(
+        expandControls,
+      )
+      element.querySelectorAll('[inert]').forEach((hidden) => hidden.remove())
+      expect(element.textContent?.trim()).toBe(lead)
+    },
+  )
+
+  // "é" is one unit and two bytes: the feed limit counts units.
+  it.each([
+    { place: 'the post page', expandBody: true, lead: 'é'.repeat(1400) },
+    {
+      place: 'a feed card of exactly 1000 units',
+      expandBody: false,
+      lead: 'é'.repeat(996),
+    },
+  ])('shows the whole body on $place', ({ expandBody, lead }) => {
+    const body = `${lead}loud`
+    const element = cozyBody(
+      body,
+      [facetOver(body, 'loud', feature('bold'))],
+      expandBody,
+    )
+
+    expect(element.textContent?.trim()).toBe(body)
+    expect(element.querySelector('.font-bold')?.textContent).toBe('loud')
   })
 })
 

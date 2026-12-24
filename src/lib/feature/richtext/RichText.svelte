@@ -29,6 +29,8 @@
     /** False leaves placed images out (feed cards); their covered text
      * stays hidden either way. */
     inlineImages?: boolean
+    /** Render only this many UTF-16 units of `content`. */
+    previewLength?: number
     /** Called when a placed image finishes loading and the body grows. */
     onimageload?: () => void
     noStyle?: boolean
@@ -41,6 +43,7 @@
     facets = [],
     embed = undefined,
     inlineImages = true,
+    previewLength = undefined,
     onimageload = undefined,
     noStyle = false,
     style = '',
@@ -49,7 +52,7 @@
 
   let layout = $derived(imageLayout(embed, content, facets))
   let blocks = $derived(
-    buildRichTextWithPlacements(content, facets, layout.placed),
+    buildRichTextWithPlacements(content, facets, layout.placed, previewLength),
   )
 
   /** Spoiler groups the reader revealed; pieces of one spoiler cut apart by
@@ -152,7 +155,11 @@
       {@render inlineList(block.children)}
     </svelte:element>
   {:else if block.type === 'codeBlock'}
-    <RichTextCodeBlock code={block.code} language={block.language} />
+    <RichTextCodeBlock
+      code={block.code}
+      language={block.language}
+      cut={block.cut}
+    />
   {:else if block.type === 'blockquote'}
     <blockquote
       style:margin-left={block.level > 1

@@ -377,6 +377,22 @@ describe('richTextToRssHtml', () => {
     if (contains !== undefined) expect(element?.textContent).toContain(contains)
   })
 
+  it('keeps the whole of a body longer than the web preview', () => {
+    const content = `${'a'.repeat(1200)} loud`
+    const fragment = parse(
+      richTextToRssHtml(
+        content,
+        [facetOver(content, 'loud', mark(FEATURE_TYPE.bold))],
+        ORIGIN,
+        new Map(),
+        ITEM_LINK,
+      ),
+    )
+
+    expect(fragment.textContent?.trim()).toBe(content)
+    expect(fragment.querySelector('strong')?.textContent).toBe('loud')
+  })
+
   it('drops a disallowed-scheme link facet and keeps its text', () => {
     const content = 'click me please'
     const html = richTextToRssHtml(

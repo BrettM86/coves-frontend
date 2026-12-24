@@ -662,3 +662,103 @@ describe('buildRichTextWithPlacements — no placements', () => {
     ).toEqual(withoutSpoilerGroups(buildRichText(content, facets as unknown[])))
   })
 })
+
+describe('buildRichTextWithPlacements — preview length', () => {
+  it.each([
+    {
+      name: 'keeps facets on their text after multi-byte characters',
+      content: 'Grüße 🌊 wave, then more',
+      marked: [['wave', bold] as const, ['more', italic] as const],
+      previewLength: 13,
+      children: [
+        { type: 'text', text: 'Grüße 🌊 ' },
+        { type: 'text', text: 'wave', bold: true },
+      ],
+    },
+    {
+      name: 'leaves out an emoji spanning the cut whole',
+      content: 'abc😀def',
+      marked: [['😀', bold] as const],
+      previewLength: 4,
+      children: [{ type: 'text', text: 'abc' }],
+    },
+    {
+      name: 'clips a mark crossing the cut',
+      content: 'plain bolded rest',
+      marked: [['bolded', bold] as const],
+      previewLength: 9,
+      children: [
+        { type: 'text', text: 'plain ' },
+        { type: 'text', text: 'bol', bold: true },
+      ],
+    },
+    {
+      name: 'drops links and blocks starting at or past the cut',
+      content: 'intro\nTitle\nsite',
+      marked: [
+        ['Title', heading(2)] as const,
+        ['site', link('https://example.com')] as const,
+      ],
+      previewLength: 6,
+      children: [{ type: 'text', text: 'intro' }],
+    },
+  ])('$name', ({ content, marked, previewLength, children }) => {
+    const facets = marked.map(([needle, feature]) =>
+      facetOver(content, needle, feature),
+    )
+
+    expect(
+      buildRichTextWithPlacements(content, facets, new Map(), previewLength),
+    ).toEqual([{ type: 'paragraph', children }])
+  })
+
+  it('gives a spoiler crossing the cut the reason merged from past it', () => {
+    const content = 'a'.repeat(980) + 's'.repeat(170) + 'z'.repeat(50)
+    const facets = [
+      facet(980, 1100, spoiler()),
+      facet(1050, 1150, spoiler('Ending')),
+    ]
+
+    expect(
+      buildRichTextWithPlacements(content, facets, new Map(), 1000),
+    ).toEqual([
+      {
+        type: 'paragraph',
+        children: [
+          { type: 'text', text: 'a'.repeat(980) },
+          {
+            type: 'spoiler',
+            reason: 'Ending',
+            group: 0,
+            children: [{ type: 'text', text: 's'.repeat(20) }],
+          },
+        ],
+      },
+    ])
+  })
+
+  // The code block and the quote start together, so ranges clipped to the cut
+  // would be equal and the first listed would win.
+  it.each([
+    {
+      name: 'marks a nested code block crossing the cut',
+      previewLength: 8,
+      code: { type: 'codeBlock', language: 'go', code: 'one := 1', cut: true },
+    },
+    {
+      name: 'leaves a nested code block ending at the cut unmarked',
+      previewLength: 14,
+      code: { type: 'codeBlock', language: 'go', code: 'one := 1 + two' },
+    },
+  ])('$name', ({ previewLength, code }) => {
+    const content = 'one := 1 + two\nquoted\nreply'
+    const facets = [
+      facetOver(content, 'one := 1 + two', codeBlock('go')),
+      facetOver(content, 'one := 1 + two\nquoted', blockquote()),
+    ]
+
+    expect(
+      buildRichTextWithPlacements(content, facets, new Map(), previewLength),
+    ).toEqual([{ type: 'blockquote', level: 1, children: [code] }])
+  })
+})

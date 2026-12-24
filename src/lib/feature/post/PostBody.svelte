@@ -8,7 +8,7 @@
   import type { ClassValue } from 'svelte/elements'
 
   const MAX_HEIGHT = 192
-  /** UTF-16 units of an unfaceted body shown while collapsed. */
+  /** UTF-16 units of the body shown while collapsed, or in a `preview`. */
   const PREVIEW_LENGTH = 1000
 
   let element = $state<Element>()
@@ -21,6 +21,9 @@
 
   interface Props {
     collapsible?: boolean
+    /** Render only the start of a faceted body, with no expand control (feed
+     * cards). An unfaceted body is not shortened by this. */
+    preview?: boolean
     body: string
     /** Rich text facets from the record; when present the body is rendered
      * as canonical plaintext with facet annotations instead of markdown. */
@@ -38,6 +41,7 @@
   let {
     body,
     collapsible = true,
+    preview = false,
     facets = undefined,
     embed = undefined,
     inlineImages = true,
@@ -50,7 +54,7 @@
   /** Bumped when a placed image loads: the body grew, so measure again. */
   let imageLoads = $state(0)
   /** The collapsed body leaves text out, however short it measures. */
-  let cut = $derived(!hasFacets(facets) && body.length > PREVIEW_LENGTH)
+  let cut = $derived(body.length > PREVIEW_LENGTH)
   let overflows = $derived.by(() => {
     void imageLoads
     return cut || (element ? isOverflown(element) : false)
@@ -80,15 +84,14 @@
   bind:this={element}
 >
   {#if hasFacets(facets)}
-    <!-- Facets are byte offsets into the exact content, so slicing when
-         collapsed would misalign annotations (and could split multi-byte
-         chars). The full body always renders; the collapsed max-height
-         clamps it visually. -->
+    <!-- Facets are byte offsets into the exact content, so RichText gets the
+         whole body and makes the cut itself. -->
     <RichText
       content={body}
       {facets}
       {embed}
       {inlineImages}
+      previewLength={preview || !fullyExpanded ? PREVIEW_LENGTH : undefined}
       onimageload={() => imageLoads++}
     />
   {:else}

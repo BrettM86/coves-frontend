@@ -11,6 +11,11 @@ import { isValidDID, isValidHandle } from '$lib/types/atproto'
  * `/profile/media`, …) and reach the loader with an input it must reject.
  */
 export const match: ParamMatcher = (param) => {
-  const decoded = decodeURIComponent(param)
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(param)
+  } catch {
+    return false
+  }
   return isValidDID(decoded) || isValidHandle(decoded)
 }

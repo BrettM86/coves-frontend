@@ -28,4 +28,11 @@ describe('actor param matcher', () => {
     expect(match('-alice.example.com')).toBe(false)
     expect(match('alice .example.com')).toBe(false)
   })
+
+  it.each(['%', '%E0%A4%A'])(
+    'rejects the malformed percent-escape %j instead of throwing',
+    (segment) => {
+      expect(match(segment)).toBe(false)
+    },
+  )
 })

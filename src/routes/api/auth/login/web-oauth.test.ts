@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, vi } from 'vitest'
 import { createMockEvent } from '$lib/test-utils/request-event'
 import { POST } from './+server'
 
@@ -11,11 +11,16 @@ vi.mock('$env/dynamic/public', () => ({
   env: { PUBLIC_INSTANCE_URL: 'http://localhost:8080' },
 }))
 
+beforeEach(() => {
+  resolveLoginHandle.mockReset()
+})
+
 it('hands web OAuth to Go after preflight, preserving the local return destination', async () => {
   resolveLoginHandle.mockResolvedValue(undefined)
   const redirect = '/c/gardening.local?sort=new&time=week#comments'
   const event = createMockEvent({
     url: 'http://localhost:8080/api/auth/login',
+    headers: { Origin: 'http://localhost:8080' },
     body: {
       handle: '  Gardener.Local  ',
       instance: 'http://localhost:8080',
@@ -40,4 +45,22 @@ it('hands web OAuth to Go after preflight, preserving the local return destinati
   expect(destination.searchParams.has('state')).toBe(false)
   expect(event.cookies.get('kelp_pending_auth')).toBeUndefined()
   expect(event.cookies.set).not.toHaveBeenCalled()
+})
+
+it('refuses a cross-origin login without reading it or resolving the handle', async () => {
+  resolveLoginHandle.mockResolvedValue(undefined)
+  const event = createMockEvent({
+    url: 'http://localhost:8080/api/auth/login',
+    headers: { Origin: 'https://evil.example' },
+    body: { handle: 'gardener.local', instance: 'http://localhost:8080' },
+  })
+
+  const response = await POST(event)
+
+  expect(response.status).toBe(403)
+  expect(await response.text()).toBe(
+    '{"error":"Cross-origin requests not allowed"}',
+  )
+  expect(resolveLoginHandle).not.toHaveBeenCalled()
+  expect(event.request.bodyUsed).toBe(false)
 })

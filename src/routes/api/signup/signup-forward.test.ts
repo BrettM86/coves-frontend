@@ -79,13 +79,17 @@ const routes: ReadonlyArray<{
   },
 ]
 
-function eventFor(path: string, rawBody: string) {
+function eventFor(
+  path: string,
+  rawBody: BodyInit,
+  headers: Record<string, string> = { 'Content-Type': 'application/json' },
+) {
   const url = `http://localhost:5173${path}`
   return Object.assign(createMockEvent({ url, method: 'POST' }), {
     request: new Request(url, {
       method: 'POST',
       body: rawBody,
-      headers: { 'Content-Type': 'application/json' },
+      headers,
     }),
   })
 }
@@ -122,7 +126,12 @@ describe.each(routes)('POST $path', (route) => {
   it('posts the raw body to the AppView with JSON content type and the client address', async () => {
     const requests = upstream(() => jsonResponse(200, route.successBody))
 
-    await route.handler(eventFor(route.path, route.rawBody))
+    await route.handler(
+      eventFor(route.path, route.rawBody, {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:5173',
+      }),
+    )
 
     expect(requests).toHaveLength(1)
     const [request] = requests
@@ -133,6 +142,42 @@ describe.each(routes)('POST $path', (route) => {
     expect(request.headers.get('x-forwarded-for')).toBe('127.0.0.1')
     expect(request.headers.get('x-real-ip')).toBe('127.0.0.1')
   })
+
+  it.each<{
+    shape: string
+    body: BodyInit
+    headers: Record<string, string>
+  }>([
+    {
+      shape: 'a JSON body',
+      body: route.rawBody,
+      headers: { 'Content-Type': 'application/json' },
+    },
+    {
+      // Bytes, because Request adds text/plain to a string body.
+      shape: 'no Content-Type',
+      body: new TextEncoder().encode(route.rawBody),
+      headers: {},
+    },
+  ])(
+    'refuses a cross-origin POST with $shape, unread and unforwarded',
+    async ({ body, headers }) => {
+      const requests = upstream(() => jsonResponse(200, route.successBody))
+      const event = eventFor(route.path, body, {
+        ...headers,
+        Origin: 'https://evil.example',
+      })
+
+      const response = await route.handler(event)
+
+      expect(response.status).toBe(403)
+      expect(await response.text()).toBe(
+        '{"error":"Cross-origin requests not allowed"}',
+      )
+      expect(requests).toEqual([])
+      expect(event.request.bodyUsed).toBe(false)
+    },
+  )
 
   it('prefers PUBLIC_INTERNAL_INSTANCE for the upstream URL', async () => {
     publicEnv.PUBLIC_INTERNAL_INSTANCE = 'http://internal.test'

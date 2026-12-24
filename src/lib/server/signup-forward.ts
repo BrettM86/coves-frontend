@@ -1,6 +1,7 @@
 import { json, type RequestEvent } from '@sveltejs/kit'
 import { normalizeInstanceUrl } from '$lib/app/state/instance/resolve'
 import { stampClientAddress } from '$lib/server/client-address'
+import { validateRequestOrigin } from '$lib/server/csrf'
 import {
   upstreamInstanceUrl,
   upstreamSchemeAllowed,
@@ -12,8 +13,9 @@ const UPSTREAM_TIMEOUT_MS = 30_000
 /**
  * Forwards a signup request's raw JSON body to an AppView procedure and
  * answers with the upstream status, body and content type unchanged — the
- * plain-text 429 from the per-IP limiter included. The body carries an email
- * and password, so it is never logged; log lines name the procedure only.
+ * plain-text 429 from the per-IP limiter included. A cross-origin request is
+ * refused with a 403 before its body is read. The body carries an email and
+ * password, so it is never logged.
  * The client address is stamped because the AppView rate-limits signup per
  * caller. Redirects are refused, so the body never follows one elsewhere.
  */
@@ -21,10 +23,21 @@ export async function forwardSignup(
   {
     request,
     getClientAddress,
-  }: Pick<RequestEvent, 'request' | 'getClientAddress'>,
+    url,
+  }: Pick<RequestEvent, 'request' | 'getClientAddress' | 'url'>,
   procedure: string,
 ): Promise<Response> {
   const context = { method: 'POST', path: `/xrpc/${procedure}` }
+
+  const originResult = validateRequestOrigin(request, url.origin)
+  if (!originResult.valid) {
+    log.warn(
+      `[signup] Cross-origin request blocked: ${originResult.reason}`,
+      context,
+    )
+    return json({ error: 'Cross-origin requests not allowed' }, { status: 403 })
+  }
+
   let baseUrl: string | null
   try {
     baseUrl = normalizeInstanceUrl(upstreamInstanceUrl())

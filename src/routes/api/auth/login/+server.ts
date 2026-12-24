@@ -1,6 +1,7 @@
 import { json } from '@sveltejs/kit'
 import { DidNotFoundError } from '@atcute/identity-resolver'
 import { isHandle } from '@atcute/lexicons/syntax'
+import { validateRequestOrigin } from '$lib/server/csrf'
 import { resolveLoginHandle } from '$lib/server/resolve-login-handle'
 import { log } from '$lib/server/log'
 import type { RequestHandler } from './$types'
@@ -17,9 +18,10 @@ interface LoginRequest {
  * POST /api/auth/login
  *
  * Initiates OAuth login flow by:
- * 1. Checking that the handle resolves to an atProto identity
+ * 1. Refusing cross-origin requests before reading the body
  * 2. Validating the local return destination
- * 3. Returning the Go-owned OAuth login URL
+ * 3. Checking that the handle resolves to an atProto identity
+ * 4. Returning the Go-owned OAuth login URL
  *
  * The client will navigate to this URL to begin OAuth with Coves.
  */
@@ -29,6 +31,22 @@ export const POST: RequestHandler = async ({
   locals,
   url,
 }) => {
+  // Built once: every logged rejection below shares this request context.
+  const logContext = {
+    requestId: locals.requestId,
+    method: request.method,
+    path: url.pathname,
+  }
+
+  const originResult = validateRequestOrigin(request, url.origin)
+  if (!originResult.valid) {
+    log.warn(
+      `[auth/login] Cross-origin request blocked: ${originResult.reason}`,
+      logContext,
+    )
+    return json({ error: 'Cross-origin requests not allowed' }, { status: 403 })
+  }
+
   let body: Partial<LoginRequest>
   try {
     body = await request.json()
@@ -58,13 +76,6 @@ export const POST: RequestHandler = async ({
     return json({ error: 'Invalid instance URL' }, { status: 400 })
   }
   const instanceUrl = new URL(normalizedInstance)
-
-  // Built once: every logged rejection below shares this request context.
-  const logContext = {
-    requestId: locals.requestId,
-    method: request.method,
-    path: url.pathname,
-  }
 
   // PUBLIC_LOCK_TO_INSTANCE is a deployment policy, not a UI preference: the
   // login form hides the instance field, but this endpoint is reachable

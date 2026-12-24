@@ -126,6 +126,32 @@
   // Home and community feeds; the detail page passes expandBody and keeps
   // the full layout.
   let feedCard = $derived(view === 'cozy' && !expandBody)
+  let clickable = $derived(!expandBody && !unavailable)
+
+  function openPost(event: MouseEvent & { currentTarget: HTMLElement }) {
+    if (
+      event.defaultPrevented ||
+      event.button !== 0 ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !(event.target instanceof Element) ||
+      event.target.closest(
+        'a, button, input, label, select, textarea, summary, video, audio, dialog, [role="button"], [role="link"], [contenteditable]',
+      ) ||
+      window.getSelection()?.isCollapsed === false ||
+      // Let the outside click dismiss the open menu without leaving the feed.
+      document.querySelector('[data-popover-panel]')
+    )
+      return
+
+    // Use the real link so the feed records the click and restores scroll on Back.
+    event.currentTarget
+      .querySelector<HTMLAnchorElement>('[data-post-permalink]')
+      ?.click()
+  }
+
   let layout = $derived(
     imageLayout(post.embed, post.record?.content ?? '', post.record?.facets),
   )
@@ -208,9 +234,13 @@
   This is the sole component for displaying posts.
   It adapts to all kinds of form factors for different contexts, such as feeds, full post view, and crosspost list.
 -->
+<!-- svelte-ignore a11y_click_events_have_key_events (the permalink handles keyboard activation) -->
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions (extends the permalink's pointer target) -->
 <article
+  onclick={clickable ? openPost : undefined}
   class={[
     'relative group/post',
+    clickable && 'cursor-pointer',
     settings.leftAlign && 'left-align',
     view == 'compact' && 'py-3 list-type compact',
     view == 'cozy' && 'py-5 flex flex-col',

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type { PostView } from '$lib/api/coves/types'
+import { postLink } from './helpers'
 import {
   IMAGE_FULL,
   IMAGE_THUMB,
@@ -32,20 +33,164 @@ let target: HTMLDivElement | undefined
 let mounted: ReturnType<(typeof import('svelte'))['mount']> | undefined
 let client: typeof import('svelte')
 let Post: (typeof import('./Post.svelte'))['default']
+let settings: (typeof import('$lib/app/state/settings.svelte'))['settings']
+let previousSettings: { openLinksInNewTab: boolean; titleOpensUrl: boolean }
 
 beforeAll(async () => {
   client = await import('svelte')
   Post = (await import('./Post.svelte')).default
+  settings = (await import('$lib/app/state/settings.svelte')).settings
 }, 60_000)
+
+beforeEach(() => {
+  previousSettings = {
+    openLinksInNewTab: settings.openLinksInNewTab,
+    titleOpensUrl: settings.posts.titleOpensUrl,
+  }
+  settings.openLinksInNewTab = false
+  settings.posts.titleOpensUrl = false
+})
 
 afterEach(async () => {
   if (mounted) await client.unmount(mounted, { outro: false })
   mounted = undefined
   target?.remove()
   target = undefined
+  settings.openLinksInNewTab = previousSettings.openLinksInNewTab
+  settings.posts.titleOpensUrl = previousSettings.titleOpensUrl
+  window.getSelection()?.removeAllRanges()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
+
+function renderPost({ expandBody = false, post = linkPost() } = {}) {
+  target = document.createElement('div')
+  document.body.appendChild(target)
+  mounted = client.mount(Post, {
+    target,
+    props: { post, view: 'cozy', actions: false, expandBody },
+    intro: false,
+  })
+  client.flushSync()
+  const hrefs: (string | null)[] = []
+  const targets: (string | null)[] = []
+  target.addEventListener('click', (event) => {
+    const anchor =
+      event.target instanceof Element ? event.target.closest('a') : null
+    if (!anchor) return
+    hrefs.push(anchor.getAttribute('href'))
+    targets.push(anchor.getAttribute('target'))
+    event.preventDefault()
+  })
+  return { post, host: target, hrefs, targets }
+}
+
+it.each(['article', '.feed-body-preview p'])(
+  'opens the post when clicking plain %s',
+  (selector) => {
+    const { post, host, hrefs } = renderPost()
+    const element = host.querySelector<HTMLElement>(selector)
+    expect(element).not.toBeNull()
+
+    element?.click()
+
+    expect(hrefs).toEqual([postLink(post)])
+  },
+)
+
+it('opens the post even when there is no title link', () => {
+  const post = linkPost()
+  delete post.record?.title
+  const { host, hrefs } = renderPost({ post })
+  expect(host.querySelector('h2')).toBeNull()
+  host.querySelector('article')?.click()
+  expect(hrefs).toEqual([postLink(post)])
+})
+
+it('does not open the post while a popover panel is open', () => {
+  const { post, host, hrefs } = renderPost()
+  const panel = document.createElement('div')
+  panel.setAttribute('data-popover-panel', '')
+  host.appendChild(panel)
+
+  host.querySelector('article')?.click()
+
+  expect(hrefs).toEqual([])
+  panel.remove()
+  host.querySelector('article')?.click()
+  expect(hrefs).toEqual([postLink(post)])
+})
+
+it.each(['normal', 'fallback'])(
+  'opens the %s permalink in a new tab when configured',
+  (kind) => {
+    settings.openLinksInNewTab = true
+    const post = linkPost()
+    if (kind === 'fallback') delete post.record?.title
+    const { host, hrefs, targets } = renderPost({ post })
+
+    host.querySelector('article')?.click()
+
+    expect(hrefs).toEqual([postLink(post)])
+    expect(targets).toEqual(['_blank'])
+  },
+)
+
+it('keeps the title external and the article internal when titleOpensUrl is enabled', () => {
+  settings.posts.titleOpensUrl = true
+  const { post, host, hrefs } = renderPost()
+
+  host.querySelector<HTMLAnchorElement>('h2 a')?.click()
+  host.querySelector('article')?.click()
+
+  expect(hrefs).toEqual([
+    'https://www.thegamer.com/tim-sweeney/',
+    postLink(post),
+  ])
+})
+
+it('does not open the post while preview text is selected', () => {
+  const { host, hrefs } = renderPost()
+  const preview = host.querySelector<HTMLElement>('.feed-body-preview p')
+  if (!preview) throw new Error('Missing body preview')
+  const range = document.createRange()
+  range.selectNodeContents(preview)
+  const selection = window.getSelection()
+  selection?.addRange(range)
+  expect(selection?.isCollapsed).toBe(false)
+
+  preview.click()
+
+  expect(hrefs).toEqual([])
+})
+
+it('leaves a nested preview link to its own navigation', () => {
+  const { host, hrefs } = renderPost()
+  const link = host.querySelector<HTMLAnchorElement>(
+    '.feed-body-preview a[href="https://example.com/interview"]',
+  )
+  if (!link) throw new Error('Missing preview link')
+  const child = document.createElement('span')
+  child.textContent = 'the interview'
+  link.replaceChildren(child)
+
+  child.click()
+
+  expect(hrefs).toEqual(['https://example.com/interview'])
+})
+
+it.each(['article', '.post-body p'])(
+  'does not navigate from %s when expandBody is enabled',
+  (selector) => {
+    const { host, hrefs } = renderPost({ expandBody: true })
+    const element = host.querySelector<HTMLElement>(selector)
+    expect(element).not.toBeNull()
+
+    element?.click()
+
+    expect(hrefs).toEqual([])
+  },
+)
 
 it('never shows the Expand control on a feed card with an overflowing body', () => {
   // jsdom has no layout; model a body far taller than PostBody's limit.

@@ -190,6 +190,21 @@ describe('serializeMarkup — blocks', () => {
     ])
     expect(markup).toContain(':::')
   })
+
+  it('round-trips a spoiler compiled from nested containers', () => {
+    const compiled = parseMarkup(
+      '::: spoiler A\none\n::: spoiler B\ntwo\n:::\nthree\n:::\nafter',
+    )
+    const { parsed } = roundTrip(compiled.content, compiled.facets)
+    expect(parsed.content).toBe('one\n::: spoiler B\ntwo\n:::\nthree\nafter')
+    expect(parsed.facets).toEqual([
+      facetOver(
+        parsed.content,
+        'one\n::: spoiler B\ntwo\n:::\nthree',
+        spoiler('A'),
+      ),
+    ])
+  })
 })
 
 describe('serializeMarkup — escaping plain text', () => {

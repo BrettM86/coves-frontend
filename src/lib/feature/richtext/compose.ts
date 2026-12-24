@@ -84,6 +84,8 @@ interface Draft {
   /** Image numbers already placed: only the first token for each compiles. */
   placedImages: Set<number>
   placements: PlacementTokenRange[]
+  /** Whether a fence may close code begun inside a spoiler; see `compile`. */
+  pairFences: boolean
 }
 
 /** Where a recognised `![covered text](image:N)` token sits in the source. */
@@ -835,6 +837,15 @@ function quoteLevel(line: string): number {
   return quote ? Math.min(quote[1].length, MAX_QUOTE_LEVEL) : 0
 }
 
+/** Line index of the fence closing the one at `index`, or `lines.length`. */
+function findFenceClose(lines: string[], index: number): number {
+  let close = index + 1
+  while (close < lines.length && !lines[close].startsWith(FENCE_MARKER)) {
+    close += 1
+  }
+  return close
+}
+
 /** A fenced block: its lines are verbatim code, so no inline pass runs over
  * them. An unclosed fence runs to the end of the source. */
 function appendFencedCode(
@@ -843,10 +854,7 @@ function appendFencedCode(
   index: number,
   language: string,
 ): number {
-  let close = index + 1
-  while (close < lines.length && !lines[close].startsWith(FENCE_MARKER)) {
-    close += 1
-  }
+  const close = findFenceClose(lines, index)
   const feature: Feature = { $type: FEATURE_TYPE.codeBlock }
   const hint = capText(language, MAX_LANGUAGE_BYTES, MAX_LANGUAGE_BYTES)
   // A fence with no language has no `language` key at all, not an undefined
@@ -862,10 +870,129 @@ function appendFencedCode(
   return Math.min(close + 1, lines.length)
 }
 
+/** Where a spoiler container ends, and which of its lines are plain text. */
+interface SpoilerExtent {
+  /** Line index of the closing marker. */
+  close: number
+  /** Line indexes appended without an inline pass. */
+  verbatim: ReadonlySet<number>
+  /** Whether `close` is the matching close rather than the first one. */
+  balanced: boolean
+  /** Whether a fence after the first close was read as closing code. */
+  pairedFence: boolean
+}
+
+/**
+ * The close matching the spoiler opened at `index`, or null when no close
+ * follows it. When the markers do not balance, the first close ends the
+ * container, so stray openers never leave its text unconcealed.
+ *
+ * `insideFlat` tracks the reading that ignores nesting, where each container
+ * ends at its first close. A fence outside those containers is code, and a
+ * marker inside it does not count: ending on one would leave the code's
+ * closing fence to open a new block and swallow the spoilers after it.
+ *
+ * With `pairFences`, a fence outside those containers instead closes the code
+ * block begun inside one, when there is such a block.
+ *
+ * Fenced lines, and openers outside those containers, are verbatim. The flat
+ * reading takes no facets from their text, and extra ones could push a later
+ * spoiler past the MAX_FACETS cap.
+ */
+function scanSpoiler(
+  lines: string[],
+  index: number,
+  pairFences: boolean,
+): SpoilerExtent | null {
+  const verbatim = new Set<number>()
+  let firstClose: number | null = null
+  let depth = 1
+  let insideFlat = true
+  let fenceOpen = false
+  let pairedFence = false
+  for (let cursor = index + 1; cursor < lines.length; cursor++) {
+    const line = lines[cursor]
+    if (FENCE.test(line)) {
+      if (insideFlat) {
+        fenceOpen = !fenceOpen
+      } else if (pairFences && fenceOpen) {
+        fenceOpen = false
+        pairedFence = true
+      } else {
+        const end = findFenceClose(lines, cursor)
+        for (; cursor < end; cursor++) verbatim.add(cursor)
+        verbatim.add(end)
+      }
+    } else if (SPOILER_CLOSE.test(line)) {
+      firstClose ??= cursor
+      depth -= 1
+      if (depth === 0) {
+        return { close: cursor, verbatim, balanced: true, pairedFence }
+      }
+      insideFlat = false
+    } else if (SPOILER_OPEN.test(line)) {
+      if (!insideFlat) verbatim.add(cursor)
+      depth += 1
+      insideFlat = true
+    }
+  }
+  if (firstClose === null) return null
+  return { close: firstClose, verbatim, balanced: false, pairedFence }
+}
+
+/** Line indexes the flat reading conceals when it starts at `start`. */
+function flatConcealedLines(lines: string[], start: number): Set<number> {
+  const concealed = new Set<number>()
+  let index = start
+  while (index < lines.length) {
+    if (FENCE.test(lines[index])) {
+      index = findFenceClose(lines, index)
+    } else if (SPOILER_OPEN.test(lines[index])) {
+      let close = index + 1
+      while (close < lines.length && !SPOILER_CLOSE.test(lines[close])) {
+        close += 1
+      }
+      // No close is left, so nothing further is concealed.
+      if (close >= lines.length) break
+      for (let inner = index + 1; inner < close; inner++) concealed.add(inner)
+      index = close
+    }
+    index += 1
+  }
+  return concealed
+}
+
+/**
+ * The extent of the spoiler opened at `index`, or null when it never closes.
+ *
+ * Pairing a fence with one inside the container moves the point where block
+ * parsing resumes, so a later fence can change from closing code to opening
+ * it. That reading is used only when every later line the flat reading
+ * conceals stays concealed.
+ */
+function findSpoilerExtent(
+  lines: string[],
+  index: number,
+  pairFences: boolean,
+): SpoilerExtent | null {
+  if (!pairFences) return scanSpoiler(lines, index, false)
+  const paired = scanSpoiler(lines, index, true)
+  if (!paired?.pairedFence) return paired
+  if (paired.balanced) {
+    const resumed = flatConcealedLines(lines, paired.close + 1)
+    const exposes = [...flatConcealedLines(lines, index)].some(
+      (line) => line > paired.close && !resumed.has(line),
+    )
+    if (!exposes) return paired
+  }
+  return scanSpoiler(lines, index, false)
+}
+
 /**
  * A spoiler container, or null when it never closes and the opening line is
- * therefore literal text. Block constructs inside are literal; inline marks
- * are parsed.
+ * therefore literal text. It runs to its matching close as one facet with the
+ * outer reason. Block constructs inside are literal, nested spoiler markers
+ * included; inline marks are parsed except on the verbatim lines.
  */
 function appendSpoiler(
   draft: Draft,
@@ -873,11 +1000,9 @@ function appendSpoiler(
   index: number,
   reason: string,
 ): number | null {
-  let close = index + 1
-  while (close < lines.length && !SPOILER_CLOSE.test(lines[close])) {
-    close += 1
-  }
-  if (close >= lines.length) return null
+  const extent = findSpoilerExtent(lines, index, draft.pairFences)
+  if (!extent) return null
+  const { close, verbatim } = extent
   const feature: Feature = { $type: FEATURE_TYPE.spoiler }
   const trimmed = capText(reason, MAX_REASON_GRAPHEMES, MAX_REASON_BYTES)
   if (trimmed.length > 0) feature.reason = trimmed
@@ -885,7 +1010,11 @@ function appendSpoiler(
   for (let inner = index + 1; inner < close; inner++) {
     startLine(draft)
     facet ??= openFacet(draft, [feature])
-    appendInline(draft, lines[inner], LINKABLE, draft.lineStarts[inner])
+    if (verbatim.has(inner)) {
+      appendText(draft, lines[inner])
+    } else {
+      appendInline(draft, lines[inner], LINKABLE, draft.lineStarts[inner])
+    }
   }
   if (facet) facet.end = draft.length
   return close + 1
@@ -1067,7 +1196,24 @@ export function trimRichText(composed: {
   return facets.length > 0 ? { content: trimmed, facets } : { content: trimmed }
 }
 
+/**
+ * Pairing fences can add facets ahead of a later spoiler, so a source with
+ * more facets than a record holds is compiled without it: the cap must not
+ * drop a spoiler that would otherwise have been kept.
+ */
 function compile(source: string, imageCount: number): Draft {
+  const draft = compileBlocks(source, imageCount, true)
+  // Each mention that resolves adds a facet.
+  return draft.facets.length + draft.mentions.length > MAX_FACETS
+    ? compileBlocks(source, imageCount, false)
+    : draft
+}
+
+function compileBlocks(
+  source: string,
+  imageCount: number,
+  pairFences: boolean,
+): Draft {
   const draft: Draft = {
     chunks: [],
     length: 0,
@@ -1078,6 +1224,7 @@ function compile(source: string, imageCount: number): Draft {
     imageCount,
     placedImages: new Set(),
     placements: [],
+    pairFences,
   }
   appendBlocks(draft, source)
   return draft

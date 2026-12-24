@@ -9,7 +9,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import { parseMarkup } from './compose'
-import { byteLength, facetOver, readerTree } from './test-helpers'
+import { byteLength, byteRange, facetOver, readerTree } from './test-helpers'
 
 const NS = 'social.coves.richtext.facet'
 
@@ -353,6 +353,182 @@ describe('parseMarkup — spoiler containers', () => {
     expect(parsed.facets[0].index.byteEnd).toBeLessThan(
       parsed.facets[1].index.byteStart,
     )
+  })
+
+  it.each([
+    {
+      name: 'two levels',
+      source: '::: spoiler A\none\n::: spoiler B\ntwo\n:::\nthree\n:::\nafter',
+      concealed: 'one\n::: spoiler B\ntwo\n:::\nthree',
+    },
+    {
+      name: 'three levels',
+      source:
+        '::: spoiler A\none\n::: spoiler B\ntwo\n::: spoiler C\nthree\n:::\nfour\n:::\nfive\n:::\nafter',
+      concealed:
+        'one\n::: spoiler B\ntwo\n::: spoiler C\nthree\n:::\nfour\n:::\nfive',
+    },
+    {
+      // The second opener follows the first close, so its marks stay literal.
+      name: 'two siblings',
+      source:
+        '::: spoiler A\none\n::: spoiler B\ntwo\n:::\n::: spoiler *C*\nthree\n:::\nfour\n:::\nafter',
+      concealed:
+        'one\n::: spoiler B\ntwo\n:::\n::: spoiler *C*\nthree\n:::\nfour',
+    },
+  ])(
+    'ends a container at its matching close: $name',
+    ({ source, concealed }) => {
+      const parsed = parseMarkup(source)
+      expect(parsed.content).toBe(`${concealed}\nafter`)
+      expect(parsed.facets).toEqual([
+        facetOver(parsed.content, concealed, spoiler('A')),
+      ])
+    },
+  )
+
+  it.each([
+    {
+      name: 'two openers, one close',
+      source: '::: spoiler A\none\n::: spoiler B\ntwo\n:::\nafter',
+      content: 'one\n::: spoiler B\ntwo\nafter',
+      concealed: 'one\n::: spoiler B\ntwo',
+    },
+    {
+      name: 'three openers, two closes',
+      source:
+        '::: spoiler A\none\n::: spoiler B\ntwo\n::: spoiler C\nthree\n:::\nfour\n:::\nafter',
+      content:
+        'one\n::: spoiler B\ntwo\n::: spoiler C\nthree\nfour\n:::\nafter',
+      concealed: 'one\n::: spoiler B\ntwo\n::: spoiler C\nthree',
+    },
+  ])(
+    'ends a container at the first close when the closes never balance: $name',
+    ({ source, content, concealed }) => {
+      const parsed = parseMarkup(source)
+      expect(parsed.content).toBe(content)
+      expect(parsed.facets).toEqual([
+        facetOver(content, concealed, spoiler('A')),
+      ])
+    },
+  )
+
+  it('skips fenced code after a nested close when matching the outer close', () => {
+    const parsed = parseMarkup(
+      '::: spoiler A\none\n::: spoiler B\ntwo\n:::\n```\n:::\n*x*\n```\nthree\n:::\nafter',
+    )
+    const concealed = 'one\n::: spoiler B\ntwo\n:::\n```\n:::\n*x*\n```\nthree'
+    expect(parsed.content).toBe(`${concealed}\nafter`)
+    expect(parsed.facets).toEqual([
+      facetOver(parsed.content, concealed, spoiler('A')),
+    ])
+  })
+
+  it.each([
+    {
+      name: 'code block around a whole nested spoiler',
+      source:
+        '::: spoiler A\none\n::: spoiler B\n```\n::: spoiler example\n:::\n```\ntwo\n:::\nthree\n:::\nafter',
+      concealed:
+        'one\n::: spoiler B\n```\n::: spoiler example\n:::\n```\ntwo\n:::\nthree',
+    },
+    {
+      name: 'code block directly inside the outer spoiler',
+      source:
+        '::: spoiler A\n```\n::: spoiler B\nx\n:::\n```\nthree\n:::\nafter',
+      concealed: '```\n::: spoiler B\nx\n:::\n```\nthree',
+    },
+    {
+      name: 'sibling opened after the first close, with an unclosed fence',
+      source:
+        '::: spoiler A\n::: spoiler B\ntwo\n:::\n::: spoiler C\n```\nthree\n:::\nfour\n:::\nafter',
+      concealed:
+        '::: spoiler B\ntwo\n:::\n::: spoiler C\n```\nthree\n:::\nfour',
+    },
+  ])(
+    'does not open a code block on a fence begun inside the container: $name',
+    ({ source, concealed }) => {
+      const parsed = parseMarkup(source)
+      expect(parsed.content).toBe(`${concealed}\nafter`)
+      expect(parsed.facets).toEqual([
+        facetOver(parsed.content, concealed, spoiler('A')),
+      ])
+    },
+  )
+
+  it('conceals both of two spoilers that each hold a code block with markers', () => {
+    const container = (text: string) =>
+      `::: spoiler A\n\`\`\`\n::: spoiler B\nx\n:::\n\`\`\`\n${text}\n:::`
+    const concealed = (text: string) =>
+      `\`\`\`\n::: spoiler B\nx\n:::\n\`\`\`\n${text}`
+    const parsed = parseMarkup(`${container('one')}\nmid\n${container('two')}`)
+    expect(parsed.content).toBe(`${concealed('one')}\nmid\n${concealed('two')}`)
+    expect(parsed.facets).toEqual([
+      facetOver(parsed.content, concealed('one'), spoiler('A')),
+      facetOver(parsed.content, concealed('two'), spoiler('A')),
+    ])
+  })
+
+  it('ends at the first close when a longer container would expose a later spoiler', () => {
+    const parsed = parseMarkup(
+      '::: spoiler A\n```\n::: spoiler B\nx\n:::\n```\nthree\n:::\n```\n::: spoiler D\nsecret\n:::',
+    )
+    const first = '```\n::: spoiler B\nx'
+    expect(parsed.content).toBe(`${first}\nthree\n:::\nsecret`)
+    expect(parsed.facets).toEqual([
+      facetOver(parsed.content, first, spoiler('A')),
+      facetOver(parsed.content, 'three\n:::', { $type: `${NS}#codeBlock` }),
+      facetOver(parsed.content, 'secret', spoiler('D')),
+    ])
+  })
+
+  it('keeps a later spoiler when a longer container would exceed the facet cap', () => {
+    const parsed = parseMarkup(
+      `::: spoiler A\n\`\`\`\n::: spoiler B\nx\n:::\n\`\`\`\nthree\n:::\n${'*a* '.repeat(250)}\n::: spoiler D\n\`\`\`\n::: spoiler E\nsecret\n:::`,
+    )
+    expect(parsed.facets).toContainEqual(
+      facetOver(parsed.content, 'secret', spoiler('E')),
+    )
+  })
+
+  it('ignores a fence inside a spoiler that holds no other spoiler', () => {
+    const parsed = parseMarkup('::: spoiler A\n```\nsecret\n:::\nafter')
+    const concealed = '```\nsecret'
+    expect(parsed.content).toBe(`${concealed}\nafter`)
+    expect(parsed.facets).toEqual([
+      facetOver(parsed.content, concealed, spoiler('A')),
+    ])
+  })
+
+  it('ends at the first close when an unclosed fence follows it', () => {
+    const parsed = parseMarkup(
+      '::: spoiler A\none\n::: spoiler B\ntwo\n:::\n```\ncode',
+    )
+    const concealed = 'one\n::: spoiler B\ntwo'
+    expect(parsed.content).toBe(`${concealed}\ncode`)
+    expect(parsed.facets).toEqual([
+      facetOver(parsed.content, concealed, spoiler('A')),
+      facetOver(parsed.content, 'code', { $type: `${NS}#codeBlock` }),
+    ])
+  })
+
+  it('conceals every spoiler when a fenced close leaves the outer unbalanced', () => {
+    const parsed = parseMarkup(
+      '::: spoiler A\none\n::: spoiler B\ntwo\n:::\n```\n:::\n```\n::: spoiler C\nsecret\n:::',
+    )
+    const spoilers = parsed.facets.filter((facet) =>
+      facet.features.some((feature) => feature.$type === `${NS}#spoiler`),
+    )
+    for (const text of ['one', 'two', 'secret']) {
+      const { byteStart, byteEnd } = byteRange(parsed.content, text)
+      expect(
+        spoilers.some(
+          ({ index }) =>
+            index.byteStart <= byteStart && index.byteEnd >= byteEnd,
+        ),
+        `${text} is inside a spoiler`,
+      ).toBe(true)
+    }
   })
 
   it('produces a spoiler the reader renders as a spoiler span', () => {

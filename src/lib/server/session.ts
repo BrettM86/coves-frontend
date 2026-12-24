@@ -50,12 +50,17 @@ export type SealedToken = string & { readonly __brand: 'SealedToken' }
 
 /**
  * Creates a branded SealedToken from a string.
- * Sealed tokens are opaque encrypted strings from the Coves backend,
- * so validation is minimal (just non-empty check).
+ * Sealed tokens are opaque encrypted strings from the Coves backend, so this
+ * checks only that the value is not blank and can be sent in an HTTP header:
+ * printable ASCII and 0x80-0xFF. The value comes from the visitor's cookie, so
+ * the error never includes it.
  */
 export function asSealedToken(value: string): SealedToken {
   if (!value || value.trim().length === 0) {
     throw new Error('Invalid SealedToken: cannot be empty')
+  }
+  if (!/^[\x20-\x7e\x80-\xff]+$/.test(value)) {
+    throw new Error('Invalid SealedToken: cannot be sent in an HTTP header')
   }
   return value as SealedToken
 }

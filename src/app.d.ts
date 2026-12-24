@@ -84,8 +84,10 @@ declare global {
        * The layout can use this to show a warning banner to the user.
        */
       authError?: AuthErrorKind
-      /** Set to true when a 401 from /api/me indicates the session has expired or been revoked */
+      /** Set to true when /api/me answers 401 (expired or revoked) or the session cookie is unusable */
       sessionExpired?: boolean
+      /** Set to true when the session cookie is blank or cannot be sent in an HTTP header */
+      sessionCookieUnusable?: boolean
       /** Opaque digest of the request cookie; never an authentication credential. */
       sessionGeneration?: string
       /**

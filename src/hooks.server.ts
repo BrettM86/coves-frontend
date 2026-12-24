@@ -42,6 +42,7 @@ import {
   parseApiMeResponse,
   asInstanceURL,
   asSealedToken,
+  type SealedToken,
 } from '$lib/server/session'
 import { getSiteStats, SITE_STATS_TTL_MS } from '$lib/server/site-stats'
 
@@ -109,7 +110,14 @@ export const handleFetch: HandleFetch = async ({ event, request, fetch }) => {
   if (requestOrigin === event.url.origin) {
     const headers = new Headers(request.headers)
     headers.set('x-request-id', event.locals.requestId)
-    return fetch(new Request(request, { headers }))
+    // The proxy answers 400 to an unusable session cookie, which would fail the
+    // page. 'omit' stops Kit from attaching the page's cookies.
+    return fetch(
+      new Request(request, {
+        headers,
+        ...(event.locals.sessionCookieUnusable && { credentials: 'omit' }),
+      }),
+    )
   }
 
   if (internalOrigin === null || requestOrigin !== internalOrigin) {
@@ -270,10 +278,20 @@ const session: Handle = async ({ event, resolve }) => {
     .update(covesSession)
     .digest('hex')
 
-  // Validate configuration eagerly — these throw on invalid input and must
+  // Validate configuration eagerly — this throws on invalid input and must
   // NOT be caught so that misconfiguration surfaces immediately on the first request.
   const instance = asInstanceURL(upstreamInstanceUrl())
-  const sealedToken = asSealedToken(covesSession)
+
+  let sealedToken: SealedToken
+  try {
+    sealedToken = asSealedToken(covesSession)
+  } catch {
+    // The backend can never accept this cookie, so treat it like a 401: render
+    // signed out and let the client ask /api/auth/expire to delete it.
+    event.locals.sessionExpired = true
+    event.locals.sessionCookieUnusable = true
+    return resolve(event)
+  }
 
   // Built from scratch — nothing the client sent is forwarded — and stamped
   // with the observed client address. This /api/me hop runs on cookie-bearing

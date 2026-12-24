@@ -107,6 +107,15 @@
     ],
   ])
 
+  let attachedUrl = $derived(
+    title && settings.posts.titleOpensUrl && postUrl
+      ? parseWebUrl(postUrl)
+      : null,
+  )
+  let permalink = $derived(
+    uri && community ? postLink({ uri, community, author: user }) : undefined,
+  )
+
   // `name@origin` split at the first `@`, so the feed header can style the
   // community name and its origin separately.
   let communityParts = $derived.by(() => {
@@ -384,8 +393,6 @@
   </header>
 {/if}
 {#if title && uri}
-  {@const attachedUrl =
-    settings.posts.titleOpensUrl && postUrl ? parseWebUrl(postUrl) : null}
   {@const useAttachedUrl = attachedUrl !== null}
   <svelte:element
     this={`h${titleLevel}`}
@@ -397,12 +404,11 @@
     style="grid-area: title;"
   >
     <a
-      href={attachedUrl
-        ? attachedUrl.href
-        : community
-          ? postLink({ uri, community, author: user })
-          : undefined}
-      target={useAttachedUrl ? '_blank' : undefined}
+      href={attachedUrl?.href ?? permalink}
+      data-post-permalink={useAttachedUrl ? undefined : ''}
+      target={useAttachedUrl || settings.openLinksInNewTab
+        ? '_blank'
+        : undefined}
       rel={useAttachedUrl ? 'noopener noreferrer' : undefined}
       class="inline-block hover:underline hover:text-primary-900 dark:hover:text-primary-100 transition-colors"
     >
@@ -415,6 +421,19 @@
   </svelte:element>
 {:else}
   <div style="grid-area: title; margin: 0;"></div>
+{/if}
+{#if titleLevel === 2 && permalink && (!title || attachedUrl)}
+  <a
+    href={permalink}
+    data-post-permalink
+    target={settings.openLinksInNewTab ? '_blank' : undefined}
+    aria-label={title
+      ? `${$t('comment.permalink.postFallback')}: ${title}`
+      : undefined}
+    class="sr-only focus:not-sr-only focus:absolute! top-2 start-2 z-10 rounded bg-white dark:bg-zinc-900 focus:p-2 no-list-margin"
+  >
+    {$t('comment.permalink.postFallback')}
+  </a>
 {/if}
 
 <style>

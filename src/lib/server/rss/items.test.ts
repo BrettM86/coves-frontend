@@ -825,6 +825,7 @@ describe('commentsToRssItems', () => {
     )
     expect(item?.publishedAt).toBe('2026-05-06T07:08:09.000Z')
     expect(item?.author).toBe('@bob.coves.test')
+    expect(item).not.toHaveProperty('sensitive')
     expect(parse(item?.html ?? '').querySelector('em')?.textContent).toBe('one')
   })
 
@@ -866,6 +867,74 @@ describe('commentsToRssItems', () => {
     expect(item?.title).not.toContain('spicy')
     expect(item?.title).toBe('Comment on "Post by @alice.coves.test"')
   })
+
+  it.each<[string, Partial<CommentRecord>, Partial<CommentView>]>([
+    [
+      'its author self-labelled nsfw',
+      {
+        labels: {
+          $type: 'com.atproto.label.defs#selfLabels',
+          values: [{ val: 'nsfw' }],
+        },
+      },
+      {},
+    ],
+    [
+      'a moderator labelled nsfw, without a self-label',
+      {},
+      {
+        moderation: {
+          state: 'clear',
+          contentLabels: [
+            {
+              value: 'nsfw',
+              sources: [
+                {
+                  authorityDid: 'did:plc:instance' as DID,
+                  scope: { kind: 'instance' },
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  ])(
+    'withholds the body and media of a comment %s but keeps its title and link',
+    (_label, record, view) => {
+      const labelled = fixtures.comment(
+        { content: 'Secret *spicy* body', ...record },
+        { embed: imagesView([KITE]), ...view },
+      )
+      const unlabelled = fixtures.comment(
+        {},
+        {
+          uri: 'at://did:plc:bob/social.coves.community.comment/3kcom2' as AtUri,
+        },
+      )
+      const items = commentsToRssItems(
+        [labelled, unlabelled],
+        [fixtures.post()],
+        ORIGIN,
+      )
+      const [item] = items
+      const fragment = parse(item.html)
+
+      expect(items.map(({ guid }) => guid)).toEqual([
+        labelled.uri,
+        unlabelled.uri,
+      ])
+      expect(item.html).not.toMatch(/Secret|spicy/)
+      expect(fragment.querySelectorAll('img')).toHaveLength(0)
+      expect(hrefs(item.html)).toEqual([COMMENT_LINK])
+      expect(fragment.textContent).toBe(
+        'This comment is marked NSFW. View it on the site.',
+      )
+      expect(item.sensitive).toBe(true)
+      expect(item.title).toBe('Comment on "Parent title"')
+      expect(item.link).toBe(COMMENT_LINK)
+    },
+  )
 
   const BAD_URI =
     'at://did:plc:bob/social.coves.community.comment/3kbad' as AtUri

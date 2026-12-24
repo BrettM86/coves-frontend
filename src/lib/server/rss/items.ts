@@ -198,12 +198,23 @@ export function commentsToRssItems(
     const post = postsByUri.get(comment.post.uri)
     if (!record || !author || comment.isDeleted || !post) continue
     const link = absoluteLink(commentLink(post, comment.uri, author), origin)
-    items.push({
+    const item = {
       title: `Comment on "${postTitle(post)}"`,
       link,
       guid: comment.uri,
       publishedAt: comment.createdAt,
       author: `@${author.handle}`,
+    }
+    if (isSensitivePost(comment)) {
+      items.push({
+        ...item,
+        html: `<p><a href="${escapeHtml(link)}">This comment is marked NSFW. View it on the site.</a></p>`,
+        sensitive: true,
+      })
+      continue
+    }
+    items.push({
+      ...item,
       html:
         bodyHtml(record.content, record.facets, comment.embed, link, origin) +
         embedHtml(comment.embed, record.content, record.facets, link, origin),

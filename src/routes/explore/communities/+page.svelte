@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { navigating } from '$app/state'
+  import { navigating, page } from '$app/state'
   import { t } from '$lib/app/state/i18n'
   import CommunityItem from '$lib/feature/community/CommunityItem.svelte'
   import CommunityItemBig from '$lib/feature/community/CommunityItemBig.svelte'
@@ -32,7 +32,20 @@
   </div>
 {:else}
   <div class="@container flex flex-col h-full">
-    {#if data.communities.length == 0}
+    {#if data.error}
+      <p role="alert" class="py-8 text-center">
+        {#if data.error === 'query-too-long'}
+          {$t('routes.search.tooLong')}
+        {:else if data.error === 'invalid-query'}
+          {$t('routes.search.invalid')}
+        {:else}
+          {$t('routes.search.failed')}
+          <a href={page.url.href} data-sveltekit-reload class="underline">
+            {$t('routes.search.retry')}
+          </a>
+        {/if}
+      </p>
+    {:else if data.communities.length == 0}
       <Placeholder
         icon={CircleHelp}
         title={$t('routes.search.noResults.title')}

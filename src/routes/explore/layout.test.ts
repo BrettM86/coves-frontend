@@ -4,9 +4,10 @@ import { load } from './+layout'
 
 function makeArgs(
   session: { authenticated: boolean } | null,
+  search = '',
 ): Parameters<typeof load>[0] {
   return {
-    url: new URL('/explore/communities', 'http://localhost'),
+    url: new URL(`/explore/communities${search}`, 'http://localhost'),
     fetch: globalThis.fetch,
     params: {},
     parent: vi.fn().mockResolvedValue({ session, sessionExpired: false }),
@@ -24,5 +25,12 @@ describe('explore layout load', () => {
 
   it('denies a guest', async () => {
     expect((await load(makeArgs(null))).communityCreation).toBe('denied')
+  })
+
+  it.each([
+    { search: '?q=%20', expected: '' },
+    { search: '?q=%20news%20', expected: 'news' },
+  ])('trims the query in $search', async ({ search, expected }) => {
+    expect((await load(makeArgs(null, search))).query).toBe(expected)
   })
 })

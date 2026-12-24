@@ -267,6 +267,8 @@ export interface FeedTypes {
     {
       communities: CovesCommunityView[]
       cursor?: string
+      /** What the backend refused with a 400; `communities` is then empty. */
+      rejected?: 'cursor' | 'request'
     },
   ]
 }

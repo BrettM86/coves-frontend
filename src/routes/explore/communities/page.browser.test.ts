@@ -73,7 +73,11 @@ const communities = [1, 2, 3, 4].map((index) => ({
   postCount: index,
 }))
 
-async function mountPage(cursor: string | undefined) {
+async function mountPage(overrides: {
+  cursor?: string
+  communities?: typeof communities
+  error?: string
+}) {
   const Page = (await import('./+page.svelte')).default
   mounted = svelte.mount(Page, {
     target,
@@ -84,7 +88,8 @@ async function mountPage(cursor: string | undefined) {
         sort: 'alphabetical',
         query: 'news',
         error: undefined,
-        cursor,
+        cursor: undefined,
+        ...overrides,
       },
     } as never,
   })
@@ -112,7 +117,7 @@ describe('explore communities page', () => {
   ])(
     'renders pagination for cursor $cursor',
     async ({ cursor, expectedLinks, expectedNav }) => {
-      await mountPage(cursor)
+      await mountPage({ cursor })
 
       const links = cursorLinkParams().map((params) => ({
         cursor: params.get('cursor'),
@@ -123,4 +128,25 @@ describe('explore communities page', () => {
       expect(target.querySelector('nav') !== null).toBe(expectedNav)
     },
   )
+
+  it.each([
+    {
+      error: 'query-too-long',
+      message:
+        'Shorten your search to 500 bytes or fewer. Some characters use more than one byte.',
+    },
+    {
+      error: 'invalid-query',
+      message: 'Check your search term and try again.',
+    },
+    { error: 'request-failed', message: 'Search failed.' },
+  ])('shows the $error message instead of no results', async (row) => {
+    await mountPage({ communities: [], error: row.error })
+
+    const alerts = [...target.querySelectorAll('[role="alert"]')].map(
+      (alert) => alert.textContent,
+    )
+    expect(alerts).toEqual([expect.stringContaining(row.message)])
+    expect(target.textContent).not.toContain('No results')
+  })
 })

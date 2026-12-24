@@ -357,8 +357,10 @@
           </Menu>
           <ModlogCommunityPicker
             selected={community}
-            selectedName={community
-              ? data.names?.communityNames[community]
+            selectedName={community &&
+            data.names &&
+            Object.hasOwn(data.names.communityNames, community)
+              ? data.names.communityNames[community]
               : undefined}
             onSelect={pickCommunity}
           />

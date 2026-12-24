@@ -386,6 +386,21 @@ describe('CommunityReportQueue report and appeal entries', () => {
   })
 })
 
+describe('CommunityReportQueue report with an unfamiliar subject type', () => {
+  it.each(['toString', 'constructor'])(
+    'a report with subjectType %s and no view shows the unknown-state placeholder',
+    async (subjectType) => {
+      await render({
+        reports: [
+          report({ subjectType, post: undefined, postState: 'blocked' }),
+        ],
+      })
+
+      expect(textOf(target)).toContain('This item cannot be shown.')
+    },
+  )
+})
+
 describe('CommunityReportQueue Grant on an appeal entry', () => {
   it.each([
     {

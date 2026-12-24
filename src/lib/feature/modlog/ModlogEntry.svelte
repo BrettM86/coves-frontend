@@ -139,7 +139,11 @@
   })
   let subject = $derived(subjectRef ? modlogSubjectView(subjectRef) : undefined)
   let actorDid = $derived(admin?.actorDid ?? action.actor?.did)
-  let tint = $derived(actionTints[action.action] ?? defaultTint)
+  let tint = $derived(
+    Object.hasOwn(actionTints, action.action)
+      ? actionTints[action.action]
+      : defaultTint,
+  )
   let communityName = $derived(
     subject?.communityDid
       ? (names?.communityNames[subject.communityDid] ?? subject.communityDid)

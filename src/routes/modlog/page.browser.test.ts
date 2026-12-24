@@ -1432,6 +1432,17 @@ describe('moderation log page', () => {
     })
   })
 
+  it('C4: the community pill shows ?community=constructor as given when no name resolved', () => {
+    setPageUrl('/modlog?community=constructor')
+    mountPage({
+      actions: [oneAction],
+      names: { actorHandles: {}, communityNames: {} },
+    })
+
+    expect(document.body.textContent).not.toContain('[native code]')
+    expect(toolbarButton('constructor')).toBeDefined()
+  })
+
   it('C2b: Restore appears only on a removal no restore on the page reverses, and opens that subject', () => {
     const removal = (actionId: string, uri: string) => ({
       action: {

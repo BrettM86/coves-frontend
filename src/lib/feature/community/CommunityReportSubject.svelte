@@ -55,7 +55,9 @@
   let unavailableKey = $derived.by(() => {
     const state =
       entry.subjectType === 'comment' ? entry.commentState : entry.postState
-    return state && knownStates[entry.subjectType]?.includes(state)
+    return state &&
+      Object.hasOwn(knownStates, entry.subjectType) &&
+      knownStates[entry.subjectType].includes(state)
       ? `community.reports.states.${state}`
       : 'community.reports.states.unknown'
   })

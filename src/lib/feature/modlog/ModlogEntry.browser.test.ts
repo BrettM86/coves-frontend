@@ -292,6 +292,28 @@ describe('moderation log entry', () => {
 
   it.each([
     {
+      action: 'restore',
+      icon: 'lucide-rotate-ccw',
+      background: 'bg-emerald-50',
+    },
+    {
+      action: 'constructor',
+      icon: 'lucide-ban',
+      background: 'bg-slate-100',
+    },
+  ])(
+    'a $action action shows the $icon icon on $background',
+    async ({ action, icon, background }) => {
+      await mountEntry({ ...baseAction, action, actor, subject: post })
+      const rendered = target.querySelector(`svg.${icon}`)
+
+      expect(rendered, `a rendered ${icon} icon`).not.toBeNull()
+      expect(rendered?.parentElement?.classList.contains(background)).toBe(true)
+    },
+  )
+
+  it.each([
+    {
       caseName: 'doxing',
       reason: 'social.coves.moderation.defs#reasonDoxing',
       withheld:

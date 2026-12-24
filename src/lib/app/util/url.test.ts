@@ -1,5 +1,7 @@
+import { runInNewContext } from 'node:vm'
 import { describe, it, expect } from 'vitest'
 import {
+  DOMAIN_REGEX_FORMS,
   canParseUrl,
   isImage,
   isVideo,
@@ -236,5 +238,37 @@ describe('isSafeHref', () => {
   it('rejects executable and inline-content schemes', () => {
     expect(isSafeHref('javascript:alert(1)')).toBe(false)
     expect(isSafeHref('data:text/html,x')).toBe(false)
+  })
+})
+
+describe('DOMAIN_REGEX_FORMS', () => {
+  // Browsers compile an input's `pattern` this way, `v` flag included.
+  const source = `^(?:${DOMAIN_REGEX_FORMS})$`
+
+  it.each([
+    ['localhost', true],
+    ['localhost:8080', true],
+    ['http://localhost:8081', true],
+    ['dev-box', true],
+    ['my-site.com', true],
+    ['coves.social', true],
+    ['https://a.b.coves.social', true],
+    ['coves!social', false],
+    ['-site.com', false],
+    ['coves..social', false],
+  ])('matches %s: %s', (input, expected) => {
+    expect(new RegExp(source, 'v').test(input)).toBe(expected)
+  })
+
+  it('rejects a long label with an invalid ending quickly', () => {
+    // The vm timeout interrupts a backtracking match, which would otherwise
+    // hang the test runner.
+    const matched: unknown = runInNewContext(
+      "new RegExp(source, 'v').test(input)",
+      { source, input: 'a'.repeat(60) + '!!' },
+      { timeout: 1000 },
+    )
+
+    expect(matched).toBe(false)
   })
 })

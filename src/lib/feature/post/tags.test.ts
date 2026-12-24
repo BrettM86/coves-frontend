@@ -84,3 +84,44 @@ describe('parseTags', () => {
     expect(tags[0]).not.toBe(textToTag.get('OC'))
   })
 })
+
+describe('parseTags bracket edge cases', () => {
+  const OC = { content: 'OC', color: '#03A8F240', type: 'custom' }
+  const CW = { content: 'CW', color: '#ff000040', type: 'custom' }
+
+  it.each([
+    ['x []ab]', [{ content: 'ab', type: 'custom' }], 'x'],
+    ['x [[OC]', [OC], 'x'],
+    ['[OC][CW]', [OC, CW], undefined],
+    ['x [a]', [], 'x [a]'],
+    ['x [\nab]', [], 'x [\nab]'],
+    ['x [OC] y [CW]', [CW], 'x [OC] y'],
+    ['[OC]b]', [OC], 'b]'],
+    ['x[[[[]x]', [{ content: 'x', type: 'custom' }], 'x[[['],
+  ])('parses %j', (input, tags, title) => {
+    expect(parseTags(input)).toEqual({ tags, title })
+  })
+
+  it.each([
+    ['only open brackets', '['.repeat(100_000), [], '['.repeat(100_000)],
+    [
+      'open brackets before a closing tag',
+      'x' + '['.repeat(100_000) + ']x]',
+      // The last `[` opens the group `[]x]`; the rest stay in the title.
+      [{ content: 'x', type: 'custom' }],
+      'x' + '['.repeat(99_999),
+    ],
+  ])(
+    'parses 100,000 %s quickly',
+    (_label, input, tags, title) => {
+      const start = performance.now()
+      const result = parseTags(input)
+      const elapsed = performance.now() - start
+
+      expect(result.tags).toEqual(tags)
+      expect(result.title === title).toBe(true)
+      expect(elapsed).toBeLessThan(1500)
+    },
+    60_000,
+  )
+})

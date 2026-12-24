@@ -1,7 +1,12 @@
 export const DOMAIN_REGEX =
   /^(http(s)?:\/\/)?((?!-)[A-Za-z0-9-]{1,63}\.)+[A-Za-z]{2,63}(:[0-9]{0,5})?$/g
+/**
+ * Source for an `<input pattern>`. Browsers compile that with the `v` flag,
+ * where an unescaped `-` in a class is a syntax error that silently disables
+ * the pattern. The final label may stand alone (`localhost`, `dev-box`).
+ */
 export const DOMAIN_REGEX_FORMS =
-  '(http(s)?://)?((?!-)[A-Za-z0-9]{1,63}.)+[A-Za-z]{2,63}(:[0-9]{0,5})?'
+  '(https?://)?((?!-)[A-Za-z0-9\\-]{1,63}\\.)*(?!-)[A-Za-z0-9\\-]{0,61}[A-Za-z]{2}(:[0-9]{0,5})?'
 
 export const instanceToURL = (input: string): string =>
   input.startsWith('http://') || input.startsWith('https://')

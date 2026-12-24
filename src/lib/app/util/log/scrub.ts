@@ -17,8 +17,8 @@ export const REDACTED = '[REDACTED]'
 const QUOTE = '\\\\?["\']'
 const OPT_QUOTE = `(?:${QUOTE})?`
 
-/** `=`, `:` or a URL-encoded `=`, with optional surrounding space. */
-const SEP = '\\s*(?:[=:]|%3D)\\s*'
+/** `=`, `:` or a URL-encoded `=`. */
+const SEPARATOR = '(?:[=:]|%3D)'
 
 /** An unquoted value: runs to the next whitespace, `&`, `;`, `,` or quote. */
 const UNQUOTED = '[^\\s&;,"\']+'
@@ -34,34 +34,46 @@ const UNQUOTED = '[^\\s&;,"\']+'
  * - RIGHT: only `_`/`-`-joined segments may follow — `STRIPE_SECRET_KEY` is a
  *   secret, `secretary` is a different word that merely starts with one.
  *
- * Each trailing segment carries its own separator and holds no underscore, so
- * a run like `A_B_C` has exactly one parse and cannot backtrack.
+ * Text is scrubbed in full before being truncated, so this must stay linear on
+ * a hostile message. The leading `\b` stops a retry from every index inside a
+ * long word. The lookahead commits to the last key in the word, so a failed
+ * match does not rescan the trailing segments once per key. It loses nothing:
+ * when the segments after an earlier key parse, so do those after the last one.
  *
- * The leading `\b` costs nothing — a match whose prefix is `\w*` always begins
- * at a word start anyway — but it keeps the scan linear: without it the engine
- * retries the prefix from every index inside a long word, which is quadratic on
- * a hostile message, and messages are scrubbed in full before being truncated.
+ * A caller must anchor the start (`^`, or an opening quote). Unanchored, a run
+ * like `token-token-…` restarts at every hyphen and is quadratic again.
  */
 function keyBoundary(keys: readonly string[]): string {
-  return `\\b\\w*(?:${keys.join('|')})(?:[_-][^\\W_]+)*`
+  return `\\b(?=(?<key>\\w*(?:${keys.join('|')})(?![^\\W_])))\\k<key>(?:[_-][^\\W_]+)*`
 }
 
 /**
  * Builds a matcher for `key=value`, `key: value`, `"key":"value"` and the
  * backslash-escaped and `%3D` spellings of each.
  *
+ * The separator is matched first and the key checked by a lookbehind, which
+ * runs only where a separator occurs and cannot cross the previous one, so the
+ * scan stays linear. The key's left side needs no pattern: any run of word
+ * characters may precede it (see `keyBoundary`).
+ *
  * Three alternatives share one prefix so the closing quote is never consumed:
  * a double-quoted value, a single-quoted value (both may contain spaces), and
  * a bare value that stops at whitespace. Exactly one of the three groups is
  * defined per match; the other two substitute as empty strings.
  *
+ * The optional fourth group consumes a separator that directly follows the
+ * value. Otherwise, in `secret:Cookie": "state": "x"`, the lookbehind would
+ * read the value `Cookie` as a key and redact the name `state`, and the later
+ * rule for `state` would then miss its value.
+ *
  * `infix` lets a rule keep something between the separator and the value —
  * the auth scheme word, which is diagnostic rather than secret.
  */
 function secretKeys(keys: readonly string[], infix = ''): RegExp {
-  const pre = `${OPT_QUOTE}${keyBoundary(keys)}${OPT_QUOTE}${SEP}${infix}`
+  const key = `(?:${keys.join('|')})(?:[_-][^\\W_]+)*`
+  const pre = `${SEPARATOR}(?<=${key}${OPT_QUOTE}\\s*${SEPARATOR})\\s*${infix}`
   return new RegExp(
-    `(${pre}\\\\?")[^"\\\\]*|(${pre}\\\\?')[^'\\\\]*|(${pre})${UNQUOTED}`,
+    `(?:(${pre}\\\\?")[^"\\\\]*|(${pre}\\\\?')[^'\\\\]*|(${pre})${UNQUOTED})(${OPT_QUOTE}\\s*${SEPARATOR})?`,
     'gi',
   )
 }
@@ -117,10 +129,10 @@ const REDACTIONS: readonly Redaction[] = [
       ['authorization'],
       '(?:(?:Bearer|Basic|DPoP|Digest|Negotiate|Token)\\s+)?',
     ),
-    replacement: `$1$2$3${REDACTED}`,
+    replacement: `$1$2$3${REDACTED}$4`,
   },
   // Everything whose value is a credential wherever it appears.
-  { pattern: secretKeys(SECRET_KEYS), replacement: `$1$2$3${REDACTED}` },
+  { pattern: secretKeys(SECRET_KEYS), replacement: `$1$2$3${REDACTED}$4` },
   // URL userinfo — `scheme://user:pass@host`. This credential names itself
   // nowhere: the `://…@` shape is the only thing announcing it, so no key rule
   // can catch it. The whole userinfo segment goes, since a bare `user@` is a
@@ -128,9 +140,14 @@ const REDACTIONS: readonly Redaction[] = [
   // `[^/?#\s@]+` cannot cross into the path, so an `@` in a query string (or
   // in `/c/name@instance`) is left alone. Idempotent: re-running matches the
   // substituted `[REDACTED]@` and rewrites it to itself.
+  //
+  // The scheme is checked by a lookbehind placed AFTER the literal `://`, so it
+  // runs only where `://` occurs and the scan stays linear; leading with the
+  // scheme retries it from every index of a long word. `\b` would not do here:
+  // a scheme may directly follow a digit or underscore.
   {
-    pattern: /([a-z][a-z0-9+.-]*:\/\/)[^/?#\s@]+@/gi,
-    replacement: `$1${REDACTED}@`,
+    pattern: /:\/\/(?<=[a-z][a-z0-9+.-]*:\/\/)[^/?#\s@]+@/gi,
+    replacement: `://${REDACTED}@`,
   },
   // `code` and `state` are ordinary words in diagnostics ("exit code=1",
   // "state: ready"), so they are redacted only where they are unambiguously

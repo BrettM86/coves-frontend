@@ -22,7 +22,7 @@ export const textToTag: ReadonlyMap<string, MetaTag> = new Map<string, MetaTag>(
  * matching a {@link textToTag} key are returned as copies of that entry;
  * anything else becomes a plain `custom` tag with no color.
  *
- * Quirk: the `\[.[^\]]+\]` pattern requires at least two characters between
+ * Quirk: the `\[.[^\]]+\]` group pattern requires at least two characters between
  * the brackets, so single-character groups like `[a]` are left in the title.
  *
  * The remaining title is trimmed, and is `undefined` when the tag groups
@@ -35,19 +35,29 @@ export const parseTags = (
 
   const extracted: MetaTag[] = []
 
-  const newTitle = title
-    .toString()
-    .replace(/^(\[.[^\]]+\])|(\[.[^\]]+\])$/g, (match) => {
-      match
-        .split(',')
-        .map((part) => part.trim().replaceAll(/[[\]]/g, ''))
-        .forEach((content) => {
-          const found = textToTag.get(content)
-          extracted.push(found ? { ...found } : { content, type: 'custom' })
-        })
-      return ''
-    })
-    .trim()
+  const extractGroup = (match: string): string => {
+    match
+      .split(',')
+      .map((part) => part.trim().replaceAll(/[[\]]/g, ''))
+      .forEach((content) => {
+        const found = textToTag.get(content)
+        extracted.push(found ? { ...found } : { content, type: 'custom' })
+      })
+    return ''
+  }
 
-  return { tags: extracted, title: newTitle || undefined }
+  let rest = title.toString().replace(/^\[.[^\]]+\]/, extractGroup)
+
+  if (rest.endsWith(']')) {
+    // Searching the whole title for the trailing group is quadratic on a run of
+    // `[`. The group can start no earlier than one character before the previous
+    // `]`, since only its first character may itself be a `]`.
+    const previous = rest.lastIndexOf(']', rest.length - 2)
+    const start = Math.max(0, previous - 1)
+    rest =
+      rest.slice(0, start) +
+      rest.slice(start).replace(/\[.[^\]]+\]$/, extractGroup)
+  }
+
+  return { tags: extracted, title: rest.trim() || undefined }
 }

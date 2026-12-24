@@ -11,6 +11,7 @@
   import CommunityInvitationBanner from '$lib/feature/community/CommunityInvitationBanner.svelte'
   import { resumables } from '$lib/feature/legacy/item.svelte'
   import { seenFeedRecordKey } from '$lib/feature/feeds/seen/feed-key'
+  import { mayHaveSpoiler } from '$lib/feature/markdown/parse'
   import PostListShell from '$lib/feature/shell/PostListShell.svelte'
   import { onDestroy, onMount, untrack } from 'svelte'
 
@@ -75,7 +76,8 @@
     <title>{communityDisplayName(data.community)}</title>
 
     <meta name="og:title" content={communityDisplayName(data.community)} />
-    {#if data.community.description}
+    <!-- Metadata is plain text, so it cannot hide a spoiler. -->
+    {#if data.community.description && !mayHaveSpoiler(data.community.description)}
       <meta name="og:description" content={data.community.description} />
     {/if}
     <link

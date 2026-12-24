@@ -2,6 +2,7 @@ import { resolveFeedSort } from '$lib/api/coves/sort'
 import { XrpcError } from '$lib/api/coves/xrpc'
 import { communityLink } from '$lib/app/util/links'
 import { communityDisplayName } from '$lib/feature/community/helpers'
+import { mayHaveSpoiler } from '$lib/feature/markdown/parse'
 import { postToRssItem } from '$lib/server/rss/items'
 import {
   FeedSourceNotFoundError,
@@ -59,7 +60,11 @@ export const GET: RequestHandler = (event) =>
       channel: {
         title,
         link: communityLink(details, origin),
-        description: details.description || `Posts in ${title}`,
+        // A channel description is plain text, so it cannot hide a spoiler.
+        description:
+          details.description && !mayHaveSpoiler(details.description)
+            ? details.description
+            : `Posts in ${title}`,
         selfUrl: event.url.href,
       },
       items: (feed.feed ?? []).map(({ post }) => postToRssItem(post, origin)),

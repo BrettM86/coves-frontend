@@ -1,6 +1,6 @@
 /**
- * RSS autodiscovery on the community page: the server-rendered head advertises
- * the community's feed, for the sort the visitor is looking at.
+ * The community page's server-rendered head: RSS autodiscovery for the sort the
+ * visitor is looking at, and the community description in `og:description`.
  */
 import { JSDOM } from 'jsdom'
 import { render } from 'svelte/server'
@@ -25,16 +25,17 @@ const COMMUNITY = {
   allowExternalDiscovery: true,
 }
 
-/** The RSS alternates in the head of `/c/gaming<query>`, rendered on the server. */
-function rssAlternates(
+/** The head of `/c/gaming<query>`, rendered on the server. */
+function renderHead(
   query: string,
   params: { sort: string; timeframe?: string },
-) {
+  description?: string,
+): string {
   const { head } = render(CommunityPage, {
     // The shape `+page.ts` returns, with an empty feed.
     props: {
       data: {
-        community: COMMUNITY,
+        community: { ...COMMUNITY, description },
         feed: [],
         params: { community: 'gaming', limit: 20, ...params },
         matchesServerRender: true,
@@ -55,8 +56,16 @@ function rssAlternates(
       ],
     ]),
   })
+  return head
+}
+
+/** The RSS alternates in the head of `/c/gaming<query>`. */
+function rssAlternates(
+  query: string,
+  params: { sort: string; timeframe?: string },
+) {
   return Array.from(
-    JSDOM.fragment(head).querySelectorAll(
+    JSDOM.fragment(renderHead(query, params)).querySelectorAll(
       'link[rel="alternate"][type="application/rss+xml"]',
     ),
     (link) => ({
@@ -91,5 +100,34 @@ describe('community page RSS autodiscovery', () => {
     expect(alternates.map((alternate) => alternate.href)).toEqual([
       '/c/gaming/rss?sort=top&timeframe=week',
     ])
+  })
+})
+
+describe('community page og:description', () => {
+  /** Contents of the og:description metas, whichever attribute names them. */
+  function ogDescriptions(head: string) {
+    return Array.from(
+      JSDOM.fragment(head).querySelectorAll(
+        'meta[name="og:description"], meta[property="og:description"]',
+      ),
+      (meta) => meta.getAttribute('content'),
+    )
+  }
+
+  it('carries a description without a spoiler', () => {
+    const head = renderHead('', { sort: 'hot' }, 'All about games')
+
+    expect(ogDescriptions(head)).toEqual(['All about games'])
+  })
+
+  it('is left out, with no part of the description in the head, when the description may hold a spoiler', () => {
+    const head = renderHead(
+      '',
+      { sort: 'hot' },
+      'Public intro\n\n::: spoiler Ending\nThe butler did it\n:::',
+    )
+
+    expect(ogDescriptions(head)).toEqual([])
+    expect(head).not.toMatch(/Public intro|Ending|The butler did it/)
   })
 })

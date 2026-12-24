@@ -5,6 +5,7 @@
  * `$lib/server/rss/*.test.ts`; this file only checks that the feed's posts
  * arrive as items.
  */
+import { JSDOM } from 'jsdom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMockEvent } from '$lib/test-utils/request-event'
 import {
@@ -62,6 +63,12 @@ async function get(query: string, answer: ProxyAnswer) {
   return { response, calls: upstream.calls }
 }
 
+function channelDescription(xml: string) {
+  return new JSDOM(xml, {
+    contentType: 'application/xml',
+  }).window.document.querySelector('channel > description')?.textContent
+}
+
 beforeEach(() => {
   vi.stubGlobal('__VERSION__', 'test')
 })
@@ -84,6 +91,28 @@ describe('GET /c/[handle]/rss', () => {
         'at://did:plc:alice/social.coves.community.post/3kbbb',
       ],
     })
+  })
+
+  it('describes the channel with a community description that has no spoiler', async () => {
+    const { response } = await get('', healthyUpstream)
+
+    expect(channelDescription(await response.text())).toBe('All about games')
+  })
+
+  it('describes the channel by its title when the community description may hold a spoiler', async () => {
+    const { response } = await get('', (nsid, params) =>
+      nsid === COMMUNITY_NSID
+        ? json({
+            ...COMMUNITY,
+            description:
+              'Public intro\n\n::: spoiler Ending\nThe butler did it\n:::',
+          })
+        : healthyUpstream(nsid, params),
+    )
+    const xml = await response.text()
+
+    expect(channelDescription(xml)).toBe('Posts in Gaming Hub')
+    expect(xml).not.toMatch(/Public intro|Ending|The butler did it/)
   })
 
   it('asks the proxy anonymously for the newest 25 posts by default', async () => {

@@ -1,6 +1,7 @@
 import { isHydratedPost } from '$lib/api/coves/types'
 import { XrpcError } from '$lib/api/coves/xrpc'
 import { userLink } from '$lib/app/util/links'
+import { mayHaveSpoiler } from '$lib/feature/markdown/parse'
 import { log } from '$lib/server/log'
 import type { RssItem } from '$lib/server/rss/document'
 import { commentsToRssItems, postToRssItem } from '$lib/server/rss/items'
@@ -94,7 +95,11 @@ export const GET: RequestHandler = (event) => {
       channel: {
         title,
         link: userLink(profile, origin),
-        description: profile.description || title,
+        // A channel description is plain text, so it cannot hide a spoiler.
+        description:
+          profile.description && !mayHaveSpoiler(profile.description)
+            ? profile.description
+            : title,
         selfUrl: event.url.href,
       },
       items,

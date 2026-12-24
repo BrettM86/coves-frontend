@@ -4,6 +4,7 @@
  * anonymously through the same-origin proxy. Item and HTML mapping are owned
  * by `$lib/server/rss/*.test.ts`; this file only checks which items arrive.
  */
+import { JSDOM } from 'jsdom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AtUri, CID, CommentView, PostView } from '$lib/api/coves/types'
 import { createMockEvent } from '$lib/test-utils/request-event'
@@ -106,6 +107,12 @@ async function get(query: string, answer: ProxyAnswer) {
   return { response, calls: upstream.calls }
 }
 
+function channelDescription(xml: string) {
+  return new JSDOM(xml, {
+    contentType: 'application/xml',
+  }).window.document.querySelector('channel > description')?.textContent
+}
+
 beforeEach(() => {
   vi.stubGlobal('__VERSION__', 'test')
 })
@@ -126,6 +133,32 @@ describe('GET /profile/[handle]/rss', () => {
       guids: ['at://did:plc:alice/social.coves.community.post/3kaaa'],
     })
     expect(channel.title).toContain('Alice')
+  })
+
+  it('describes the channel with a bio that has no spoiler', async () => {
+    const { response } = await get('', (nsid, params) =>
+      nsid === PROFILE_NSID
+        ? json({ ...PROFILE, description: 'Writes about games' })
+        : upstreamWith(COMMENTS)(nsid, params),
+    )
+
+    expect(channelDescription(await response.text())).toBe('Writes about games')
+  })
+
+  it('describes the channel by its title when the bio may hold a spoiler', async () => {
+    const { response } = await get('', (nsid, params) =>
+      nsid === PROFILE_NSID
+        ? json({
+            ...PROFILE,
+            description:
+              'Public intro\n\n::: spoiler Ending\nThe butler did it\n:::',
+          })
+        : upstreamWith(COMMENTS)(nsid, params),
+    )
+    const xml = await response.text()
+
+    expect(channelDescription(xml)).toBe('Posts by Alice')
+    expect(xml).not.toMatch(/Public intro|Ending|The butler did it/)
   })
 
   it("asks the proxy anonymously for the user's newest 25 posts", async () => {

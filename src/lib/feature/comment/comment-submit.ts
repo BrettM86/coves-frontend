@@ -18,22 +18,37 @@ import type {
 import { t } from '$lib/app/state/i18n'
 import { NSFW_SELF_LABELS } from '$lib/feature/post/content-labels'
 import { parseMarkup, trimRichText } from '$lib/feature/richtext/compose'
+import { facetByteRange, spoilerRanges } from '$lib/feature/richtext/facets'
 import { placedImageIndexes } from '$lib/feature/richtext/image-layout'
 import {
   composeRichText,
   type MentionResolver,
 } from '$lib/feature/richtext/mentions'
 import { serializeMarkup } from '$lib/feature/richtext/serialize'
+import {
+  concealsRanges,
+  wholeLineFacetSets,
+} from '$lib/feature/richtext/spoiler-lines'
 
 /**
  * Markup to load into the editor for an existing comment.
  *
- * Always serialized, facets or not: the stored content is canonical text, so
- * any marker in it is a literal character the author typed. Seeding the box
- * with it raw would compile those markers into formatting on the next save and
- * delete the characters. Where the markup cannot reproduce the content — a
- * facet that has no markup form — the escaped content is used instead, because
- * the annotation may be lost but the author's characters may not.
+ * The stored content is canonical text, so any marker in it is a character the
+ * author typed. It is always serialized, which escapes those markers. Loaded
+ * raw, they would become formatting on the next save and disappear.
+ *
+ * Some facets have no markup that compiles back to the same content. Without a
+ * spoiler, the escaped content is used then: the formatting is lost, the text
+ * is not. With a spoiler, saving that would publish the hidden text. So sets
+ * that hide whole lines and keep less formatting are tried next. The first one
+ * that keeps the place of every hidden image is used. If none does, it is the
+ * first of those that keep the most.
+ *
+ * The last resort for a comment with a spoiler is all of its text in one
+ * spoiler, with no placements. It is used when no set works, for example because
+ * no markup gives back a carriage return. It is also used at once when the text
+ * starts or ends with whitespace. Saving trims the text, which can move a literal
+ * marker to the start of a line. Our own clients never store such text.
  *
  * Placements of the comment's `imageCount` images come back as tokens.
  * `droppedPlacements` counts the ones the source could not keep, so the editor
@@ -46,24 +61,58 @@ export function editorSourceFor(
   },
   imageCount: number,
 ): { source: string; droppedPlacements: number } {
-  let droppedPlacements = 0
-  const markup = serializeMarkup(record.content, record.facets ?? [], {
-    imageCount,
-    onDroppedPlacement: () => {
-      droppedPlacements += 1
-    },
+  const content = record.content
+  const facets = record.facets ?? []
+  const spoilers = spoilerRanges(content, facets)
+  const placed = placedImageIndexes(imageCount, content, facets)
+  const hiddenImages = [...placed].flatMap(([position, image]) => {
+    const range = facetByteRange(facets[position])
+    return range &&
+      spoilers.some(({ start, end }) => start < range.end && end > range.start)
+      ? [image]
+      : []
   })
-  if (parseMarkup(markup, { imageCount }).content === record.content)
-    return { source: markup, droppedPlacements }
-  // The escaped content keeps no annotation, so every placement is lost.
-  return {
-    source: serializeMarkup(record.content, []),
-    droppedPlacements: placedImageIndexes(
+  let candidates = [facets]
+  if (spoilers.length > 0)
+    candidates =
+      content === content.trim()
+        ? [facets, ...wholeLineFacetSets(content, facets, placed)]
+        : []
+  let best: { source: string; droppedPlacements: number } | undefined
+  let fewestLost = Infinity
+  for (const candidate of candidates) {
+    let droppedPlacements = 0
+    const source = serializeMarkup(content, candidate, {
       imageCount,
-      record.content,
-      record.facets,
-    ).size,
+      onDroppedPlacement: () => {
+        droppedPlacements += 1
+      },
+    })
+    const parsed = parseMarkup(source, { imageCount })
+    if (
+      parsed.content !== content ||
+      !concealsRanges(content, parsed.facets, spoilers)
+    )
+      continue
+    const kept = new Set(
+      placedImageIndexes(imageCount, content, parsed.facets).values(),
+    )
+    const lost = hiddenImages.filter((image) => !kept.has(image)).length
+    if (lost < fewestLost) {
+      best = { source, droppedPlacements }
+      fewestLost = lost
+    }
+    if (lost === 0) break
   }
+  if (best) return best
+  // The escaped content keeps no annotation, so every placement is lost.
+  const droppedPlacements = placed.size
+  if (spoilers.length === 0)
+    return { source: serializeMarkup(content, []), droppedPlacements }
+  // Saving turns a carriage return into a line break. It is one here already,
+  // so a ':::' after it is escaped and cannot close the spoiler early.
+  const escaped = serializeMarkup(content.replace(/\r\n?/g, '\n'), [])
+  return { source: `::: spoiler\n${escaped}\n:::`, droppedPlacements }
 }
 
 /** How many images a comment embed carries: the numbers its placement tokens

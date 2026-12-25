@@ -13,7 +13,11 @@ import type {
   StrongRef,
 } from '$lib/api/coves/types'
 import { parseMarkup } from '$lib/feature/richtext/compose'
-import { byteLength, byteRange } from '$lib/feature/richtext/test-helpers'
+import {
+  byteLength,
+  byteRange,
+  facetOver,
+} from '$lib/feature/richtext/test-helpers'
 import {
   buildCommentCreate,
   buildCommentUpdate,
@@ -26,6 +30,9 @@ const NS = 'social.coves.richtext.facet'
 const bold = { $type: `${NS}#bold` }
 const code = { $type: `${NS}#code` }
 const codeBlock = { $type: `${NS}#codeBlock` }
+const italic = { $type: `${NS}#italic` }
+const blockquote = { $type: `${NS}#blockquote` }
+const spoiler = { $type: `${NS}#spoiler` }
 
 const HANDLE = 'alice.coves.social'
 const USER = `@${HANDLE}`
@@ -317,6 +324,286 @@ describe('editorSourceFor — content that looks like markup', () => {
     const reparsed = parseMarkup(editorSourceFor(stored, 0).source)
 
     expect(reparsed.content).toBe(stored.content)
+  })
+})
+
+describe('editorSourceFor — spoilers', () => {
+  /** The slices of `content` its spoiler facets cover, in order. */
+  function concealedText({
+    content,
+    facets,
+  }: Pick<ReturnType<typeof parseMarkup>, 'content' | 'facets'>): string {
+    const bytes = new TextEncoder().encode(content)
+    return facets
+      .filter(({ features }) =>
+        features.some(({ $type }) => $type === spoiler.$type),
+      )
+      .map(({ index }) =>
+        new TextDecoder().decode(bytes.slice(index.byteStart, index.byteEnd)),
+      )
+      .join('')
+  }
+
+  const link = { $type: `${NS}#link`, uri: 'https://example.com/docs' }
+
+  // Saving an unchanged edit must never publish hidden text. The web markup
+  // has no mid-line spoiler, so there the whole line is concealed instead.
+  it.each([
+    {
+      name: 'a spoiler before a line of adjacent emphasis',
+      content: 'secret\nxy',
+      facets: [
+        facetOver('secret\nxy', 'secret', { ...spoiler, reason: 'the ending' }),
+        facetOver('secret\nxy', 'x', italic),
+        facetOver('secret\nxy', 'y', bold),
+      ],
+      concealed: 'secret',
+      kept: [
+        facetOver('secret\nxy', 'secret', { ...spoiler, reason: 'the ending' }),
+      ],
+    },
+    {
+      name: 'adjacent emphasis inside a spoiler',
+      content: 'xy secret',
+      facets: [
+        facetOver('xy secret', 'xy secret', spoiler),
+        facetOver('xy secret', 'x', italic),
+        facetOver('xy secret', 'y', bold),
+      ],
+      concealed: 'xy secret',
+    },
+    {
+      name: 'a mid-line spoiler',
+      content: 'The killer is Bob!',
+      facets: [facetOver('The killer is Bob!', 'Bob', spoiler)],
+      concealed: 'The killer is Bob!',
+    },
+    {
+      name: 'a spoiler across part of two lines',
+      content: 'line one\nsecret two\nthree',
+      facets: [
+        facetOver('line one\nsecret two\nthree', 'one\nsecret', spoiler),
+      ],
+      concealed: 'line one\nsecret two',
+    },
+    {
+      name: 'two spoilers on one line',
+      content: 'a and b',
+      facets: [
+        facetOver('a and b', 'a', spoiler),
+        facetOver('a and b', 'b', spoiler),
+      ],
+      concealed: 'a and b',
+    },
+    {
+      name: 'a spoiler inside a blockquote',
+      content: 'quote Bob\nafter',
+      facets: [
+        facetOver('quote Bob\nafter', 'quote Bob', blockquote),
+        facetOver('quote Bob\nafter', 'Bob', spoiler),
+      ],
+      concealed: 'quote Bob',
+    },
+    {
+      name: 'a mid-line spoiler between multi-byte characters',
+      content: 'é ü ñ\nend',
+      facets: [facetOver('é ü ñ\nend', 'ü', spoiler)],
+      concealed: 'é ü ñ',
+    },
+    {
+      name: 'a spoiler whose reason holds a line break',
+      content: 'secret\nafter',
+      facets: [
+        facetOver('secret\nafter', 'secret', {
+          ...spoiler,
+          reason: 'the\nending',
+        }),
+      ],
+      concealed: 'secret',
+    },
+    {
+      name: 'a mid-line spoiler with a link on another line',
+      content: 'It was Bob!\nsee docs',
+      facets: [
+        facetOver('It was Bob!\nsee docs', 'Bob', spoiler),
+        facetOver('It was Bob!\nsee docs', 'docs', link),
+      ],
+      concealed: 'It was Bob!',
+      kept: [facetOver('It was Bob!\nsee docs', 'docs', link)],
+    },
+    {
+      name: 'a whole-line spoiler and a mid-line spoiler',
+      content: 'secret\nThe killer is Bob',
+      facets: [
+        facetOver('secret\nThe killer is Bob', 'secret', spoiler),
+        facetOver('secret\nThe killer is Bob', 'Bob', spoiler),
+      ],
+      concealed: 'secretThe killer is Bob',
+    },
+    {
+      name: 'a quoted spoiler above a link and bold',
+      content: 'quote Bob\nsee docs loud',
+      facets: [
+        facetOver('quote Bob\nsee docs loud', 'quote Bob', blockquote),
+        facetOver('quote Bob\nsee docs loud', 'Bob', spoiler),
+        facetOver('quote Bob\nsee docs loud', 'docs', link),
+        facetOver('quote Bob\nsee docs loud', 'loud', bold),
+      ],
+      concealed: 'quote Bob',
+      kept: [
+        facetOver('quote Bob\nsee docs loud', 'docs', link),
+        facetOver('quote Bob\nsee docs loud', 'loud', bold),
+      ],
+    },
+    {
+      name: 'a quoted spoiler above a handle in code',
+      content: 'quote Bob\n@alice.test',
+      facets: [
+        facetOver('quote Bob\n@alice.test', 'quote Bob', blockquote),
+        facetOver('quote Bob\n@alice.test', 'Bob', spoiler),
+        facetOver('quote Bob\n@alice.test', '@alice.test', code),
+      ],
+      concealed: 'quote Bob',
+      kept: [facetOver('quote Bob\n@alice.test', '@alice.test', code)],
+    },
+  ])(
+    'keeps the text of $name concealed',
+    ({ content, facets, concealed, kept = [] }) => {
+      const reparsed = parseMarkup(
+        editorSourceFor({ content, facets }, 0).source,
+      )
+
+      expect(reparsed.content).toBe(content)
+      expect(concealedText(reparsed)).toBe(concealed)
+      expect(reparsed.facets).toEqual(expect.arrayContaining(kept))
+    },
+  )
+
+  // Saving trims the text, which moves the spoiler and can turn a literal first
+  // line into markup. The whole comment is hidden instead. Only records from
+  // other clients have outer whitespace.
+  it.each([
+    {
+      name: 'a literal spoiler fence',
+      content: ' ::: spoiler\n:::\nsecret',
+      facets: [
+        { index: { byteStart: 13, byteEnd: 16 }, features: [codeBlock] },
+      ],
+      saved: '::: spoiler\n:::\nsecret',
+    },
+    {
+      name: 'a literal code fence',
+      content: ' ```\nsecret',
+      facets: [
+        { index: { byteStart: 0, byteEnd: 4 }, features: [mentionFeature] },
+      ],
+      saved: '```\nsecret',
+    },
+    {
+      name: 'a literal heading marker',
+      content: '  # title\nsecret',
+      facets: [],
+      saved: '# title\nsecret',
+    },
+    {
+      name: 'ordinary text',
+      content: ' see secret\nafter ',
+      facets: [],
+      saved: 'see secret\nafter',
+    },
+  ])(
+    'keeps the text and hides all of it when $name follows leading whitespace',
+    async ({ content, facets: others, saved }) => {
+      const stored = record({
+        content,
+        facets: [...others, facetOver(content, 'secret', spoiler)],
+      })
+
+      const input = await buildCommentUpdate({
+        source: editorSourceFor(stored, 0).source,
+        uri: COMMENT_URI,
+        record: stored,
+        resolver: fakeResolver(),
+      })
+
+      // Soft, so a failure reports both the text and what is hidden.
+      expect.soft(input.content).toBe(saved)
+      const facets = input.facets as ReturnType<typeof parseMarkup>['facets']
+      expect.soft(concealedText({ ...input, facets })).toBe(saved)
+    },
+  )
+
+  // No markup compiles back to these characters, so the stored text cannot be
+  // kept exactly. The editor then opens with the whole comment hidden.
+  it.each([
+    {
+      name: 'a carriage return',
+      content: 'secret\r\nafter',
+      reparsedContent: 'secret\nafter',
+    },
+    {
+      name: 'a literal spoiler fence between CRLF line ends',
+      content: 'a\r\n:::\r\nsecret',
+      reparsedContent: 'a\n:::\nsecret',
+    },
+    {
+      name: 'a literal spoiler fence between lone carriage returns',
+      content: 'a\r:::\rsecret',
+      reparsedContent: 'a\n:::\nsecret',
+    },
+    {
+      name: 'an unpaired surrogate',
+      content: 'a \uD800 secret',
+      reparsedContent: expect.stringContaining('secret'),
+    },
+    {
+      name: 'a leading byte order mark',
+      content: '\uFEFFsecret\nafter',
+      reparsedContent: expect.stringMatching(/secret\nafter$/),
+    },
+  ])(
+    'hides the entire comment when it holds $name',
+    ({ content, reparsedContent }) => {
+      const facets = [facetOver(content, 'secret', spoiler)]
+
+      const reparsed = parseMarkup(
+        editorSourceFor({ content, facets }, 0).source,
+      )
+
+      expect(reparsed.content).toEqual(reparsedContent)
+      expect(reparsed.facets).toEqual([
+        {
+          index: { byteStart: 0, byteEnd: byteLength(reparsed.content) },
+          features: [spoiler],
+        },
+      ])
+    },
+  )
+
+  it.each([
+    {
+      name: 'adjacent emphasis without a spoiler',
+      content: 'xy',
+      facets: [facetOver('xy', 'x', italic), facetOver('xy', 'y', bold)],
+      source: 'xy',
+    },
+    {
+      name: 'a spoiler that ends in a blank line',
+      content: 'secret\n\nafter',
+      facets: [facetOver('secret\n\nafter', 'secret\n', spoiler)],
+      source: '::: spoiler\nsecret\n\n:::\nafter',
+    },
+    {
+      name: 'a spoiler that starts on a line break',
+      content: 'a\nb',
+      facets: [
+        facetOver('a\nb', 'a', blockquote),
+        facetOver('a\nb', '\nb', spoiler),
+      ],
+      source: '> a\n::: spoiler\nb\n:::',
+    },
+  ])('leaves the source of $name unchanged', ({ content, facets, source }) => {
+    expect(editorSourceFor({ content, facets }, 0).source).toBe(source)
   })
 })
 

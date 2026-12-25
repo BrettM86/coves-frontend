@@ -211,7 +211,7 @@ interface Annotations {
   blocks: BlockRange[]
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
@@ -465,6 +465,32 @@ function mergeSpoilers(spoilers: SpoilerRange[]): SpoilerRange[] {
     }
   }
   return merged
+}
+
+/** The spoilers the reader accepts, merged, as byte ranges in `content`. */
+export function spoilerRanges(
+  content: string,
+  facets: unknown[],
+): SpoilerRange[] {
+  const bytes = new TextEncoder().encode(content)
+  return mergeSpoilers(
+    parseAnnotations(bytes, new TextDecoder(), facets).spoilers,
+  )
+}
+
+/** The same spoilers widened to every line they touch, and merged again where
+ * two of them touch one line. */
+export function wholeLineSpoilers(
+  content: string,
+  facets: unknown[],
+): SpoilerRange[] {
+  const bytes = new TextEncoder().encode(content)
+  return mergeSpoilers(
+    spoilerRanges(content, facets).flatMap((spoiler) => {
+      const lines = extendToLineBounds(bytes, spoiler)
+      return lines ? [{ ...spoiler, ...lines }] : []
+    }),
+  )
 }
 
 /** Input must already be sorted by start. Keeps the first of any

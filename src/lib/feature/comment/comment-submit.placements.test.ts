@@ -283,6 +283,82 @@ describe('editing a comment with placements — round trip', () => {
     expect(input.embed).toEqual(ONE_IMAGE)
   })
 
+  it.each([
+    { name: 'a mid-line spoiler', extra: [] },
+    {
+      name: 'a mid-line spoiler and half under bold',
+      extra: [facet(5, 11, bold)],
+    },
+  ])('keeps the place of an image under $name', async ({ extra }) => {
+    // The spoiler covers "the end" and the placement covers "the". The markup
+    // has no mid-line spoiler, so the whole line is hidden instead.
+    const stored = record({
+      content: 'see the end',
+      facets: [
+        facet(4, 11, { $type: `${NS}#spoiler` }),
+        facet(4, 7, image(0)),
+        ...extra,
+      ],
+      embed: ONE_IMAGE,
+    })
+
+    const { source, droppedPlacements } = editorSourceFor(stored, 1)
+    const input = await buildCommentUpdate({
+      source,
+      uri: COMMENT_URI,
+      record: stored,
+      resolver: fakeResolver(),
+    })
+
+    expect(source).toBe('::: spoiler\nsee ![the](image:1) end\n:::')
+    expect(droppedPlacements).toBe(0)
+    expect(input.content).toBe('see the end')
+    expect(inFixedOrder(input.facets)).toEqual([
+      facet(0, 11, { $type: `${NS}#spoiler` }),
+      facet(4, 7, image(0)),
+    ])
+  })
+
+  // Saving trims the text, which could leave the image outside its spoiler.
+  it.each([
+    {
+      name: 'a spoiler over only the trailing space of the placement',
+      content: 'x ',
+      facets: [facet(1, 2, { $type: `${NS}#spoiler` }), facet(0, 2, image(0))],
+      saved: 'x',
+    },
+    {
+      // Byte 1 is inside the three-byte space, so the reader refuses the first
+      // placement and shows the image at the hidden one.
+      name: 'a refused placement before the hidden one',
+      content: '\u3000x\nsecret',
+      facets: [
+        facet(1, 4, image(0)),
+        facet(5, 11, { $type: `${NS}#spoiler` }),
+        facet(5, 11, image(0)),
+      ],
+      saved: 'x\nsecret',
+    },
+  ])(
+    'reports a hidden image as dropped, never shows it, for $name',
+    async ({ content, facets, saved }) => {
+      const stored = record({ content, facets, embed: ONE_IMAGE })
+
+      const { source, droppedPlacements } = editorSourceFor(stored, 1)
+      const input = await buildCommentUpdate({
+        source,
+        uri: COMMENT_URI,
+        record: stored,
+        resolver: fakeResolver(),
+      })
+
+      // Soft, so a failure reports the count and the placement.
+      expect.soft(droppedPlacements).toBe(1)
+      expect.soft(input.content).toBe(saved)
+      expect.soft(imageFacets(input.facets)).toEqual([])
+    },
+  )
+
   it('keeps a literal token with no facet literal (guard)', async () => {
     const stored = record({ content: '![x](image:1)', embed: ONE_IMAGE })
 

@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 import type { ProfileViewDetailed } from '$lib/api/coves/types'
 import type { DID, Handle } from '$lib/types/atproto'
 import type { PageData } from './$types'
@@ -122,6 +130,13 @@ const ownedProfile = {
 let target: HTMLDivElement
 let mounted: ReturnType<(typeof import('svelte'))['mount']> | undefined
 let client: typeof import('svelte')
+let ProfilePage: typeof import('./+page.svelte').default
+
+// Compile the page and feed tree outside the first banner test's budget.
+beforeAll(async () => {
+  client = await import('svelte')
+  ProfilePage = (await import('./+page.svelte')).default
+}, 30_000)
 
 beforeEach(async () => {
   const BrowserURL = URL
@@ -141,7 +156,6 @@ beforeEach(async () => {
       disconnect() {}
     },
   )
-  client = await import('svelte')
   state.openModals.splice(0)
   state.invalidateAll.mockClear()
   state.updateProfile.mockClear()
@@ -293,8 +307,7 @@ async function mountCropper(
 }
 
 describe('edit profile from the profile header', () => {
-  it('places the owner edit control inside the profile banner', async () => {
-    const ProfilePage = (await import('./+page.svelte')).default
+  it('places the owner edit control inside the profile banner', () => {
     mounted = client.mount(ProfilePage, {
       target,
       props: {
@@ -324,8 +337,7 @@ describe('edit profile from the profile header', () => {
     ).toBeNull()
   })
 
-  it('shows the DID default avatar in the header of a profile with no avatar', async () => {
-    const ProfilePage = (await import('./+page.svelte')).default
+  it('shows the DID default avatar in the header of a profile with no avatar', () => {
     // Known test vector: ocean-wave on Seafoam (#D5E6E3).
     const profile = {
       ...ownedProfile,

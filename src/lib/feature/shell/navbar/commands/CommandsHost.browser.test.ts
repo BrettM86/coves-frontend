@@ -1,5 +1,13 @@
 // @vitest-environment jsdom
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 type PageState = { openModals?: string[]; marker?: string }
 const navigation = vi.hoisted(() => ({
@@ -99,9 +107,16 @@ vi.mock('svelte/transition', async (importOriginal) => ({
 let target: HTMLDivElement
 let mounted: ReturnType<(typeof import('svelte'))['mount']> | undefined
 let client: typeof import('svelte')
+let host: typeof import('./CommandsHost.svelte')
+
+beforeAll(async () => {
+  client = await import('svelte')
+  host = await import('./CommandsHost.svelte')
+  // The host lazy-loads the palette. Don't charge its cold compile to waitFor.
+  await import('./Commands.svelte')
+}, 30_000)
 
 beforeEach(async () => {
-  client = await import('svelte')
   const { SvelteMap } = await import('svelte/reactivity')
   const current = new SvelteMap<string, PageState>([
     ['state', { marker: 'profile-page' }],
@@ -125,20 +140,17 @@ beforeEach(async () => {
   })
   vi.spyOn(window.history, 'back').mockImplementation(() => navigation.back())
 
-  const { chords } = await import('./CommandsHost.svelte')
-  chords.commands = false
+  host.chords.commands = false
   target = document.createElement('div')
   document.body.appendChild(target)
-  const CommandsHost = (await import('./CommandsHost.svelte')).default
-  mounted = client.mount(CommandsHost, { target, intro: false })
+  mounted = client.mount(host.default, { target, intro: false })
   client.flushSync()
 })
 
 afterEach(async () => {
   if (mounted) await client.unmount(mounted, { outro: false })
   mounted = undefined
-  const { chords } = await import('./CommandsHost.svelte')
-  chords.commands = false
+  host.chords.commands = false
   target.remove()
   vi.restoreAllMocks()
 })
@@ -198,9 +210,8 @@ describe('command palette Escape lifecycle', () => {
     expect(navigation.read().openModals).toHaveLength(1)
 
     pressFocusedPaletteKey('Enter')
-    await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('Child command'),
-    )
+    await settle()
+    expect(document.body.textContent).toContain('Child command')
 
     pressFocusedPaletteKey('Escape')
     await settle()
@@ -223,9 +234,8 @@ describe('command palette Escape lifecycle', () => {
     const parent = button('Parent command')
     parent.focus()
     parent.click()
-    await vi.waitFor(() =>
-      expect(document.body.textContent).toContain('Child command'),
-    )
+    await settle()
+    expect(document.body.textContent).toContain('Child command')
 
     document.activeElement?.dispatchEvent(
       new KeyboardEvent('keydown', {

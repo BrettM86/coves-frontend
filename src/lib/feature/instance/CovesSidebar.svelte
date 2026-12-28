@@ -6,6 +6,7 @@
   import EndPlaceholder from '$lib/ui/layout/EndPlaceholder.svelte'
   import SidebarButton from '$lib/ui/sidebar/SidebarButton.svelte'
   import { Spinner } from '$lib/ui/kit'
+  import { autoHideScrollbar } from '$lib/ui/kit/util/auto-hide-scrollbar'
   import { onMount } from 'svelte'
   import { Building, CodeXml, Compass, Gavel, Icon } from '$lib/ui/kit/icon'
   import type { ClassValue } from 'svelte/elements'
@@ -49,6 +50,7 @@
 </script>
 
 <aside
+  {@attach autoHideScrollbar}
   bind:this={aside}
   class={['w-full text-muted flex flex-col gap-4 text-sm', clazz]}
 >

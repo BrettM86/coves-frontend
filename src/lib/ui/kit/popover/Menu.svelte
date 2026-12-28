@@ -8,6 +8,7 @@
     shift,
   } from '@floating-ui/dom'
   import { Popover } from '$lib/ui/kit'
+  import { autoHideScrollbar } from '$lib/ui/kit/util/auto-hide-scrollbar'
   import type { Snippet } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
 
@@ -46,6 +47,7 @@
 >
   {#snippet popover()}
     <div
+      {@attach autoHideScrollbar}
       class="w-full max-w-sm max-h-[min(32rem,80dvh)] overflow-auto list-none shadow-lg rounded-xl"
     >
       <div

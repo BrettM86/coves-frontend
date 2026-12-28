@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { autoHideScrollbar } from '$lib/ui/kit/util/auto-hide-scrollbar'
   import { motionDuration } from '$lib/ui/kit/util/motion'
   import { pushState, replaceState } from '$app/navigation'
   import { page } from '$app/state'
@@ -153,6 +154,7 @@
     >
       <div
         bind:this={el}
+        {@attach autoHideScrollbar}
         use:trapFocus={true}
         transition:scale|global={{
           start: 0.98,

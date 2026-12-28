@@ -32,6 +32,7 @@
 
 <script lang="ts">
   import { untrack } from 'svelte'
+  import { autoHideScrollbar } from '$lib/ui/kit/util/auto-hide-scrollbar'
   import { coves } from '$lib/api/client.svelte'
   import { loadThreadSidebar } from './thread-sidebar'
   import type {
@@ -141,7 +142,10 @@
     <Spinner width={24} />
   </div>
 {:then community}
-  <aside class={['min-w-full pt-0 text-muted flex flex-col gap-1', clazz]}>
+  <aside
+    {@attach autoHideScrollbar}
+    class={['min-w-full pt-0 text-muted flex flex-col gap-1', clazz]}
+  >
     {#if showHeader}
       <EntityHeader
         name={communityDisplayName(community)}

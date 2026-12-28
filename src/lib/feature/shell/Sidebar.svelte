@@ -23,6 +23,7 @@
     UserPlus,
   } from '$lib/ui/kit/icon'
   import type { ClassValue } from 'svelte/elements'
+  import { autoHideScrollbar } from '$lib/ui/kit/util/auto-hide-scrollbar'
   import EndPlaceholder from '$lib/ui/layout/EndPlaceholder.svelte'
   import SidebarButton from '$lib/ui/sidebar/SidebarButton.svelte'
   import SidebarCommunities from './SidebarCommunities.svelte'
@@ -40,6 +41,7 @@
 <nav
   aria-label={$t('aria.sidebar.title')}
   class={['flex flex-col overflow-auto gap-1', clazz]}
+  {@attach autoHideScrollbar}
   {style}
 >
   <SidebarButton href="/" label={$t('nav.home')} icon={House} exact />

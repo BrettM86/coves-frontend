@@ -7,6 +7,7 @@
   import { log } from '$lib/app/util/log'
   import Avatar from '$lib/ui/generic/Avatar.svelte'
   import { Button, Popover } from '$lib/ui/kit'
+  import { autoHideScrollbar } from '$lib/ui/kit/util/auto-hide-scrollbar'
   import { Check, ChevronDown, Icon, Search, Users } from '$lib/ui/kit/icon'
   import { untrack } from 'svelte'
   import type { Attachment } from 'svelte/attachments'
@@ -238,7 +239,10 @@
           />
         </label>
       </div>
-      <div class="max-h-80 overflow-y-auto pt-1 pb-1.5">
+      <div
+        {@attach autoHideScrollbar}
+        class="max-h-80 overflow-y-auto pt-1 pb-1.5"
+      >
         {#if !searching}
           <button
             type="button"

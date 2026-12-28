@@ -106,6 +106,28 @@
 }
 
 @layer components {
+  @media (forced-colors: none) {
+    [data-scrollbar] {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+
+    [data-scrollbar='active'] {
+      scrollbar-color: var(--color-muted) transparent;
+    }
+
+    /* Nested editors and code blocks inherit scrollbar-color by default. */
+    :where([data-scrollbar] > *) {
+      scrollbar-color: auto;
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      [data-scrollbar='idle'] {
+        transition: scrollbar-color 200ms ease-out;
+      }
+    }
+  }
+
   .wordmark {
     @apply font-brand font-bold tracking-[-0.02em] text-primary-900 dark:text-zinc-100;
   }

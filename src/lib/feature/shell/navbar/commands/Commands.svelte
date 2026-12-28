@@ -10,6 +10,7 @@
   import { CommonList } from '$lib/ui/layout'
   import EndPlaceholder from '$lib/ui/layout/EndPlaceholder.svelte'
   import { TextInput } from '$lib/ui/kit'
+  import { autoHideScrollbar } from '$lib/ui/kit/util/auto-hide-scrollbar'
   import { onMount, tick } from 'svelte'
   import { Icon, House } from '$lib/ui/kit/icon'
   import {
@@ -234,7 +235,10 @@
     placeholder={$t('nav.commands.prompt')}
     bind:element={input}
   />
-  <div class="h-128 overflow-auto border-slate-200 dark:border-zinc-800 p-5">
+  <div
+    {@attach autoHideScrollbar}
+    class="h-128 overflow-auto border-slate-200 dark:border-zinc-800 p-5"
+  >
     {#if breadcrumbs.length > 0}
       <div class="flex items-center gap-2 my-1">
         <button

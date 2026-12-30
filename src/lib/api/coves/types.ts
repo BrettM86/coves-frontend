@@ -564,8 +564,21 @@ export interface ModerationActionView {
   role?: 'owner' | 'moderator' | (string & {})
 }
 
+export interface ServerTarget {
+  hostname: string
+}
+
+export interface ServerBanPreview extends ServerTarget {
+  scope: 'instance'
+  /** Distinct accounts. A single account can match both sources. */
+  knownAccountCount: number
+  pdsAccountCount: number
+  activityPubAccountCount: number
+  sharedBridge: boolean
+}
+
 export interface ModerationAdminActionView {
-  action: ModerationActionView
+  action: ModerationActionView & { server?: ServerTarget }
   actorDid?: DID
   privateSubject?: ModerationSubjectRef
   privateNote?: string
@@ -1921,7 +1934,12 @@ export interface ListAdminActionsParams extends Omit<
   ListActionsParams,
   'action'
 > {
-  action?: PublicModerationAction | 'label' | 'retract-label'
+  action?:
+    | PublicModerationAction
+    | 'label'
+    | 'retract-label'
+    | 'ban-server'
+    | 'unban-server'
   actionId?: string
 }
 

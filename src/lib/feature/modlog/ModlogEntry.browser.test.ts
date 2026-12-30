@@ -148,6 +148,28 @@ describe('moderation log entry', () => {
   }
 
   it.each([
+    { action: 'ban-server', verb: 'banned a server' },
+    { action: 'unban-server', verb: 'lifted a server ban' },
+  ])(
+    'shows a hostname without a server type only on an admin $action entry',
+    async ({ action: actionName, verb }) => {
+      const action = {
+        ...baseAction,
+        action: actionName,
+        server: { hostname: 'pds.example' },
+      }
+      await mountEntry(action, resolvedNames, { actorDid: actor.did })
+      expect(entryText()).toContain(`@alice.test ${verb}`)
+      expect(entryText()).toContain('pds.example')
+      expect(entryText()).not.toContain('atProto PDS')
+      expect(entryText()).not.toContain('ActivityPub origin')
+      expect(entryText()).not.toContain('undefined')
+      await mountEntry(action)
+      expect(entryText()).not.toContain('pds.example')
+    },
+  )
+
+  it.each([
     {
       caseName: 'post and actor with resolved names',
       action: { ...baseAction, actor, subject: post },

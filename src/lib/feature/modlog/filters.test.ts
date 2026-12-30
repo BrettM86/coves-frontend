@@ -230,6 +230,30 @@ describe('modlog pagination hrefs', () => {
 })
 
 describe('admin modlog filters', () => {
+  it.each(['ban-server', 'unban-server'])(
+    '%s is forwarded only to admin filters, even with a community',
+    (action) => {
+      const query = new URLSearchParams({
+        view: 'admin',
+        action,
+        community: 'did:plc:community',
+      })
+      expect(listAdminActionsParamsFromQuery(query)).toEqual({
+        limit: 50,
+        action,
+        community: 'did:plc:community',
+      })
+      expect(listActionsParamsFromQuery(query)).toEqual({
+        limit: 50,
+        community: 'did:plc:community',
+      })
+      expect(Object.fromEntries(normalizePublicFilters(query))).toEqual({
+        community: 'did:plc:community',
+      })
+      expect(query.get('action')).toBe(action)
+    },
+  )
+
   it.each([
     { query: 'view=admin&actionId=a9', expected: false },
     { query: 'view=admin&actor=x', expected: true },

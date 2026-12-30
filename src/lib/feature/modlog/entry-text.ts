@@ -28,6 +28,10 @@ export function modlogVerbTextKey(
   context: { role?: string; community: boolean } = { community: false },
 ): string {
   switch (action) {
+    case 'ban-server':
+      return 'routes.modlog.verb.banServer'
+    case 'unban-server':
+      return 'routes.modlog.verb.unbanServer'
     case 'grant-role':
       return context.community
         ? `routes.modlog.verb.grantRole.${roleSegment(context.role, ['moderator', 'owner'])}`

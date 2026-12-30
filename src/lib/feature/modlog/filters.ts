@@ -147,7 +147,13 @@ export function listAdminActionsParamsFromQuery(
 ): ListAdminActionsParams {
   const params: ListAdminActionsParams = listActionsParamsFromQuery(query)
   const action = query.get('action')
-  if (action === 'label' || action === 'retract-label') params.action = action
+  if (
+    action === 'label' ||
+    action === 'retract-label' ||
+    action === 'ban-server' ||
+    action === 'unban-server'
+  )
+    params.action = action
   return params
 }
 

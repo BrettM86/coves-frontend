@@ -91,6 +91,15 @@
     { value: '', labelKey: 'modlog.filters.allActions' },
     { value: 'remove', labelKey: 'modlog.filters.removals' },
     { value: 'restore', labelKey: 'modlog.filters.restores' },
+    ...(data.view === 'admin'
+      ? [
+          { value: 'ban-server', labelKey: 'routes.modlog.serverBans.title' },
+          {
+            value: 'unban-server',
+            labelKey: 'routes.modlog.serverBans.lifted',
+          },
+        ]
+      : []),
     // The public log filters by label actions only within a community.
     ...(data.view === 'admin' || community
       ? [
@@ -300,6 +309,9 @@
         </div>
         {#if data.adminViewAllowed}
           <div class="flex flex-wrap items-center gap-2">
+            <a href="/modlog/server-bans" class={linkButtonClass}>
+              {$t('routes.modlog.serverBans.title')}
+            </a>
             <a href="/modlog/appeals" class={linkButtonClass}>
               {$t('routes.modlog.appeals.link')}
             </a>

@@ -10,6 +10,33 @@ import type {
   ModerationSubjectState,
 } from '$lib/api/coves/types'
 
+export const removalReasons: { value: ModerationReason; label: string }[] = [
+  {
+    value: 'social.coves.moderation.defs#reasonSpam',
+    label: 'moderation.adminAction.reasons.spam',
+  },
+  {
+    value: 'social.coves.moderation.defs#reasonHarassment',
+    label: 'moderation.adminAction.reasons.harassment',
+  },
+  {
+    value: 'social.coves.moderation.defs#reasonDoxing',
+    label: 'moderation.adminAction.reasons.doxing',
+  },
+  {
+    value: 'social.coves.moderation.defs#reasonIllegalContent',
+    label: 'moderation.adminAction.reasons.illegalContent',
+  },
+  {
+    value: 'social.coves.moderation.defs#reasonRuleViolation',
+    label: 'moderation.adminAction.reasons.ruleViolation',
+  },
+  {
+    value: 'social.coves.moderation.defs#reasonModeratorDiscretion',
+    label: 'moderation.adminAction.reasons.moderatorDiscretion',
+  },
+]
+
 export interface AdminActionSubject {
   kind: 'post' | 'comment'
   uri: AtUri

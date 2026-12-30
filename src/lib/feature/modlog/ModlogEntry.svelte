@@ -3,7 +3,6 @@
   import { coves } from '$lib/api/client.svelte'
   import {
     type CommentView,
-    type ModerationActionView,
     type ModerationAdminActionView,
     type ModerationContentSnapshot,
   } from '$lib/api/coves/types'
@@ -52,7 +51,7 @@
     reversedSnapshot,
     restoreTarget,
   }: {
-    action: ModerationActionView
+    action: ModerationAdminActionView['action']
     names?: ModlogNames
     admin?: Omit<ModerationAdminActionView, 'action'>
     reversedSnapshot?: ModerationContentSnapshot
@@ -337,6 +336,8 @@
         </span>
       {/if}
     </span>
+  {:else if admin && action.server}
+    <span class="wrap-anywhere">{action.server.hostname}</span>
   {:else if !subject}
     <span class="text-sm italic text-slate-500 dark:text-zinc-400">
       {$t(modlogWithheldTextKey(action.reason))}

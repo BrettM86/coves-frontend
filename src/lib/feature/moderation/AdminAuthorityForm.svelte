@@ -12,6 +12,7 @@
     createRemovalSubmission,
     createRetractSubmission,
     createRestoreSubmission,
+    removalReasons as reasons,
     validatePrivateNote,
     type AdminActionOutcome,
     type AdminActionOutcomeCode,
@@ -38,32 +39,6 @@
     | 'RestoredStillUnavailable'
   >
 
-  const reasons: { value: ModerationReason; label: string }[] = [
-    {
-      value: 'social.coves.moderation.defs#reasonSpam',
-      label: 'moderation.adminAction.reasons.spam',
-    },
-    {
-      value: 'social.coves.moderation.defs#reasonHarassment',
-      label: 'moderation.adminAction.reasons.harassment',
-    },
-    {
-      value: 'social.coves.moderation.defs#reasonDoxing',
-      label: 'moderation.adminAction.reasons.doxing',
-    },
-    {
-      value: 'social.coves.moderation.defs#reasonIllegalContent',
-      label: 'moderation.adminAction.reasons.illegalContent',
-    },
-    {
-      value: 'social.coves.moderation.defs#reasonRuleViolation',
-      label: 'moderation.adminAction.reasons.ruleViolation',
-    },
-    {
-      value: 'social.coves.moderation.defs#reasonModeratorDiscretion',
-      label: 'moderation.adminAction.reasons.moderatorDiscretion',
-    },
-  ]
   // Only removal accepts the Doxing and Illegal content reasons.
   const classificationReasons = reasons.filter(
     (option) =>

@@ -434,10 +434,11 @@ describe('moderation log page', () => {
       pageData: { view: 'public' as const, adminViewAllowed: false },
       linked: false,
     },
-  ])('D7: $name sees an Appeals link: $linked', ({ url, pageData, linked }) => {
+  ])('D7: $name sees admin links: $linked', ({ url, pageData, linked }) => {
     setPageUrl(url)
     mountPage({ ...pageData, actions: [oneAction] })
 
+    expect(!!target.querySelector('a[href="/modlog/server-bans"]')).toBe(linked)
     const appealsLinks = [
       ...target.querySelectorAll('a[href="/modlog/appeals"]'),
     ]
@@ -507,6 +508,8 @@ describe('moderation log page', () => {
       'All actions',
       'Removals',
       'Restores',
+      'Server bans',
+      'Lifted server bans',
       'NSFW labels',
       'NSFW label removals',
     ])

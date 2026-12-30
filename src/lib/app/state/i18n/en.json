@@ -313,6 +313,8 @@
                 "private": "Hidden from the public log"
             },
             "verb": {
+                "banServer": "{{actor}} banned a server",
+                "unbanServer": "{{actor}} lifted a server ban",
                 "remove": {
                     "post": "{{actor}} removed a post",
                     "comment": "{{actor}} removed a comment",
@@ -387,6 +389,38 @@
                 "moderatorDiscretion": "Moderator discretion",
                 "subjectMoved": "Moved between communities",
                 "other": "Other reason"
+            },
+            "serverBans": {
+                "title": "Server bans",
+                "lifted": "Lifted server bans",
+                "description": "A ban applies to users whose PDS or verified ActivityPub origin matches the exact hostname. It does not ban communities or include subdomains.",
+                "target": "Hostname or account DID",
+                "preview": "Preview ban",
+                "impact": "Unique matching accounts: {{total}}",
+                "breakdown": "PDS: {{pds}} · ActivityPub origin: {{origin}}",
+                "overlap": "Some accounts match both and count once toward the total.",
+                "effect": "This hides existing posts and comments and blocks current and future matching accounts from participating across this Coves instance.",
+                "bridge": "This PDS hosts a shared bridge. Banning it affects users from every origin on the bridge. To target one origin, enter its hostname instead.",
+                "reason": "Ban reason",
+                "choose": "Choose a reason",
+                "ban": "Ban server",
+                "active": "Active bans",
+                "empty": "No active server bans.",
+                "already": "This server is already banned.",
+                "unban": "Lift ban",
+                "confirmUnban": "Confirm lift",
+                "restore": "Previously hidden content may reappear. Other restrictions still apply.",
+                "cancel": "Cancel",
+                "banned": "Server banned: {{host}}",
+                "unbanned": "Ban lifted: {{host}}",
+                "unchanged": "The server was already in the requested state. No changes were made.",
+                "invalid": "Enter an exact hostname without a URL, port or wildcard, or enter an account DID.",
+                "unverified": "No verified server was found for this account. Enter an exact hostname instead.",
+                "failed": "Could not confirm the change. Refresh the list before retrying.",
+                "refreshFailed": "The server confirmed the request, but the list did not refresh. Reload the page to see current bans.",
+                "unavailable": "Server ban information is unavailable. Try again shortly.",
+                "login": "Sign in again to manage server bans.",
+                "forbidden": "Only instance admins can manage server bans."
             },
             "appeals": {
                 "link": "Appeals",

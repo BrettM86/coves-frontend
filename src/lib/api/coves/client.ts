@@ -14,6 +14,9 @@ import type {
   GetSubjectStateParams,
   LabelContentInput,
   ModerationMutationResult,
+  ModerationReason,
+  ServerTarget,
+  ServerBanPreview,
   RemoveContentInput,
   CommunityBanAccountInput,
   CommunityUnbanAccountInput,
@@ -206,6 +209,10 @@ export const NSID = {
   denyAppeal: 'social.coves.moderation.denyAppeal',
   listActions: 'social.coves.moderation.listActions',
   listAdminActions: 'social.coves.moderation.listAdminActions',
+  listServerBans: 'social.coves.moderation.listServerBans',
+  previewServerBan: 'social.coves.moderation.previewServerBan',
+  banServer: 'social.coves.moderation.banServer',
+  unbanServer: 'social.coves.moderation.unbanServer',
   getNotificationPreferences: 'social.coves.notification.getPreferences',
   putNotificationPreferences: 'social.coves.notification.putPreferences',
   getUnreadNotificationCount: 'social.coves.notification.getUnreadCount',
@@ -652,6 +659,29 @@ export class CovesClient {
     params: ListAdminActionsParams,
   ): Promise<ListAdminActionsOutput> {
     return this.xrpc.query(NSID.listAdminActions, params)
+  }
+
+  listServerBans(): Promise<{ bans: ServerTarget[] }> {
+    return this.xrpc.query(NSID.listServerBans)
+  }
+
+  previewServerBan(
+    params:
+      { hostname: string; actor?: never } | { actor: string; hostname?: never },
+  ): Promise<ServerBanPreview> {
+    return this.xrpc.query(NSID.previewServerBan, params)
+  }
+
+  banServer(
+    input: ServerTarget & { reason: ModerationReason },
+  ): Promise<{ outcome: 'applied' | 'unchanged' }> {
+    return this.xrpc.procedure(NSID.banServer, input)
+  }
+
+  unbanServer(
+    input: ServerTarget,
+  ): Promise<{ outcome: 'applied' | 'unchanged' }> {
+    return this.xrpc.procedure(NSID.unbanServer, input)
   }
 
   // Notifications

@@ -270,7 +270,6 @@
             ...current,
             moderation: outcome.state.moderation,
             viewer: {
-              saved: current.viewer?.saved ?? false,
               ...current.viewer,
               moderation: [],
             },
@@ -334,7 +333,6 @@
             ...current,
             moderation: outcome.state.moderation,
             viewer: {
-              saved: current.viewer?.saved ?? false,
               ...current.viewer,
               moderation: [],
             },
@@ -387,7 +385,6 @@
           onPostRefreshed?.(target.uri, {
             ...target,
             viewer: {
-              saved: target.viewer?.saved ?? false,
               ...target.viewer,
               moderation: [],
               communityModeration: [],
@@ -458,7 +455,6 @@
         onPostRefreshed?.(target.uri, {
           ...current,
           viewer: {
-            saved: current.viewer?.saved ?? false,
             ...current.viewer,
             moderation: [],
             communityModeration: [],

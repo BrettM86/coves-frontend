@@ -68,6 +68,7 @@
     post?: PostLinkRef
     postAuthorDid?: DID
     actions?: boolean
+    card?: boolean
     meta?: boolean
     open?: boolean
     replying?: boolean
@@ -83,6 +84,7 @@
     post,
     postAuthorDid,
     actions = true,
+    card = false,
     meta = true,
     replying = $bindable(false),
     open = $bindable(true),
@@ -373,6 +375,7 @@
           <CommentActions
             bind:comment={node.comment}
             {post}
+            {card}
             bind:replying
             onedit={() => {
               const opened = editorSourceFor(

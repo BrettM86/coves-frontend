@@ -1,5 +1,9 @@
 <script lang="ts">
-  import type { CommentView, ModerationView } from '$lib/api/coves/types'
+  import type {
+    CommentView,
+    ModerationView,
+    PostView,
+  } from '$lib/api/coves/types'
   import { coves } from '$lib/api/client.svelte'
   import { profile } from '$lib/app/state/auth.svelte'
   import { isExpiredSessionError } from '$lib/app/util/session-expired-error'
@@ -24,6 +28,8 @@
     RestoreSettledOutcome,
   } from '$lib/feature/moderation/moderation.svelte'
   import { requireSignIn } from '$lib/feature/auth/sign-in-prompt.svelte'
+  import SaveButton from '$lib/feature/saves/SaveButton.svelte'
+  import { renderedSaveSession } from '$lib/feature/saves/saves.svelte'
   import { feeds } from '$lib/feature/feeds/feed.svelte'
   import { userLabel } from '$lib/feature/user/helpers'
   import { commentLink, type PostLinkRef } from '$lib/feature/post'
@@ -40,6 +46,7 @@
   import {
     CornerUpLeft,
     Ellipsis,
+    Icon,
     Flag,
     Share,
     Pencil,
@@ -70,7 +77,9 @@
      * of the permalink. When absent there is no addressable comment URL, so
      * the share action is hidden.
      */
-    post?: PostLinkRef
+    post?: PostLinkRef | PostView
+    card?: boolean
+    summary?: import('svelte').Snippet
     replying?: boolean
     disabled?: boolean
     onedit?: (comment: CommentView) => void
@@ -79,6 +88,8 @@
   let {
     comment = $bindable(),
     post,
+    card = false,
+    summary,
     replying = $bindable(false),
     disabled = false,
     onedit,
@@ -87,6 +98,29 @@
   let shareUrl = $derived(
     post ? commentLink(post, comment.uri, comment.author) : undefined,
   )
+  // A threaded menu may first open after the account changed.
+  const viewerSession = renderedSaveSession() ?? null
+  const root = $derived(post && 'cid' in post ? post : undefined)
+
+  async function share() {
+    if (!shareUrl) return
+    try {
+      const url = new URL(shareUrl, location.origin).toString()
+      if (navigator.share) {
+        await navigator.share({ url })
+      } else {
+        await navigator.clipboard.writeText(url)
+        toast({ content: $t('toast.copied'), type: 'success' })
+      }
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') return
+      toast({
+        content: err instanceof Error ? err.message : String(err),
+        type: 'error',
+      })
+    }
+  }
+
   let canRemove = $derived(
     comment.viewer?.moderation?.includes('remove') ?? false,
   )
@@ -636,13 +670,13 @@
 <div
   class={[
     'flex flex-wrap items-center gap-1 w-full text-muted',
-    settings.posts.reverseActions
-      ? 'flex-row-reverse max-sm:flex-row'
-      : 'flex-row max-sm:flex-row-reverse',
+    settings.posts.reverseActions && 'flex-row-reverse',
   ]}
 >
   <!-- A deleted or removed comment takes no votes and no replies. -->
-  {#if !comment.isDeleted}
+  {#if summary}
+    {@render summary()}
+  {:else if !comment.isDeleted}
     <VoteButton
       uri={comment.uri}
       cid={comment.cid}
@@ -667,44 +701,72 @@
       {$t('comment.reply')}
     </Button>
   {/if}
-  <div class="flex-1"></div>
-  <Menu placement="bottom">
+  <div
+    class={[
+      'flex shrink-0 items-center',
+      settings.posts.reverseActions ? 'me-auto' : 'ms-auto',
+    ]}
+  >
+    {@render moreMenu()}
+    {#if !comment.isDeleted}
+      {#if shareUrl}
+        <Button
+          title={$t('post.actions.more.share')}
+          onclick={share}
+          color="tertiary"
+          rounding="lg"
+          size="custom"
+          class="size-9 text-muted"
+        >
+          <Icon src={Share} size="18" />
+        </Button>
+      {/if}
+      <SaveButton
+        subject={comment.uri}
+        viewer={comment.viewer}
+        {comment}
+        post={root}
+        {viewerSession}
+      />
+    {/if}
+  </div>
+</div>
+
+{#snippet moreMenu()}
+  <Menu placement="bottom-end">
     {#snippet target(attachment)}
       <Button
         {@attach attachment}
         title={$t('comment.actions.label')}
         color="tertiary"
         rounding="lg"
-        size="square-md"
-        class="text-muted"
-        icon={Ellipsis}
-      ></Button>
-    {/snippet}
-    {#if shareUrl}
-      <MenuButton
-        onclick={async () => {
-          try {
-            const url = new URL(shareUrl, location.origin).toString()
-            if (navigator.share) {
-              await navigator.share({ url })
-            } else {
-              await navigator.clipboard.writeText(url)
-              toast({ content: $t('toast.copied'), type: 'success' })
-            }
-          } catch (err) {
-            if (err instanceof Error && err.name === 'AbortError') return
-            toast({
-              content: err instanceof Error ? err.message : String(err),
-              type: 'error',
-            })
-          }
-        }}
-        icon={Share}
+        size="custom"
+        class="size-9 text-muted"
       >
+        <Icon src={Ellipsis} size="18" />
+      </Button>
+    {/snippet}
+    {#if !card && shareUrl}
+      <MenuButton onclick={share} icon={Share}>
         {$t('post.actions.more.share')}
       </MenuButton>
     {/if}
-    {#if profile.current?.jwt}
+    {#if !card && !comment.isDeleted}
+      <SaveButton
+        menu
+        subject={comment.uri}
+        viewer={comment.viewer}
+        {comment}
+        post={root}
+        {viewerSession}
+      />
+    {/if}
+    {#if summary && shareUrl}
+      <MenuButton href={shareUrl} icon={CornerUpLeft}>
+        {$t('comment.permalink.context')}
+      </MenuButton>
+    {/if}
+    {#if !summary && profile.current?.jwt}
       <!-- `author` is absent on deleted-comment tombstones, so `?.` keeps
            the identity check from throwing (and correctly hides edit/delete
            for tombstones — there is no author to match). -->
@@ -737,7 +799,7 @@
     >
       {$t('moderation.report')}
     </MenuButton>
-    {#if profile.current?.jwt}
+    {#if !summary && profile.current?.jwt}
       {#if showModerationSection}
         <MenuDivider>{$t('moderation.menuSection.moderation')}</MenuDivider>
         {#if chooseLabel}
@@ -854,4 +916,4 @@
       {/if}
     {/if}
   </Menu>
-</div>
+{/snippet}

@@ -37,7 +37,9 @@ const SUBTREE_DEPTH = MAX_INLINE_DEPTH + 1
 
 export async function load({ params, url, fetch, route, parent, untrack }) {
   const communityHandle = params.handle
-  const client = coves({ func: fetch })
+  // Read the session on navigation without reloading drafts on revalidation.
+  const { session, sessionGeneration } = await untrack(parent)
+  const client = coves({ func: fetch, initialSession: session })
   const commentSort =
     url.searchParams.get('sort') ?? settings?.defaultSort?.comments ?? 'hot'
   const { sort } = mapSort(commentSort)
@@ -78,9 +80,7 @@ export async function load({ params, url, fetch, route, parent, untrack }) {
     limit: 50,
   })
 
-  // Read the session on navigation without reloading drafts on revalidation.
   // A cookie can carry votes even when /api/me failed.
-  const { session, sessionGeneration } = await untrack(parent)
   const guest = !session?.authenticated && !sessionGeneration
   const feedData = feed(route.id, async (p) => {
     const expectedUri = p.postUri as AtUri

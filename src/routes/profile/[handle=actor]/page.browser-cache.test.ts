@@ -38,6 +38,9 @@ function makeArgs(handle: string, query: string): Parameters<typeof load>[0] {
     url: new URL(`https://coves.test/profile/${handle}${query}`),
     fetch: vi.fn(),
     route: { id: '/profile/[handle=actor]' },
+    parent: async () => ({
+      session: { authenticated: true, account: profileFixture },
+    }),
   } as unknown as Parameters<typeof load>[0]
 }
 

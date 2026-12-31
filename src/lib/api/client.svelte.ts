@@ -1,9 +1,30 @@
 import { browser } from '$app/environment'
-import { profile } from '$lib/app/state/auth.svelte'
+import { page } from '$app/state'
+import { profile, type ServerSession } from '$lib/app/state/auth.svelte'
 import { DEFAULT_INSTANCE_URL } from '$lib/app/state/instance.svelte'
 import { instanceToURL } from '$lib/app/util/url'
+import { currentRequestEvent } from '$lib/app/util/request-event'
+import { renderingServerMarkup } from '$lib/app/util/ssr'
 import { CovesClient } from './coves'
+import { isBookmarkPath, isContentPath } from './coves/client'
+import { saveSessionKey } from './coves/save-read'
 import { proxyPath, requestToken, toProxyUrl } from './transport'
+
+// Universal loads run before Kit publishes page.data. Only use their parent
+// session during hydration: a cached feed can reuse its client after logout.
+function contentSession(initialSession?: ServerSession | null) {
+  if (!browser) return
+  if (initialSession !== undefined && renderingServerMarkup())
+    return initialSession?.authenticated ? initialSession : undefined
+  if (profile.sessionGeneration && profile.isAuthenticated)
+    return {
+      account: profile.current,
+      sessionGeneration: profile.sessionGeneration,
+    }
+  const session =
+    typeof window !== 'undefined' ? page?.data?.session : undefined
+  if (session?.authenticated && session.sessionGeneration) return session
+}
 
 /**
  * Custom fetch for the Coves XRPC client.
@@ -22,11 +43,35 @@ async function covesCustomFetch(
   input: RequestInfo | URL,
   init?: RequestInit | undefined,
   auth?: string,
+  initialSession?: ServerSession | null,
 ): Promise<Response> {
   const f = func ?? fetch
 
   const headers = new Headers(init?.headers)
   headers.set('User-Agent', `Coves/${__VERSION__}`)
+
+  const path = typeof input === 'string' ? new URL(input).pathname.slice(1) : ''
+  if (isBookmarkPath(path)) {
+    init = { ...init, signal: AbortSignal.timeout(30_000), redirect: 'error' }
+    // Only the same-origin proxy consumes this marker, never the AppView.
+    const generation = browser
+      ? profile.sessionGeneration
+      : func && auth === undefined
+        ? currentRequestEvent()?.locals.sessionGeneration
+        : undefined
+    if (generation) headers.set('X-Coves-Session-Generation', generation)
+  } else if (isContentPath(path)) {
+    // Kit includes headers in its replay key. Match the browser's validated
+    // generation on SSR proxy fetches without sending it upstream.
+    const locals =
+      !browser && func && auth === undefined
+        ? currentRequestEvent()?.locals
+        : undefined
+    const generation = locals?.auth?.authenticated
+      ? locals.sessionGeneration
+      : contentSession(initialSession)?.sessionGeneration
+    if (generation) headers.set('X-Coves-Session-Generation', generation)
+  }
 
   if (browser) {
     const proxyInput = toProxyUrl(input)
@@ -82,10 +127,12 @@ export function coves({
   instanceURL,
   func,
   auth,
+  initialSession,
 }: {
   instanceURL?: string
   func?: typeof fetch
   auth?: string
+  initialSession?: ServerSession | null
 } = {}): CovesClient {
   if (!instanceURL)
     instanceURL = profile.current.instance || DEFAULT_INSTANCE_URL
@@ -94,6 +141,13 @@ export function coves({
 
   return new CovesClient({
     baseUrl,
-    fetchFn: (input, init) => covesCustomFetch(func, input, init, auth),
+    saveSession: () => {
+      const session = contentSession(initialSession)
+      return (
+        session && saveSessionKey(session.account, session.sessionGeneration)
+      )
+    },
+    fetchFn: (input, init) =>
+      covesCustomFetch(func, input, init, auth, initialSession),
   })
 }

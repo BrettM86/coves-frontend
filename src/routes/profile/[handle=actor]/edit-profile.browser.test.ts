@@ -597,6 +597,9 @@ describe('edit profile from the profile header', () => {
         url: new URL(`https://coves.test/profile/${ownedProfile.handle}`),
         fetch: vi.fn<typeof fetch>(),
         route: { id: '/profile/[handle=actor]' },
+        parent: async () => ({
+          session: { authenticated: true, account: ownedProfile },
+        }),
       }) as unknown as Parameters<typeof load>[0]
 
     const initial = await load(routeEvent())

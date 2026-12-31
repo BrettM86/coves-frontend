@@ -78,9 +78,6 @@ import { XrpcError } from '$lib/api/coves/xrpc'
 import { feeds } from '$lib/feature/feeds/feed.svelte'
 import { load } from './+page'
 
-// The loader only destructures { params, fetch, url, route }; supplying those
-// four is sufficient at runtime. Cast to the full LoadEvent for the type, the
-// same way the repo's other load tests do.
 function makeArgs(
   handle: string,
   query = '',
@@ -91,6 +88,7 @@ function makeArgs(
     url: new URL(`https://coves.test/c/${handle}${query}`),
     fetch: fetchFn,
     route: { id: '/c/[handle=handle]' },
+    parent: async () => ({ session: null }),
   } as unknown as Parameters<typeof load>[0]
 }
 

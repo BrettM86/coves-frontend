@@ -7,6 +7,7 @@ import type {
   PostViewerState,
 } from '$lib/api/coves/types'
 import { XrpcError } from '$lib/api/coves/xrpc'
+import { EMPTY_POST_VIEWER } from './subjects'
 import {
   castUpvote,
   type CastUpvoteContext,
@@ -71,7 +72,7 @@ function harness(
           api: { createVote, deleteVote },
           subject: SUBJECT,
           emptyStats: EMPTY_STATS,
-          emptyViewer: EMPTY_VIEWER,
+          emptyViewer: EMPTY_POST_VIEWER,
           read: () => state,
           write: (s) => {
             writes.push(s)
@@ -121,9 +122,10 @@ describe('castUpvote', () => {
     })
   })
 
-  it('uses the empty bases when the subject carries no stats/viewer', async () => {
+  it('defaults counters without inventing a saved verdict when viewer is missing', async () => {
     const h = harness({ stats: undefined, viewer: undefined })
     await h.run()
+    expect(h.writes[0].viewer?.saved).toBeUndefined()
     expect(h.state.stats).toEqual({
       upvotes: 1,
       downvotes: 0,
@@ -131,7 +133,6 @@ describe('castUpvote', () => {
       commentCount: 0,
     })
     expect(h.state.viewer).toEqual({
-      saved: false,
       vote: 'up',
       voteUri: NEW_VOTE_URI,
     })

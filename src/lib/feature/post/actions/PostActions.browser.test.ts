@@ -85,7 +85,7 @@ afterEach(async () => {
 
 const post = (): PostView => ({
   rkey: 'one',
-  uri: 'at://did:plc:author/social.coves.community.post/one' as AtUri,
+  uri: 'at://did:plc:author/social.coves.community.postv2/one' as AtUri,
   cid: 'bafypost' as CID,
   author: { did: 'did:plc:author' as DID, handle: 'author.test' as Handle },
   community: {
@@ -146,8 +146,9 @@ describe('PostActions', () => {
         'post.actions.vote.upvote',
         'post.actions.vote.downvote',
         'post.actions.comments',
-        'post.actions.more.share',
         'post.actions.more.label',
+        'post.actions.more.share',
+        'Save',
       ],
     },
     {
@@ -162,8 +163,9 @@ describe('PostActions', () => {
         'post.actions.vote.upvote',
         'post.actions.vote.downvote',
         'post.actions.comments',
-        'post.actions.more.share',
         'post.actions.more.label',
+        'post.actions.more.share',
+        'Save',
       ],
     },
   ])(

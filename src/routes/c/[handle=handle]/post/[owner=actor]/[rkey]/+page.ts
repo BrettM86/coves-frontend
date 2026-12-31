@@ -57,7 +57,9 @@ function findInFeed(
 
 export async function load({ params, url, fetch, route, parent, untrack }) {
   const communityHandle = params.handle
-  const client = coves({ func: fetch })
+  // Session revalidation must not remount an open comment editor.
+  const { session, sessionGeneration } = await untrack(parent)
+  const client = coves({ func: fetch, initialSession: session })
   const commentSort =
     url.searchParams.get('sort') ?? settings?.defaultSort?.comments ?? 'hot'
   const { sort } = mapSort(commentSort)
@@ -127,9 +129,7 @@ export async function load({ params, url, fetch, route, parent, untrack }) {
     cursor: url.searchParams.get('cursor') ?? undefined,
   })
 
-  // Session revalidation must not remount an open comment editor. Even if
-  // /api/me failed, the proxy can still return votes for a cookie holder.
-  const { session, sessionGeneration } = await untrack(parent)
+  // Even if /api/me failed, the proxy can still return votes for a cookie holder.
   const guest = !session?.authenticated && !sessionGeneration
   const feedData = feed(route.id, async (p) => {
     // `p.postUri` is where the record is expected to live. An instant-display

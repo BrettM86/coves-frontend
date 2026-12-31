@@ -1,6 +1,8 @@
 import type { RequestEvent } from '@sveltejs/kit'
 import type { RequestHandler } from './$types'
+import { isBookmarkPath, isContentPath } from '$lib/api/coves/client'
 import { log } from '$lib/server/log'
+import { sessionGenerationOf } from '$lib/server/session'
 import { stampClientAddress } from '$lib/server/client-address'
 import { normalizeInstanceUrl } from '$lib/app/state/instance/resolve'
 import {
@@ -284,7 +286,7 @@ function isBodySizeLimitError(error: unknown): boolean {
  */
 type ProxyRequestEvent = Pick<
   RequestEvent<{ path: string }>,
-  'params' | 'request' | 'url' | 'getClientAddress'
+  'params' | 'request' | 'url' | 'getClientAddress' | 'isSubRequest'
 > & {
   cookies: Pick<RequestEvent['cookies'], 'get'>
   locals: Pick<App.Locals, 'requestId'>
@@ -297,6 +299,7 @@ type ProxyRequestEvent = Pick<
 async function handler({
   params,
   request,
+  isSubRequest,
   cookies,
   locals,
   url,
@@ -405,7 +408,26 @@ async function handler({
   // Inject Authorization header from the sealed session cookie.
   // The sealed token is opaque to the browser (encrypted by the Go backend),
   // so raw access/refresh tokens are never exposed to client-side code.
-  const covesSession = cookies.get('coves_session')
+  let covesSession = cookies.get('coves_session')
+  // Hooks skip session validation on this route. Compare the rendered page
+  // with the actual credential being relayed, not the proxy's locals.
+  // In-process SSR content reads already use the rendering request's cookie.
+  const privateBookmark = isBookmarkPath(path)
+  if (
+    (privateBookmark || (!isSubRequest && isContentPath(path))) &&
+    (!covesSession ||
+      request.headers.get('X-Coves-Session-Generation') !==
+        sessionGenerationOf(covesSession))
+  ) {
+    if (privateBookmark) {
+      return Response.json(
+        { error: 'SessionChanged' },
+        { status: 409, headers: { 'Cache-Control': 'private, no-store' } },
+      )
+    }
+    // Public content remains readable without another tab's viewer data.
+    covesSession = undefined
+  }
   if (covesSession) {
     try {
       headers.set('Authorization', `Bearer ${covesSession}`)

@@ -11,15 +11,7 @@
   import RelativeDate, {
     formatRelativeDate,
   } from '$lib/ui/util/RelativeDate.svelte'
-  import {
-    Icon,
-    type IconSource,
-    Bookmark,
-    Megaphone,
-    Pencil,
-    Send,
-  } from '$lib/ui/kit/icon'
-  import { SvelteMap } from 'svelte/reactivity'
+  import { Icon, Megaphone, Pencil, Send } from '$lib/ui/kit/icon'
   import CommunityLink from '../community/CommunityLink.svelte'
   import CommunitySoftwareLogo, {
     softwareLogo,
@@ -28,8 +20,6 @@
   import { postLink } from './helpers'
 
   import type { MetaTag } from './tags'
-
-  type BadgeType = 'saved' | 'featured'
 </script>
 
 <script lang="ts">
@@ -46,7 +36,7 @@
     view?: View
     /** Feed-card header: square community avatar, split mention, time on the right. */
     feed?: boolean
-    badges?: Record<BadgeType, boolean>
+    featured?: boolean
     tags?: readonly MetaTag[]
     style?: string
     titleClass?: string
@@ -68,10 +58,7 @@
     edited,
     view = 'cozy',
     feed = false,
-    badges = {
-      saved: false,
-      featured: false,
-    },
+    featured = false,
     tags = [],
     postUrl,
     style = '',
@@ -80,32 +67,6 @@
     extraBadges,
     navigation,
   }: Props = $props()
-
-  const badgeToData: Map<
-    BadgeType,
-    {
-      icon: IconSource
-      color: 'red-subtle' | 'yellow-subtle' | 'green-subtle'
-      label: string
-    }
-  > = new SvelteMap([
-    [
-      'saved',
-      {
-        icon: Bookmark,
-        color: 'yellow-subtle',
-        label: $t('post.badges.saved'),
-      },
-    ],
-    [
-      'featured',
-      {
-        icon: Megaphone,
-        color: 'green-subtle',
-        label: $t('post.badges.featured'),
-      },
-    ],
-  ])
 
   let attachedUrl = $derived(
     title && settings.posts.titleOpensUrl && postUrl
@@ -239,18 +200,18 @@
       </Badge>
     </div>
   {/each}
-  {#each Object.keys(badges)
-    // filter by ones that are true
-    .filter((i) => badges[i as BadgeType] == true)
-    // get from predetermined map
-    .map((i) => badgeToData.get(i as BadgeType))
-    // remove null
-    .filter((i) => i != undefined) as badge}
-    <Badge label={badge.label} color={badge.color} allowIconOnly>
+  {#if featured}
+    <Badge
+      label={$t('post.badges.featured')}
+      color="green-subtle"
+      allowIconOnly
+    >
       {#snippet icon()}
-        <Icon src={badge.icon} size="14" />{/snippet}{badge.label}
+        <Icon src={Megaphone} size="14" />
+      {/snippet}
+      {$t('post.badges.featured')}
     </Badge>
-  {/each}
+  {/if}
   {@render extraBadges?.()}
 {/snippet}
 

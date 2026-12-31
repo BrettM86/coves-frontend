@@ -291,9 +291,7 @@ describe('LikedFeed', () => {
     )
   })
 
-  // A deleted comment's share URL would name its author, by handle or by the
-  // DID in its URI, so its menu offers no Share; a live row's menu still does.
-  it('offers Share on a live liked comment but not on a deleted one', async () => {
+  it('puts Share and Save after the menu only on live liked comments', async () => {
     const { default: LikedFeed } = await import('./LikedFeed.svelte')
     const deleted = likedComment('commentGone')
     mounted = client.mount(LikedFeed, {
@@ -314,16 +312,31 @@ describe('LikedFeed', () => {
     })
     client.flushSync()
 
-    menuTrigger('comment-commentGone').click()
-    await vi.waitFor(() =>
-      expect(menuItemTexts()).toContain('moderation.report'),
-    )
-    expect(menuItemTexts()).not.toContain('post.actions.more.share')
-
-    menuTrigger('comment-commentLive').click()
-    await vi.waitFor(() =>
-      expect(menuItemTexts()).toContain('post.actions.more.share'),
-    )
+    for (const id of ['comment-commentGone', 'comment-commentLive']) {
+      const trigger = menuTrigger(id)
+      const buttons = [
+        ...target.querySelectorAll<HTMLButtonElement>(`#${id} button`),
+      ]
+      const titles = buttons.map((button) => button.title)
+      if (id === 'comment-commentLive') {
+        expect(titles.slice(-3)).toEqual([
+          'comment.actions.label',
+          'post.actions.more.share',
+          'Save',
+        ])
+      } else {
+        expect(titles).not.toContain('post.actions.more.share')
+        expect(titles).not.toContain('Save')
+      }
+      trigger.click()
+      await vi.waitFor(() =>
+        expect(menuItemTexts()).toContain('moderation.report'),
+      )
+      expect(menuItemTexts()).not.toContain('post.actions.more.share')
+      expect(menuItemTexts()).not.toContain('Save')
+      trigger.click()
+      await vi.waitFor(() => expect(menuItemTexts()).toHaveLength(0))
+    }
   })
 
   it('shows a reply created on a liked comment under that comment', async () => {

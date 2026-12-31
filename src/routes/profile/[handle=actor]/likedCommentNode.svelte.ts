@@ -1,4 +1,4 @@
-import type { CommentView, LikedComment } from '$lib/api/coves/types'
+import type { CommentView } from '$lib/api/coves/types'
 import {
   normalizeCommentView,
   type CommentNodeI,
@@ -26,14 +26,14 @@ function threadComment(comment: CommentView): NormalizedCommentView {
  * created on the row collect in `children`.
  */
 export class LikedCommentNode implements CommentNodeI {
-  readonly #item: () => LikedComment
+  readonly #item: () => { comment: CommentView }
   readonly #comment = $derived.by(() => threadComment(this.#item().comment))
   children = $state<CommentNodeI[]>([])
   expanded = $state(true)
   loading = $state(false)
   readonly depth = 1
 
-  constructor(item: () => LikedComment) {
+  constructor(item: () => { comment: CommentView }) {
     this.#item = item
   }
 

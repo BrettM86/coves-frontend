@@ -58,6 +58,7 @@ function communityArgs(query = ''): Parameters<typeof loadCommunity>[0] {
     url: new URL(`https://coves.test/c/gardening.test${query}`),
     fetch: globalThis.fetch,
     route: { id: '/c/[handle=handle]' },
+    parent: async () => ({ session: null }),
   } as unknown as Parameters<typeof loadCommunity>[0]
 }
 

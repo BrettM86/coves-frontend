@@ -1,4 +1,5 @@
 import { browser } from '$app/environment'
+import type { ServerSession } from '$lib/app/state/auth.svelte'
 
 let hydrated = false
 
@@ -17,6 +18,14 @@ export function markHydrated(): void {
  */
 export function renderingServerMarkup(): boolean {
   return !hydrated
+}
+
+// The layout's validated identity is available before page.data on reload.
+// Later navigations already have a live profile and need no parent dependency.
+export async function initialLoadSession(
+  parent: () => Promise<{ session: ServerSession | null }>,
+) {
+  if (browser && renderingServerMarkup()) return (await parent()).session
 }
 
 /**

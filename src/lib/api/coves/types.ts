@@ -213,7 +213,8 @@ export interface PostStats extends VoteCounts {
 // vote: 'up' with no voteUri yet, which the sketch declares impossible.
 // A faithful version needs a third "pending" arm.
 export interface PostViewerState {
-  saved: boolean
+  saved?: boolean
+  saveVersion?: string
   vote?: 'up' | 'down'
   voteUri?: AtUri
   savedUri?: AtUri
@@ -828,6 +829,8 @@ export interface CommentStats extends VoteCounts {
 // vote: 'up' with no voteUri yet, which the sketch declares impossible.
 // A faithful version needs a third "pending" arm.
 export interface CommentViewerState {
+  saved?: boolean
+  saveVersion?: string
   vote?: 'up' | 'down'
   voteUri?: AtUri
   moderation?: ModerationActionToken[]
@@ -1181,6 +1184,31 @@ export type GetActorLikesFilter = 'posts' | 'comments'
 
 /** The Likes tab's filter: one kind, or `all` for the unfiltered list. */
 export type LikesFilter = 'all' | GetActorLikesFilter
+
+export interface Bookmark {
+  subject: AtUri
+  saveVersion: string
+}
+
+export interface SavedItem extends Bookmark {
+  savedAt: string
+  view:
+    | { $type: 'social.coves.actor.getSaved#savedPost'; post: PostView }
+    | {
+        $type: 'social.coves.actor.getSaved#savedComment'
+        comment: CommentView
+        root: PostView
+      }
+    | { $type: 'social.coves.actor.getSaved#unavailableItem' }
+}
+
+export interface GetSavedResponse {
+  items: SavedItem[]
+  syncState: 'syncing' | 'ready' | 'delayed' | 'failed'
+  reason?: string
+  retryable?: boolean
+  cursor?: string
+}
 
 export interface LikedPost {
   $type: 'social.coves.actor.getLikes#likedPost'

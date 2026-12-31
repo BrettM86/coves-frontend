@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createMockCookies } from '$lib/test-utils/request-event'
 import { log } from '$lib/server/log'
+import { sessionGenerationOf } from '$lib/server/session'
 import {
   authenticatedLocals,
   createProxyEvent,
@@ -88,6 +89,86 @@ describe('API Proxy', () => {
   }
 
   describe('authenticated requests', () => {
+    it('keeps replacement-account saves out of an old tab’s post response without blocking guests', async () => {
+      const path = 'xrpc/social.coves.community.post.get'
+      const uri = 'at://did:plc:mayalin/social.coves.community.postv2/naptime'
+      const viewer = { saved: true, saveVersion: 'replacement-version' }
+      mockFetch.mockImplementation(async (_, init) =>
+        Response.json({
+          posts: [
+            new Headers(init?.headers).has('Authorization')
+              ? { uri, viewer }
+              : { uri },
+          ],
+        }),
+      )
+      const read = (generation?: string, cookie = 'replacement') =>
+        GET(
+          createEvent({
+            path,
+            headers: generation
+              ? { 'X-Coves-Session-Generation': generation }
+              : {},
+            cookies: createMockCookies(cookie ? { coves_session: cookie } : {}),
+          }),
+        )
+      expect(await (await read(undefined, '')).json()).toEqual({
+        posts: [{ uri }],
+      })
+      expect(
+        await (await read(sessionGenerationOf('replacement'))).json(),
+      ).toEqual({ posts: [{ uri, viewer }] })
+      const stale = await read(sessionGenerationOf('previous'))
+      expect(await stale.text()).not.toMatch(
+        /"saved"|"saveVersion"|replacement-version/,
+      )
+      const guestWithCookie = await read()
+      expect(guestWithCookie.status).toBe(200)
+      expect(await guestWithCookie.json()).toEqual({ posts: [{ uri }] })
+    })
+
+    it.each([
+      'social.coves.actor.getSaved',
+      'social.coves.feed.bookmark.create',
+      'social.coves.feed.bookmark.delete',
+    ])('only forwards %s with a matching generation', async (nsid) => {
+      setEnv({ PUBLIC_INSTANCE_URL: 'https://selected.test' })
+      const read = nsid.endsWith('getSaved')
+      const generation = sessionGenerationOf('replacement')
+      const send = (expected?: string) =>
+        (read ? GET : POST)(
+          createEvent({
+            path: `xrpc/${nsid}`,
+            method: read ? 'GET' : 'POST',
+            headers: {
+              Origin: APP_ORIGIN,
+              ...(expected && { 'X-Coves-Session-Generation': expected }),
+            },
+            cookies: createMockCookies({ coves_session: 'replacement' }),
+            locals: {
+              ...authenticatedLocals('replacement', 'https://selected.test'),
+              sessionGeneration: generation,
+            },
+            body: read
+              ? undefined
+              : {
+                  subject: 'at://did:plc:a/social.coves.community.postv2/one',
+                  saveVersion: nsid.endsWith('delete') ? 'observed' : undefined,
+                },
+          }),
+        )
+      mockFetch.mockImplementation(async () => Response.json({}))
+      expect((await send()).ok).toBe(false)
+      const stale = await send(sessionGenerationOf('previous'))
+      expect(mockFetch).not.toHaveBeenCalled()
+      expect(stale.ok).toBe(false)
+      expect((await send(generation)).ok).toBe(true)
+      expect(getLastFetchCall()[0]).toBe(`https://selected.test/xrpc/${nsid}`)
+      expect(
+        getLastFetchCall()[1].headers.has('X-Coves-Session-Generation'),
+      ).toBe(false)
+    })
+
     it('forwards GET request with Authorization header', async () => {
       const mockResponse = new Response(JSON.stringify({ data: 'test' }), {
         status: 200,

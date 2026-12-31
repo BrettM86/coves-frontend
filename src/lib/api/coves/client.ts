@@ -1,6 +1,14 @@
-import { XrpcClient } from './xrpc'
+import { XrpcClient, XrpcError } from './xrpc'
+import {
+  nextSaveRevision,
+  stampSaveRead,
+  type ContentResponse,
+} from './save-read'
 import type { DID } from '$lib/types/atproto'
 import type {
+  Bookmark,
+  GetSavedResponse,
+  LikesFilter,
   DenyAppealInput,
   DenyAppealOutput,
   ListAppealsOutput,
@@ -151,6 +159,9 @@ export const NSID = {
   getActorPosts: 'social.coves.actor.getPosts',
   getActorComments: 'social.coves.actor.getComments',
   getActorLikes: 'social.coves.actor.getLikes',
+  getSaved: 'social.coves.actor.getSaved',
+  createBookmark: 'social.coves.feed.bookmark.create',
+  deleteBookmark: 'social.coves.feed.bookmark.delete',
   blockUser: 'social.coves.actor.blockUser',
   unblockUser: 'social.coves.actor.unblockUser',
   getBlockedUsers: 'social.coves.actor.getBlockedUsers',
@@ -233,28 +244,70 @@ function withItemRequestIds(response: FeedResponse): FeedResponse {
   }
 }
 
+export function isBookmarkPath(path: string): boolean {
+  return (
+    path === `xrpc/${NSID.getSaved}` ||
+    path === `xrpc/${NSID.createBookmark}` ||
+    path === `xrpc/${NSID.deleteBookmark}`
+  )
+}
+
+// These reads can carry private viewer.saved and viewer.saveVersion fields.
+const contentMethods = [
+  NSID.getDiscover,
+  NSID.getTimeline,
+  NSID.getCommunityFeed,
+  NSID.getPost,
+  NSID.getComments,
+  NSID.getActorPosts,
+  NSID.getActorComments,
+  NSID.getActorLikes,
+  NSID.searchPosts,
+  NSID.searchComments,
+] as const
+const contentPaths = new Set(contentMethods.map((method) => `xrpc/${method}`))
+
+export function isContentPath(path: string): boolean {
+  return contentPaths.has(path)
+}
+
 export class CovesClient {
   private xrpc: XrpcClient
+  private readonly saveSession?: () => string | undefined
 
-  constructor(options: { fetchFn: typeof fetch; baseUrl: string }) {
+  constructor(options: {
+    fetchFn: typeof fetch
+    baseUrl: string
+    saveSession?: () => string | undefined
+  }) {
     this.xrpc = new XrpcClient(options)
+    this.saveSession = options.saveSession
+  }
+
+  private async content<R extends ContentResponse>(
+    nsid: (typeof contentMethods)[number],
+    params: unknown,
+  ): Promise<R> {
+    const session = this.saveSession?.()
+    const read = session && { session, revision: nextSaveRevision() }
+    const result: R = await this.xrpc.query(nsid, params)
+    if (read) stampSaveRead(result, read)
+    return result
   }
 
   // Feed
   async getDiscover(params?: GetDiscoverParams): Promise<FeedResponse> {
-    return withItemRequestIds(await this.xrpc.query(NSID.getDiscover, params))
+    return withItemRequestIds(await this.content(NSID.getDiscover, params))
   }
 
   async getTimeline(params?: GetTimelineParams): Promise<FeedResponse> {
-    return withItemRequestIds(await this.xrpc.query(NSID.getTimeline, params))
+    return withItemRequestIds(await this.content(NSID.getTimeline, params))
   }
 
   async getCommunityFeed(
     params: GetCommunityFeedParams,
   ): Promise<FeedResponse> {
-    return withItemRequestIds(
-      await this.xrpc.query(NSID.getCommunityFeed, params),
-    )
+    return withItemRequestIds(await this.content(NSID.getCommunityFeed, params))
   }
 
   // Identity
@@ -264,7 +317,7 @@ export class CovesClient {
 
   // Comments
   getComments(params: GetCommentsParams): Promise<GetCommentsResponse> {
-    return this.xrpc.query(NSID.getComments, params)
+    return this.content(NSID.getComments, params)
   }
 
   createComment(input: CreateCommentInput): Promise<CreateCommentOutput> {
@@ -338,17 +391,80 @@ export class CovesClient {
   }
 
   getActorPosts(params: GetActorPostsParams): Promise<GetActorPostsResponse> {
-    return this.xrpc.query(NSID.getActorPosts, params)
+    return this.content(NSID.getActorPosts, params)
   }
 
   getActorComments(
     params: GetActorCommentsParams,
   ): Promise<GetActorCommentsResponse> {
-    return this.xrpc.query(NSID.getActorComments, params)
+    return this.content(NSID.getActorComments, params)
   }
 
   getActorLikes(params: GetActorLikesParams): Promise<GetActorLikesResponse> {
-    return this.xrpc.query(NSID.getActorLikes, params)
+    return this.content(NSID.getActorLikes, params)
+  }
+
+  getSaved({
+    filter,
+    cursor,
+    limit,
+  }: {
+    filter?: LikesFilter
+    cursor?: string
+    limit?: number
+  } = {}): Promise<GetSavedResponse> {
+    return this.xrpc.query(NSID.getSaved, { filter, cursor, limit })
+  }
+
+  createBookmark({ subject }: { subject: AtUri }): Promise<Bookmark> {
+    return this.writeBookmark(NSID.createBookmark, { subject })
+  }
+
+  deleteBookmark({ subject, saveVersion }: Bookmark): Promise<Bookmark> {
+    return this.writeBookmark(NSID.deleteBookmark, { subject, saveVersion })
+  }
+
+  private async writeBookmark(
+    nsid: typeof NSID.createBookmark | typeof NSID.deleteBookmark,
+    input: { subject: AtUri; saveVersion?: string },
+  ): Promise<Bookmark> {
+    let result: Bookmark
+    try {
+      result = await this.xrpc.procedure(nsid, input)
+    } catch (error) {
+      // A lost response cannot tell us whether the provider committed the write.
+      if (
+        error instanceof XrpcError &&
+        error.status !== 408 &&
+        ((error.status >= 400 && error.status < 500) ||
+          error.errorName === 'TemporarilyUnavailable' ||
+          error.errorName === 'OutcomeUnknown')
+      )
+        throw error
+      throw new XrpcError(
+        error instanceof XrpcError ? error.status : 0,
+        'OutcomeUnknown',
+        'Bookmark write unconfirmed',
+        undefined,
+        nsid,
+      )
+    }
+    if (
+      result?.subject !== input.subject ||
+      typeof result.saveVersion !== 'string' ||
+      !result.saveVersion ||
+      result.saveVersion.length > 4096 ||
+      (nsid === NSID.deleteBookmark && result.saveVersion !== input.saveVersion)
+    ) {
+      throw new XrpcError(
+        200,
+        'OutcomeUnknown',
+        'Invalid bookmark confirmation',
+        undefined,
+        nsid,
+      )
+    }
+    return result
   }
 
   blockUser(input: BlockUserInput): Promise<void> {
@@ -377,11 +493,11 @@ export class CovesClient {
   }
 
   searchPosts(params: ContentSearchParams): Promise<FeedResponse> {
-    return this.xrpc.query(NSID.searchPosts, params)
+    return this.content(NSID.searchPosts, params)
   }
 
   searchComments(params: ContentSearchParams): Promise<SearchCommentsResponse> {
-    return this.xrpc.query(NSID.searchComments, params)
+    return this.content(NSID.searchComments, params)
   }
 
   searchActors(params: SearchParams): Promise<SearchActorsResponse> {
@@ -460,7 +576,7 @@ export class CovesClient {
 
   // The wired endpoint is batch (1–25 URIs); `posts` mirrors `uris` order 1:1.
   getPosts(params: GetPostsParams): Promise<GetPostsResponse> {
-    return this.xrpc.query(NSID.getPost, params)
+    return this.content(NSID.getPost, params)
   }
 
   // Single-URI convenience wrapper over the batch endpoint.

@@ -5,6 +5,7 @@ import { XrpcError } from '$lib/api/coves/xrpc'
 import { isValidDID, isValidHandle } from '$lib/types/atproto'
 import { log } from '$lib/app/util/log'
 import { ReactiveState } from '$lib/app/util/reactive.svelte'
+import { initialLoadSession } from '$lib/app/util/ssr'
 import { feed } from '$lib/feature/feeds/feed.svelte'
 import { likesFilter, profileTab } from './tabs'
 
@@ -22,20 +23,24 @@ async function withProfile<Profile, Tab>(
   return [profile.value, tab.value]
 }
 
-export async function load({ params, url, fetch, route }) {
+export async function load({ params, url, fetch, route, parent }) {
   const tab = profileTab(url.searchParams.get('type'))
   const cursor = url.searchParams.get(`${tab}Cursor`) ?? undefined
   const filter =
     tab === 'likes' ? likesFilter(url.searchParams.get('likes')) : undefined
 
-  const feedData = await feed(route.id, async (p) => {
-    if (!isValidHandle(p.actor) && !isValidDID(p.actor)) {
-      error(400, 'Invalid user identifier')
-    }
-    const actor = p.actor
-    const api = coves({ func: fetch })
+  const actor = params.handle
+  if (!isValidHandle(actor) && !isValidDID(actor)) {
+    error(400, 'Invalid user identifier')
+  }
+  const api = coves({
+    func: fetch,
+    initialSession:
+      tab === 'saves' ? undefined : await initialLoadSession(parent),
+  })
 
-    const profileRequest = api.getProfile({ actor }).catch((e: unknown) => {
+  const getProfile = () =>
+    api.getProfile({ actor }).catch((e: unknown) => {
       // Scoped to this call deliberately: only getProfile answers "does this
       // account exist?". A 404 from the posts or comments call is an
       // infrastructure fault — a stale AppView, a proxy misroute — and telling
@@ -50,6 +55,24 @@ export async function load({ params, url, fetch, route }) {
       throw e
     })
 
+  // getSaved has no actor argument. Resolve the handle afresh before mounting
+  // the owner's browser-only list; never put private rows in the feed cache.
+  if (tab === 'saves') {
+    const [profile, { session }] = await Promise.all([getProfile(), parent()])
+    if (!session?.authenticated || session.account?.did !== profile.did) {
+      redirect(307, `${url.pathname}?type=posts`)
+    }
+    return {
+      data: new ReactiveState({
+        profile,
+        tab: 'saves' as const,
+        savesFilter: likesFilter(url.searchParams.get('saves')),
+      }),
+    }
+  }
+
+  const feedData = await feed(route.id, async (p) => {
+    const profileRequest = getProfile()
     if (p.tab === 'posts') {
       const [profile, posts] = await withProfile(
         profileRequest,

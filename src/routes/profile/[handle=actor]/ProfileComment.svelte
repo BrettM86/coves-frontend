@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { CommentView, PostView } from '$lib/api/coves/types'
   import { communityLink } from '$lib/app/util/links'
+  import CommentActions from '$lib/feature/comment/CommentActions.svelte'
   import { deletedContentPlaceholder } from '$lib/feature/comment/comments.svelte'
   import SensitiveCommentContent from '$lib/feature/comment/SensitiveCommentContent.svelte'
   import { isSensitivePost } from '$lib/feature/post/content-labels'
@@ -71,18 +72,25 @@
       class="text-sm text-slate-500 dark:text-zinc-400"
     />
   {/if}
-  <svelte:element
-    this={href ? 'a' : 'div'}
-    {href}
-    class="inline-flex items-center gap-3 secondary-label text-meta hover:text-slate-900 dark:hover:text-zinc-100"
-  >
-    <span class="inline-flex items-center gap-1">
-      <Icon src={Heart} size="14" />
-      <FormattedNumber number={comment.stats?.upvotes ?? 0} />
-    </span>
-    <span class="inline-flex items-center gap-1">
-      <Icon src={MessageSquare} size="14" />
-      <FormattedNumber number={comment.stats?.replyCount ?? 0} />
-    </span>
-  </svelte:element>
+  {#snippet summary()}
+    <svelte:element
+      this={href ? 'a' : 'div'}
+      {href}
+      class="inline-flex items-center gap-3 secondary-label text-meta hover:text-slate-900 dark:hover:text-zinc-100"
+    >
+      <span class="inline-flex items-center gap-1">
+        <Icon src={Heart} size="14" />
+        <FormattedNumber number={comment.stats?.upvotes ?? 0} />
+      </span>
+      <span class="inline-flex items-center gap-1">
+        <Icon src={MessageSquare} size="14" />
+        <FormattedNumber number={comment.stats?.replyCount ?? 0} />
+      </span>
+    </svelte:element>
+  {/snippet}
+  {#if record}
+    <CommentActions {comment} post={parent} card {summary} />
+  {:else}
+    {@render summary()}
+  {/if}
 </article>

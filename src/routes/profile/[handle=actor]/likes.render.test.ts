@@ -162,6 +162,7 @@ describe('profile likes tab link', () => {
         '/profile/alice.coves.test?type=posts',
         '/profile/alice.coves.test?type=comments',
         '/profile/alice.coves.test?type=likes',
+        '/profile/alice.coves.test?type=saves',
       ],
     ],
     [
@@ -188,7 +189,7 @@ describe('profile likes tab link', () => {
       '/profile/alice.coves.test?type=likes',
     )
     const links = tabLinks(doc)
-    expect(links).toHaveLength(3)
+    expect(links).toHaveLength(4)
     expect(
       links.map((a) => [
         linkOptionOn(a, 'data-sveltekit-noscroll'),
@@ -198,15 +199,20 @@ describe('profile likes tab link', () => {
       [true, true],
       [true, true],
       [true, true],
+      [true, true],
     ])
   })
 
-  it('labels the owner’s likes tab Likes', () => {
+  it('ends the owner’s tabs with Likes and Saves', () => {
     const doc = renderPage(
       { profile: alice, tab: 'posts', posts: { feed: [] } },
       '/profile/alice.coves.test',
     )
-    expect(tabLinks(doc).at(-1)?.textContent?.trim()).toBe('Likes')
+    expect(
+      tabLinks(doc)
+        .slice(-2)
+        .map((a) => a.textContent?.trim()),
+    ).toEqual(['Likes', 'Saves'])
   })
 })
 
@@ -226,6 +232,7 @@ describe('profile likes tab', () => {
       null,
       null,
       'page',
+      null,
     ])
     const hrefs = [...doc.querySelectorAll('a')].map((a) =>
       a.getAttribute('href'),
@@ -430,6 +437,7 @@ describe('profile likes tab', () => {
       null,
       null,
       'page',
+      null,
     ])
   })
 

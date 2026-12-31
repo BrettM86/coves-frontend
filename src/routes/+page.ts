@@ -1,4 +1,3 @@
-import { browser } from '$app/environment'
 import type { FeedPaginationParams } from '$lib/api/coves/types'
 import { coves } from '$lib/api/client.svelte'
 import { profile } from '$lib/app/state/auth.svelte'
@@ -6,7 +5,7 @@ import { t } from '$lib/app/state/i18n'
 import { defaultSettings, settings } from '$lib/app/state/settings.svelte'
 import { mapListing, resolveFeedSort } from '$lib/api/coves/sort'
 import { ReactiveState } from '$lib/app/util/reactive.svelte'
-import { awaitIfServer, renderingServerMarkup } from '$lib/app/util/ssr'
+import { awaitIfServer, initialLoadSession } from '$lib/app/util/ssr'
 import { feed } from '$lib/feature/feeds/feed.svelte'
 import { ChevronsUp } from '$lib/ui/kit/icon'
 import { XrpcError } from '$lib/api/coves/xrpc'
@@ -56,8 +55,8 @@ export async function load({ url, fetch, route, parent }) {
   // The layout's data is already in the page, so reading it costs no round
   // trip, and it is read before the request starts.
   let matchesServerRender = true
-  if (browser && renderingServerMarkup()) {
-    const { session } = await parent()
+  const session = await initialLoadSession(parent)
+  if (session !== undefined) {
     const serverViewerIdentity = session?.authenticated
       ? session.account.did
       : undefined
@@ -75,7 +74,7 @@ export async function load({ url, fetch, route, parent }) {
 
   const requestFeed = async (request: FeedRequestParams) => {
     const { listing, ...rest } = request
-    const api = coves({ func: fetch })
+    const api = coves({ func: fetch, initialSession: session })
     return listing === 'timeline'
       ? await api.getTimeline(rest)
       : await api.getDiscover(rest)

@@ -414,8 +414,8 @@ describe('Post feed card acceptance', () => {
       'Upvote',
       'Downvote',
       'Comments',
-      'Share',
       'More actions',
+      'Share',
     ])
   })
 })

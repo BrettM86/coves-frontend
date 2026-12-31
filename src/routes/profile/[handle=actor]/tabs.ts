@@ -1,14 +1,15 @@
 import type { CommentView, LikesFilter, PostView } from '$lib/api/coves/types'
 import { commentLink } from '$lib/feature/post/helpers'
 
-export type ProfileTab = 'posts' | 'comments' | 'likes'
+export type ProfileTab = 'posts' | 'comments' | 'likes' | 'saves'
 
 /**
- * The profile tab a `?type=` value opens. Anything but `comments` or `likes`
- * opens posts, including `all`, the retired mixed view old links still carry.
+ * Unknown values and the retired mixed view (`all`) open posts.
  */
 export function profileTab(type: string | null): ProfileTab {
-  return type === 'comments' || type === 'likes' ? type : 'posts'
+  return type === 'comments' || type === 'likes' || type === 'saves'
+    ? type
+    : 'posts'
 }
 
 export type { LikesFilter }

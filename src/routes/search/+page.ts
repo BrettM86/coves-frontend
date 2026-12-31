@@ -2,10 +2,11 @@ import { redirect } from '@sveltejs/kit'
 import { XrpcError } from '$lib/api/coves/xrpc'
 import { isBackendUnavailable } from '$lib/app/util/error'
 import { log } from '$lib/app/util/log'
+import { initialLoadSession } from '$lib/app/util/ssr'
 import { coves } from '$lib/api/client.svelte'
 import type { PageLoad } from './$types'
 
-export const load = (async ({ url, fetch }) => {
+export const load = (async ({ url, fetch, parent }) => {
   const params = url.searchParams
   const q = params.get('q')?.trim() ?? ''
   const section = params.get('type')
@@ -37,7 +38,10 @@ export const load = (async ({ url, fetch }) => {
   if (new TextEncoder().encode(q).length > 500)
     return { ...empty, error: 'query-too-long' } as const
 
-  const client = coves({ func: fetch })
+  const client = coves({
+    func: fetch,
+    initialSession: await initialLoadSession(parent),
+  })
   const options = { q, cursor: params.get('cursor') || undefined }
   try {
     switch (type) {

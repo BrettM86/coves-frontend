@@ -21,6 +21,7 @@
     Icon,
     Bug,
     Ban,
+    Bookmark,
     UserRound,
     LogIn,
     LogOut,
@@ -48,6 +49,7 @@
   >
     {$t('profile.profile')}
   </MenuButton>
+  <MenuButton href="/saved" icon={Bookmark}>Saved</MenuButton>
   <MenuButton href="/profile/blocks" icon={Ban}>
     {$t('routes.profile.blocks.title')}
   </MenuButton>

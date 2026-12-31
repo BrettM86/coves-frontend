@@ -14,6 +14,7 @@ const mockCovesMethods = vi.hoisted(() => ({
   getActorPosts: vi.fn(),
   getActorComments: vi.fn(),
   getActorLikes: vi.fn(),
+  getSaved: vi.fn(),
   getPosts: vi.fn(),
 }))
 
@@ -35,12 +36,12 @@ import { isHttpError, isRedirect } from '@sveltejs/kit'
 import { XrpcError } from '$lib/api/coves/xrpc'
 import { load } from './+page'
 
-// The loader only destructures { params, url, fetch, route }; supplying those
-// four is sufficient at runtime. Cast to the full LoadEvent for the type, the
-// same way the repo's other load tests do.
 function makeArgs(handle: string, query = ''): Parameters<typeof load>[0] {
   return {
     params: { handle },
+    parent: async () => ({
+      session: { authenticated: true, account: profileFixture },
+    }),
     url: new URL(`https://coves.test/profile/${handle}${query}`),
     // A distinct spy, not globalThis.fetch: the pass-through assertion below
     // must be able to tell SvelteKit's per-request fetch from the global one.
@@ -105,6 +106,7 @@ describe('profile loader', () => {
       .mockReset()
       .mockResolvedValue(commentsFixture)
     mockCovesMethods.getActorLikes.mockReset().mockResolvedValue(likesFixture)
+    mockCovesMethods.getSaved.mockReset()
     mockCovesMethods.getPosts.mockReset()
   })
 
@@ -230,6 +232,32 @@ describe('profile loader', () => {
       commentPosts: [],
     })
     expect(mockCovesMethods.getPosts).not.toHaveBeenCalled()
+  })
+
+  it('selects the owner’s Saves filter but leaves private reads to the browser', async () => {
+    const result = await load(
+      makeArgs('did:plc:alice', '?type=saves&likes=posts&saves=comments'),
+    )
+    expect(result.data.value).toMatchObject({
+      profile: profileFixture,
+      tab: 'saves',
+      savesFilter: 'comments',
+    })
+    expect(mockCovesMethods.getSaved).not.toHaveBeenCalled()
+  })
+
+  it('redirects a reassigned handle to posts before reading the viewer’s saves', async () => {
+    mockCovesMethods.getProfile.mockResolvedValue({
+      ...profileFixture,
+      did: 'did:plc:bob',
+    })
+    await expect(
+      load(makeArgs('alice.coves.social', '?type=saves&saves=comments')),
+    ).rejects.toMatchObject({
+      status: 307,
+      location: '/profile/alice.coves.social?type=posts',
+    })
+    expect(mockCovesMethods.getSaved).not.toHaveBeenCalled()
   })
 
   it('loads the liked posts for the likes tab', async () => {

@@ -2,6 +2,7 @@ import type { FeedPaginationParams } from '$lib/api/coves/types'
 import { coves } from '$lib/api/client.svelte'
 import { XrpcError } from '$lib/api/coves/xrpc'
 import { defaultSettings, settings } from '$lib/app/state/settings.svelte'
+import { initialLoadSession } from '$lib/app/util/ssr'
 import { error, redirect } from '@sveltejs/kit'
 import { resolveFeedSort } from '$lib/api/coves/sort'
 import type { Handle } from '$lib/types/atproto'
@@ -25,7 +26,8 @@ function sameCommunityParam(canonical: string, requested: string): boolean {
   return requested === canonical
 }
 
-export async function load({ params, fetch, url, route }) {
+export async function load({ params, fetch, url, route, parent }) {
+  const initialSession = await initialLoadSession(parent)
   const cursor = url.searchParams.get('cursor') as string | undefined
 
   // Sent verbatim: an origin-aware AppView (backend
@@ -51,7 +53,7 @@ export async function load({ params, fetch, url, route }) {
   let feedData
   try {
     feedData = await feed(route.id, async (p) => {
-      const api = coves({ func: fetch })
+      const api = coves({ func: fetch, initialSession })
 
       // Every community shares the route ID `/c/[handle=handle]`, so the cache
       // can hand this closure back on a later navigation to a *different*

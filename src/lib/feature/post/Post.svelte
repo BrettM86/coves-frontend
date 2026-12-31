@@ -222,11 +222,6 @@
   let compactExcerpt = $derived(
     !title && view == 'compact' && !concealed ? bodyExcerpt(post) : undefined,
   )
-
-  let badges = $derived({
-    featured: pinned,
-    saved: post.viewer?.saved ?? false,
-  })
 </script>
 
 <!--
@@ -280,7 +275,7 @@
       showCommunity={!hideCommunity}
       user={post.author}
       published={publishedToDate(post.createdAt)}
-      {badges}
+      featured={pinned}
       uri={post.uri}
       title={hideTitle
         ? undefined

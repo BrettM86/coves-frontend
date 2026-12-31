@@ -9,6 +9,7 @@
   import { Button, Option, Select } from '$lib/ui/kit'
   import {
     Icon,
+    Bookmark,
     ChevronsUpDown,
     CircleHelp,
     UserRound,
@@ -81,6 +82,7 @@
       href={`/profile/${encodeURIComponent(profile.current.handle)}`}
       label={$t('profile.profile')}
     />
+    <SidebarButton href="/saved" label="Saved" icon={Bookmark} />
   {:else}
     <SidebarButton
       href={loginUrl(page.url)}

@@ -2,6 +2,7 @@
   import type { AtUri, PostView } from '$lib/api/coves/types'
   import { t } from '$lib/app/state/i18n'
   import { settings } from '$lib/app/state/settings.svelte'
+  import SaveButton from '$lib/feature/saves/SaveButton.svelte'
   import FormattedNumber from '$lib/ui/util/FormattedNumber.svelte'
   import { Button, Menu, Spinner, toast } from '$lib/ui/kit'
   import { Icon, Bug, Ellipsis, MessageSquare, Share } from '$lib/ui/kit/icon'
@@ -92,7 +93,7 @@
         size="custom"
         class="{buttonSquare} text-inherit!"
       >
-        <Icon src={Ellipsis} size="20" />
+        <Icon src={Ellipsis} size="18" />
       </Button>
     {/snippet}
     {#snippet children(open)}
@@ -112,7 +113,7 @@
 <!--
   @component
   A post's action bar: votes and comments on the left,
-  share and the menu on the right. Phones mirror it, as the app does.
+  menu, share and save on the right. Phones mirror the groups.
 -->
 <footer
   class={[
@@ -149,8 +150,11 @@
   </Button>
   <div class="flex-1"></div>
   {@render debugButton()}
-  {@render shareButton()}
-  {@render moreMenu()}
+  <div class="flex shrink-0 items-center">
+    {@render moreMenu()}
+    {@render shareButton()}
+    <SaveButton subject={post.uri} viewer={post.viewer} {post} />
+  </div>
 </footer>
 
 <style>

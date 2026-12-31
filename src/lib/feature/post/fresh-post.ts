@@ -101,7 +101,6 @@ export function buildFreshPostView(args: {
     },
     embed: freshEmbed(args.url, args.images),
     stats: { ...EMPTY_POST_STATS },
-    viewer: { saved: false },
   }
 }
 

@@ -23,8 +23,8 @@ describe('Post layout guards', () => {
       'Upvote',
       'Downvote',
       'Comments',
-      'Share',
       'More actions',
+      'Share',
     ])
     expect(article.querySelector('.line-clamp-5')).toBeNull()
     expect(
@@ -49,8 +49,8 @@ describe('Post layout guards', () => {
       'Upvote',
       'Downvote',
       'Comments',
-      'Share',
       'More actions',
+      'Share',
     ])
     expect(
       article.querySelector('[data-testid="external-link-bar"]'),

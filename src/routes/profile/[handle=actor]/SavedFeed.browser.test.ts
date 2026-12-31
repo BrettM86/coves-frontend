@@ -152,6 +152,15 @@ function expectQuiet() {
   expect(get(toasts).filter((toast) => toast.type === 'warning')).toEqual([])
 }
 
+function expectSyncSpinner() {
+  const spinner = target.querySelector('svg[role="status"]')
+  expect(spinner).not.toBeNull()
+  expect(spinner?.getAttribute('aria-label')?.trim()).toBeTruthy()
+  expect(spinner?.closest('[aria-hidden="true"]')).toBeNull()
+  expect(spinner?.classList.contains('animate-spin')).toBe(true)
+  expect(target.textContent).not.toMatch(/syncing saves|no saves|no saved/i)
+}
+
 async function confirmCreate(kind: 'comment' | 'post') {
   const item = kind === 'comment' ? confirmedReply : confirmedPost
   fetch.mockResolvedValueOnce(
@@ -433,25 +442,111 @@ it('replaces a confirmed comment with the unavailable row when the index catches
   expectQuiet()
 })
 
+it.each([
+  ['comment', 'all'],
+  ['comment', 'comments'],
+  ['post', 'all'],
+  ['post', 'posts'],
+] as const)(
+  'shows a confirmed %s in %s quietly during syncing and dedupes on automatic catchup',
+  async (kind, filter) => {
+    vi.useFakeTimers()
+    const item = structuredClone(await confirmCreate(kind))
+    const record =
+      'comment' in item.view ? item.view.comment.record : item.view.post.record
+    if (!record) throw new Error('Expected a hydrated save')
+    record.content = 'Indexed kitten'
+    fetch
+      .mockResolvedValueOnce(page([post], undefined, 'syncing'))
+      .mockImplementation(async () => page([item]))
+    await open(filter)
+    await vi.advanceTimersByTimeAsync(0)
+    flushSync()
+    const rows = () =>
+      kind === 'comment'
+        ? target.querySelectorAll('a[href*="/comment/bob.test/reply"]')
+        : target.querySelectorAll(`[data-post-uri="${feedPost.uri}"]`)
+    expect.soft(rows()).toHaveLength(1)
+    expect.soft(target.textContent).not.toMatch(/syncing saves/i)
+    expect.soft(target.querySelector('svg[role="status"]')).toBeNull()
+    expect
+      .soft(
+        [...target.querySelectorAll('button')].some((b) =>
+          /^refresh$/i.test(b.textContent.trim()),
+        ),
+      )
+      .toBe(false)
+    expect
+      .soft(target.querySelector(`[data-post-uri="${root.uri}"]`))
+      .toBeNull()
+    expectQuiet()
+
+    await vi.advanceTimersByTimeAsync(4_000)
+    flushSync()
+    expect(rows()).toHaveLength(1)
+    expect(target.textContent).toContain('Indexed kitten')
+    expectQuiet()
+    const settledReads = fetch.mock.calls.length
+    await vi.advanceTimersByTimeAsync(180_000)
+    expect(fetch).toHaveBeenCalledTimes(settledReads)
+  },
+)
+
+it.each(['empty', 'comment', 'post'] as const)(
+  'uses an accessible spinner without a false empty state for %s syncing with no matching local row',
+  async (kind) => {
+    vi.useFakeTimers()
+    if (kind !== 'empty') await confirmCreate(kind)
+    fetch.mockImplementation(async () => page([], undefined, 'syncing'))
+    await open(
+      kind === 'comment' ? 'posts' : kind === 'post' ? 'comments' : 'all',
+    )
+    await vi.advanceTimersByTimeAsync(0)
+    flushSync()
+    expectSyncSpinner()
+    expect(target.textContent).not.toContain('A sleepy kitten')
+    expect(target.textContent).not.toContain('nap time')
+  },
+)
+
 it.each(['syncing', 'failed'] as const)(
-  'hides confirmed local comment content while getSaved is %s',
+  'never shows stale server rows while getSaved is %s',
   async (syncState) => {
     vi.useFakeTimers()
-    await confirmCreate('comment')
-    fetch.mockImplementation(async () => page([], undefined, syncState))
+    fetch.mockResolvedValueOnce(page([post], 'old-page'))
     await open()
     await vi.advanceTimersByTimeAsync(0)
     flushSync()
+    expect(target.textContent).toContain('nap time')
 
-    expect(target.textContent).toMatch(
-      syncState === 'syncing' ? /syncing|importing/i : /could not sync/i,
-    )
-    expect(target.textContent).not.toContain('A sleepy kitten')
-    expect(
-      target.querySelector('a[href*="/comment/bob.test/reply"]'),
-    ).toBeNull()
+    fetch.mockResolvedValueOnce(page([post], undefined, syncState))
+    button(/load more/i).click()
+    await vi.advanceTimersByTimeAsync(0)
+    flushSync()
+    expect(target.textContent).not.toContain('nap time')
+    expect(target.querySelector(`[data-post-uri="${root.uri}"]`)).toBeNull()
+    if (syncState === 'syncing') {
+      fetch.mockResolvedValueOnce(page([reply]))
+      await vi.advanceTimersByTimeAsync(4_000)
+      flushSync()
+      expect(String(fetch.mock.calls.at(-1)?.[0])).not.toContain('cursor=')
+      expect(target.textContent).toContain('A sleepy kitten')
+      expect(target.querySelector(`[data-post-uri="${root.uri}"]`)).toBeNull()
+    }
   },
 )
+
+it('hides confirmed local content when syncing fails', async () => {
+  vi.useFakeTimers()
+  await confirmCreate('comment')
+  fetch.mockImplementation(async () => page([], undefined, 'failed'))
+  await open()
+  await vi.advanceTimersByTimeAsync(0)
+  flushSync()
+  expect(target.textContent).toMatch(/could not sync/i)
+  expect(target.textContent).not.toContain('A sleepy kitten')
+  expect(target.querySelector('a[href*="/comment/bob.test/reply"]')).toBeNull()
+})
 
 it('replaces hydrated content with unavailable after a stale Unsave finds a newer save version', async () => {
   vi.useFakeTimers()
@@ -508,7 +603,8 @@ it('automatically shows the imported post and stops polling once syncing finishe
     .mockImplementation(async () => page([post]))
   await open()
   await vi.advanceTimersByTimeAsync(0)
-  expect(target.textContent).toMatch(/syncing|importing/i)
+  flushSync()
+  expectSyncSpinner()
 
   await vi.advanceTimersByTimeAsync(180_000)
   expect(target.textContent).toContain('nap time')
@@ -516,22 +612,30 @@ it('automatically shows the imported post and stops polling once syncing finishe
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
-it('stops polling a persistently syncing library but still allows manual Refresh', async () => {
-  vi.useFakeTimers()
-  fetch.mockImplementation(async () => page([], undefined, 'syncing'))
-  await open()
-  await vi.advanceTimersByTimeAsync(120_000)
-  const settledReads = fetch.mock.calls.length
-  expect.soft(settledReads).toBeGreaterThan(1)
-  await vi.advanceTimersByTimeAsync(60_000)
-  expect(fetch).toHaveBeenCalledTimes(settledReads)
+it.each(['empty', 'comment'] as const)(
+  'stops polling a persistently syncing %s library but still allows manual Refresh',
+  async (kind) => {
+    vi.useFakeTimers()
+    const item = kind === 'comment' ? await confirmCreate('comment') : post
+    fetch.mockImplementation(async () => page([], undefined, 'syncing'))
+    await open()
+    await vi.advanceTimersByTimeAsync(120_000)
+    const settledReads = fetch.mock.calls.length
+    expect.soft(settledReads).toBeGreaterThan(1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(fetch).toHaveBeenCalledTimes(settledReads)
 
-  fetch.mockResolvedValueOnce(page([post]))
-  button(/^refresh$/i).click()
-  await vi.advanceTimersByTimeAsync(0)
-  expect(fetch).toHaveBeenCalledTimes(settledReads + 1)
-  expect(target.textContent).toContain('nap time')
-})
+    if (kind === 'comment')
+      expect(target.textContent).toContain('A sleepy kitten')
+    fetch.mockResolvedValueOnce(page([item]))
+    button(/^refresh$/i).click()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fetch).toHaveBeenCalledTimes(settledReads + 1)
+    expect(target.textContent).toContain(
+      kind === 'comment' ? 'A sleepy kitten' : 'nap time',
+    )
+  },
+)
 
 it('quietly retries a briefly delayed empty library without a confirmed local save', async () => {
   vi.useFakeTimers()
@@ -706,7 +810,6 @@ it('rechecks a legacy post on return and offers only Unsave when unavailable', a
 
 it.each([
   ['ready', /no saves|nothing saved|no saved/i],
-  ['syncing', /syncing|importing/i],
   ['delayed', /updating|delayed/i],
   ['failed', /failed|could not|couldn’t|couldn't/i],
 ] as const)(

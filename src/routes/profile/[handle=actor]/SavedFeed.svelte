@@ -11,6 +11,7 @@
   } from '$lib/api/coves/types'
   import { XrpcError } from '$lib/api/coves/xrpc'
   import { profile } from '$lib/app/state/auth.svelte'
+  import { t } from '$lib/app/state/i18n'
   import { settings } from '$lib/app/state/settings.svelte'
   import { loginUrl } from '$lib/app/util/login-url'
   import SensitiveCommentContent from '$lib/feature/comment/SensitiveCommentContent.svelte'
@@ -22,7 +23,7 @@
   import { saves } from '$lib/feature/saves/saves.svelte'
   import { isUserBlocked } from '$lib/feature/user/blocking.svelte'
   import Placeholder from '$lib/ui/info/Placeholder.svelte'
-  import { Button } from '$lib/ui/kit'
+  import { Button, Spinner } from '$lib/ui/kit'
   import { Bookmark, Icon, Info } from '$lib/ui/kit/icon'
   import LikedCommentRow from './LikedCommentRow.svelte'
 
@@ -36,8 +37,7 @@
     ),
   )
   const visible = $derived.by(() => {
-    if (status === 'syncing' || status === 'failed' || status === 'unsupported')
-      return []
+    if (status === 'failed' || status === 'unsupported') return []
     const indexed = items.filter((item) => saves.visible(item))
     const subjects = new Set(indexed.map((item) => item.subject))
     return [
@@ -146,14 +146,19 @@
           result.items.some((item) => !saves.visible(item))
         if (behind) delay = delays[attempt]
       } else {
+        // A new import invalidates every indexed page, not the active
+        // session's own confirmed writes. Restart polling from page one.
         items = []
         cursor = undefined
         if (status === 'syncing') delay = importDelays[attempt]
       }
       if (delay !== undefined) {
-        if (status === 'delayed') status = undefined
+        const importing = status === 'syncing'
+        if (importing || status === 'delayed') status = undefined
         retry = setTimeout(() => {
-          if (current()) void load(selected, after, attempt + 1, previous)
+          if (!current()) return
+          if (importing) void load(selected, undefined, attempt + 1)
+          else void load(selected, after, attempt + 1, previous)
         }, delay)
       }
     } catch (error) {
@@ -237,7 +242,6 @@
   >
     {#if status === 'unsupported'}Your account provider doesn’t support private
       saves yet.
-    {:else if status === 'syncing'}Syncing saves…
     {:else if status === 'delayed'}Updating saves… Some changes may take longer
       to appear.
     {:else if status === 'failed'}Could not sync saves.
@@ -259,7 +263,7 @@
       {/if}
     {/if}
   </div>
-  {#if !loading && (status === 'syncing' || status === 'delayed' || (status === 'failed' && retryable))}
+  {#if !loading && (status === 'delayed' || (status === 'failed' && retryable))}
     <Button class="mx-auto" onclick={() => load(filter)}>
       {retryable ? 'Retry' : 'Refresh'}
     </Button>
@@ -296,8 +300,12 @@
       {/if}
     {/each}
   </ul>
-  {#if ((loading || !status) && !visible.length) || (loading && cursor)}
-    <p role="status" class="text-center py-4 text-meta">Loading saves…</p>
+  {#if status === 'syncing'}
+    <Button class="mx-auto my-4" onclick={() => load(filter)}>Refresh</Button>
+  {:else if ((loading || !status) && !visible.length) || (loading && cursor)}
+    <div class="grid h-32 place-items-center">
+      <Spinner width={24} label={$t('aria.loading')} />
+    </div>
   {:else if cursor}
     <Button class="mx-auto my-4" onclick={() => load(filter, cursor)}>
       Load more
